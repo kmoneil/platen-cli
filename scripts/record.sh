@@ -100,6 +100,10 @@ record validate_clean    /v1/validate "$hello"
 record validate_warnings /v1/validate "$flawed"
 # A tag never closed, on the template's second line.
 record validate_invalid  /v1/validate '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
+# Under strict a warning is a verdict of not valid, and still a 200.
+record validate_strict   /v1/validate "{$flawed_html,\"strict\":true,$at}"
+# One page, and the ninth asked for.
+record validate_no_page  /v1/validate '{"html":"<p>x</p>","format":"png","page":9}'
 
 # Refusals.
 record strict_failed   /v1/render "{$flawed_html,\"strict\":true,$at}"

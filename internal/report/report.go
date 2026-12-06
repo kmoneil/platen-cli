@@ -56,6 +56,11 @@ type Report struct {
 	// say: a file that is beside the document and was not sent.
 	Hints []string `json:"hints,omitempty"`
 
+	// Valid and Pages are `validate`'s: whether a render would make a
+	// document, and of how many pages (0 when it would not).
+	Valid *bool `json:"valid,omitempty"`
+	Pages *int  `json:"pages,omitempty"`
+
 	// Build is `version`'s answer.
 	Build *Build `json:"build,omitempty"`
 	// Commands and Exits are `help`'s: the command table, and with no

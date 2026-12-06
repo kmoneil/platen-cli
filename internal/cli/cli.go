@@ -125,6 +125,7 @@ func usage(command, detail string) report.Report {
 // table is every command, in the order `platen help` lists them.
 var table = []Command{
 	renderCommand,
+	validateCommand,
 	versionCommand,
 	helpCommand,
 }
