@@ -1,0 +1,8 @@
+# Written by hand: a 403 that is a proxy's page and not the server's refusal.
+# It must not read as a key the server turned down.
+HTTP 403
+content-type: text/html; charset=UTF-8
+
+<!DOCTYPE html>
+<html lang="en-US"><head><title>Just a moment...</title></head>
+<body>Checking that you are not a robot.</body></html>

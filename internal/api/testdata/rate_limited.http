@@ -1,0 +1,8 @@
+HTTP 429
+cache-control: no-store
+content-type: application/problem+json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=0;w=2, "day";a=12;w=28702
+retry-after: 2
+
+{"type":"https://pdf.littleguy.dev/docs/errors#rate_limited","title":"Too many requests too fast","status":429,"detail":"this plan takes 10 requests a minute; try again in 2 s","code":"rate_limited","request_id":"recorded0request"}

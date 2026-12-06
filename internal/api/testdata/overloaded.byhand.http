@@ -1,0 +1,9 @@
+# Written by hand, not recorded: nothing safe makes the live API give this
+# answer. The title is the server's, as /v1/capabilities lists it; the
+# detail's words are written here.
+HTTP 503
+cache-control: no-store
+content-type: application/problem+json
+retry-after: 2
+
+{"type":"https://pdf.littleguy.dev/docs/errors#overloaded","title":"Busy, try again in a moment","status":503,"detail":"every renderer is busy; try again in 2 s","code":"overloaded","request_id":"recorded0request"}

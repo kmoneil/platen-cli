@@ -10,6 +10,8 @@
 #                no function over cognitive complexity 25 but the baseline's
 #                (scripts/complexity.sh)
 #   make tools   install the three tools the gate needs, at the versions below
+#   make record  rewrite internal/api/testdata from the live API (by hand:
+#                it makes three documents of the day's twenty)
 
 INFO := github.com/kmoneil/platen-cli/internal/buildinfo
 
@@ -32,7 +34,7 @@ TOOLS := \
 	golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) \
 	github.com/uudashr/gocognit/cmd/gocognit@$(GOCOGNIT_VERSION)
 
-.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean
+.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean record
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/platen ./cmd/platen
@@ -86,3 +88,9 @@ tools:
 # widen what this removes.
 clean:
 	rm -rf bin dist coverage.out coverage.html
+
+# Rewrites internal/api/testdata from the live API, or PLATEN_URL's server,
+# for when the server changed on purpose; the diff is the review. By hand,
+# never in ci: three documents of the day's twenty, and the minute spent.
+record:
+	sh scripts/record.sh

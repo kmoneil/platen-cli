@@ -1,0 +1,13 @@
+# Written by hand: the shape of a proxy's error page, which is what stands
+# where the server's answer should be when the server is not there.
+HTTP 502
+content-type: text/html; charset=UTF-8
+
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<title>pdf.littleguy.dev | 502: Bad gateway</title>
+<meta charset="UTF-8" />
+</head>
+<body><h1>Bad gateway</h1><p>The web server reported a bad gateway error.</p></body>
+</html>

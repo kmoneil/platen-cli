@@ -1,0 +1,8 @@
+# Written by hand, not recorded: nothing safe makes the live API give this
+# answer. The title is the server's, as /v1/capabilities lists it; the
+# detail's words are written here.
+HTTP 500
+cache-control: no-store
+content-type: application/problem+json
+
+{"type":"https://pdf.littleguy.dev/docs/errors#render_failed","title":"The document could not be drawn","status":500,"detail":"the renderer stopped part way through this document","code":"render_failed","request_id":"recorded0request"}

@@ -1,0 +1,127 @@
+#!/bin/sh
+# Records the live API's answers into internal/api/testdata, which is what
+# the fake server in the tests answers with.
+#
+#   scripts/record.sh [BASE_URL]
+#
+# BASE_URL defaults to PLATEN_URL, then to https://pdf.littleguy.dev.
+#
+# Each answer is kept as its status, the headers the client reads, a blank
+# line and the body:
+#
+#   HTTP 422
+#   content-type: application/problem+json
+#   ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
+#
+#   {"type":"https://pdf.littleguy.dev/docs/errors#invalid_request",...}
+#
+# What depends on when the recording ran is replaced by a fixed value, so
+# that recording again shows a difference only where the API's answer
+# changed: the request id in a body, how long the draw took, what is left
+# of the limits, and a wait (the Retry-After header, and the "try again in
+# N s" of the detail), which becomes 2 s.
+#
+# What it costs, without an account: three documents of the day's twenty
+# (a PDF, a PDF with warnings, a PNG). The rest are validations and
+# refusals, which count toward the minute only. The requests are paced
+# under the minute's ten, and the last case then spends the minute on
+# purpose, with validations, to record the 429.
+#
+# The files named *.byhand.http are not written here: nothing safe makes
+# the server answer with them (a spent day, a proxy's error page), so they
+# are written by hand, and say so on their first line.
+set -eu
+
+base=${1:-${PLATEN_URL:-https://pdf.littleguy.dev}}
+# PLATEN_RECORD_OUT writes them elsewhere: a fresh set to compare with these.
+out=${PLATEN_RECORD_OUT:-$(dirname "$0")/../internal/api/testdata}
+tmp=$(mktemp -d)
+trap 'rm -r "$tmp"' EXIT
+mkdir -p "$out"
+
+# keep NAME STATUS: writes the answer in $tmp/head and $tmp/answer to
+# $out/NAME.http.
+keep() {
+    left='"minute";a=4;w=6, "day";a=12;w=28702'
+    if [ "$2" = 429 ]; then
+        left='"minute";a=0;w=2, "day";a=12;w=28702'
+    fi
+    {
+        printf 'HTTP %s\n' "$2"
+        tr -d '\r' < "$tmp/head" | grep -i -E '^(content-type|retry-after|cache-control|ratelimit|ratelimit-policy):' |
+            awk -F': ' '{ printf "%s: %s\n", tolower($1), substr($0, length($1) + 3) }' |
+            sed -E -e 's/^retry-after: [0-9]+$/retry-after: 2/' -e "s/^ratelimit: .*\$/ratelimit: $left/" | sort || true
+        printf '\n'
+        sed -E -e 's/"request_id":"[^"]*"/"request_id":"recorded0request"/' \
+            -e 's/"render_ms":[0-9]+/"render_ms":12/' \
+            -e 's/try again in [0-9]+ s/try again in 2 s/' "$tmp/answer"
+    } > "$out/$1.http"
+    printf '%s %s\n' "$2" "$1"
+}
+
+# post NAME PATH: sends $tmp/body and writes $out/NAME.http.
+post() {
+    status=$(curl -sS -m 60 -o "$tmp/answer" -D "$tmp/head" -w '%{http_code}' \
+        -X POST "$base$2" -H 'Content-Type: application/json' -H 'Accept: application/json' \
+        -H 'User-Agent: platen-cli/record' --data-binary "@$tmp/body")
+    keep "$1" "$status"
+}
+
+# get NAME PATH: asks with a GET and writes $out/NAME.http.
+get() {
+    status=$(curl -sS -m 60 -o "$tmp/answer" -D "$tmp/head" -w '%{http_code}' \
+        "$base$2" -H 'Accept: application/json' -H 'User-Agent: platen-cli/record')
+    keep "$1" "$status"
+}
+
+# record NAME PATH BODY, then a pause that keeps the run under 10 a minute.
+record() {
+    printf '%s' "$3" > "$tmp/body"
+    post "$1" "$2"
+    sleep 6.5
+}
+
+# The date is set, so the same request gives the same bytes every time and
+# a recording made again is the same file.
+at='"document":{"created_at":"2026-12-03T09:00:00Z"}'
+hello="{\"html\":\"<h1>Invoice 0042</h1>\",$at}"
+# A field the data does not have, and an image the request does not carry:
+# one warning with a place in the HTML, and one from the draw with none.
+flawed_html='"html":"<h1>Invoice {{ invoice.numbr }}</h1>\n<p>Thank you.</p>\n<img src=\"logo.png\">","data":{"invoice":{"number":42}}'
+flawed="{$flawed_html,$at}"
+
+# The three documents.
+record render_clean    /v1/render "$hello"
+record render_warnings /v1/render "$flawed"
+record render_png      /v1/render "{\"html\":\"<h1>Invoice 0042</h1>\",\"format\":\"png\",\"scale\":0.25,$at}"
+
+# Verdicts: nothing made, nothing of the day spent.
+record validate_clean    /v1/validate "$hello"
+record validate_warnings /v1/validate "$flawed"
+# A tag never closed, on the template's second line.
+record validate_invalid  /v1/validate '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
+
+# Refusals.
+record strict_failed   /v1/render "{$flawed_html,\"strict\":true,$at}"
+record template_invalid /v1/render '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
+record invalid_request /v1/render '{"html":"<p>x</p>","tempalte_id":"t_1"}'
+record invalid_json    /v1/render '{"html":"<p>x</p>",}'
+
+# What the server draws and each plan's limits, and a path that is not
+# there; neither counts toward a limit.
+get capabilities /v1/capabilities
+get not_found    /v1/nothing-here
+
+# The minute, spent with validations until the server says to wait.
+printf '%s' "$hello" > "$tmp/body"
+i=0
+while [ "$i" -lt 30 ]; do
+    i=$((i + 1))
+    post rate_limited /v1/validate > /dev/null
+    if head -1 "$out/rate_limited.http" | grep -q '^HTTP 429$'; then
+        printf '429 rate_limited (after %d validations)\n' "$i"
+        exit 0
+    fi
+done
+echo "no 429 after 30 validations; rate_limited.http holds the last answer and is not a 429" >&2
+exit 1

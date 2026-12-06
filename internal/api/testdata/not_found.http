@@ -1,0 +1,4 @@
+HTTP 404
+content-type: application/problem+json
+
+{"type":"about:blank","title":"Not Found","status":404,"request_id":"recorded0request"}
