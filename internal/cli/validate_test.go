@@ -29,7 +29,7 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 
 	r = in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "invoice", "--json")
 	want := `{"platen":1,"command":"validate","exit":0,"outputs":[],"warnings":[],"warnings_dropped":0,"render_ms":12,` +
-		`"renderer":"dff340f+f3+l5+cldr49.0.0+tz2026f+zc2159613",` +
+		`"renderer":"dff340f+f3+l7+cldr49.0.0+tz2026f+zc2159613",` +
 		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1}` + "\n"
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)

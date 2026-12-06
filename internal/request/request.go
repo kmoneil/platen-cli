@@ -93,6 +93,10 @@ type Body struct {
 	Shape string
 	// Places is where each part came from.
 	Places Places
+	// Test is a template directory's platen.json `test`, what `platen
+	// test` holds, as it was written; nil when it has none. It is never
+	// part of the request.
+	Test json.RawMessage
 
 	fields map[string]json.RawMessage
 }

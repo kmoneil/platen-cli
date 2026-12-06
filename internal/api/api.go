@@ -209,9 +209,14 @@ type Verdict struct {
 	Warnings        []Warning `json:"warnings"`
 	WarningsDropped int       `json:"warnings_dropped"`
 	// Pages is how many pages the document has, 0 when it was not drawn.
-	Pages    int    `json:"pages"`
-	RenderMs int64  `json:"render_ms"`
-	Renderer string `json:"renderer"`
+	Pages int `json:"pages"`
+	// Size and SHA256 are those of the file a render of the same body
+	// would answer, nil when it is not valid. With document.created_at
+	// set they are the same whenever they are asked for.
+	Size     *int64  `json:"size"`
+	SHA256   *string `json:"sha256"`
+	RenderMs int64   `json:"render_ms"`
+	Renderer string  `json:"renderer"`
 	// Limits is what the answer's RateLimit header said.
 	Limits []RateLimit `json:"-"`
 }

@@ -288,8 +288,8 @@ func TestPlatenJSONTakesOnlyWhatItKnows(t *testing.T) {
 		code   string
 		detail string
 	}{
-		{`{"time_zon": "Europe/Zurich"}`, report.CodeMalformedInput, "t/platen.json: `time_zon` is not a key of platen.json; did you mean `time_zone`?; its keys are locale, time_zone, document, strict and files"},
-		{`{"html": "<p>"}`, report.CodeMalformedInput, "t/platen.json: `html` is not a key of platen.json; its keys are locale, time_zone, document, strict and files"},
+		{`{"time_zon": "Europe/Zurich"}`, report.CodeMalformedInput, "t/platen.json: `time_zon` is not a key of platen.json; did you mean `time_zone`?; its keys are locale, time_zone, document, strict, files and test"},
+		{`{"html": "<p>"}`, report.CodeMalformedInput, "t/platen.json: `html` is not a key of platen.json; its keys are locale, time_zone, document, strict, files and test"},
 		{`{"locale": 7}`, report.CodeMalformedInput, "t/platen.json: `locale` is a string"},
 		{`{"time_zone": null}`, report.CodeMalformedInput, "t/platen.json: `time_zone` is a string"},
 		{`{"document": "2026"}`, report.CodeMalformedInput, "t/platen.json: `document` is an object"},

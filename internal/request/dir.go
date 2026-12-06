@@ -263,7 +263,7 @@ func load(full, shown, name string) (File, error) {
 }
 
 // configKeys is what platen.json may hold.
-var configKeys = []string{"locale", "time_zone", "document", "strict", "files"}
+var configKeys = []string{"locale", "time_zone", "document", "strict", "files", "test"}
 
 // config reads a template directory's platen.json: the rest of the
 // request, and which files travel. It takes only the keys it knows, and
@@ -302,8 +302,15 @@ func (b *builder) config(data []byte, shown string) (files []string, err error) 
 				return nil, bad("`files` is a list of names, each a file, a directory or a pattern such as fonts/*.woff2")
 			}
 			continue
+		case "test":
+			// What `platen test` holds: read, and never sent.
+			if kind != '{' {
+				return nil, bad("`test` is an object, what `platen test --update` wrote: its sha256, pages and renderer")
+			}
+			b.body.Test = raw
+			continue
 		default:
-			return nil, bad(fmt.Sprintf("`%s` is not a key of platen.json%s; its keys are locale, time_zone, document, strict and files",
+			return nil, bad(fmt.Sprintf("`%s` is not a key of platen.json%s; its keys are locale, time_zone, document, strict, files and test",
 				key, near.DidYouMean(near.Nearest(key, configKeys))))
 		}
 		if want != 0 && kind != want {

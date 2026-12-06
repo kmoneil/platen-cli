@@ -91,7 +91,7 @@ was written (or, for validate, that one would be).
 | 7 | limit | too many requests too fast, or no documents left today; the error says how long to wait |
 | 8 | auth | a key is needed and missing, or was refused |
 | 9 | unavailable | the server could not be reached, or failed; the same call may work later |
-| 10 | changed | kept for `platen test`, which is not in this version |
+| 10 | changed | `platen test` drew a document that is not the one held, or none is held |
 
 An error is a line on stderr, `platen COMMAND: what: detail (code)`,
 then a line each for where it is (`at FILE:LINE:COLUMN`), the wait,
@@ -124,6 +124,7 @@ input. `platen help COMMAND` lists a command's options.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
 - `platen unpack REQUEST -d DIR`: a JSON request as files to edit.
 - `platen capabilities [SECTION]`: what the server draws, and its limits.
+- `platen test DIR...`: each template against the document it holds, for CI.
 - `platen skill [TOPIC]`: this guide; `--install DIR` makes it a skill.
 - `platen version`, `platen help [COMMAND]`.
 
@@ -134,6 +135,7 @@ above:
 - `platen skill validate`: the verdict, and what its exit means.
 - `platen skill examples`: the starters and the print-CSS examples.
 - `platen skill pack`: the template directory's layout, pack and unpack.
+- `platen skill test`: holding a template's document in CI, and --update.
 - `platen skill template`: fields, loops, money and dates, codes, charts.
 - `platen skill print`: page numbers, running headers, breaks, footnotes.
 - `platen skill files`: images and fonts, and why nothing is fetched.
@@ -314,6 +316,43 @@ $ platen pack from-json --compact > request.json
 `format`, `page` and `scale` are how a document is asked for, not part
 of a template: unpack leaves them out and says so. A file name in a
 request that would leave the directory writes nothing at all.
+
+## Hold a document in CI: platen test
+
+`platen test` checks that each template directory still makes the
+document it made before, so a change to a template, its data or its
+fonts shows in a repository's CI before anyone receives it. Each is
+checked as validate checks it, which spends none of the day's
+documents, and the SHA-256 of the PDF it would make is compared with
+the one its `platen.json` holds.
+
+```console
+$ platen examples receipt -d receipt
+receipt
+$ platen test --update receipt
+...
+$ platen test receipt
+receipt: same
+```
+
+- A line each on stdout: `same`; `changed`, with both hashes and the
+  pages when they differ; `new` when nothing is held; or `failed`, with
+  the error's title and code, and its lines on stderr.
+- `--update` writes the document's `sha256`, `pages` and `renderer`
+  into `platen.json` under `test`, the rest of the file as it was. Run
+  it when a change is meant, and commit it with the template.
+- A hash holds only when `document.created_at` is set in `platen.json`,
+  as the starters set it: a directory without it is refused, exit 3.
+- A new renderer may move bytes with no change to the template, so the
+  line says when another renderer drew the held document.
+- The exit is 10 when a document changed or nothing is held, 4 when all
+  are the same and one has warnings, and 0 when all are the same. A
+  directory that fails gives its own exit and the rest are still
+  tested; a limit reached, a key refused or no server stops the run.
+- `--png DIR` writes page 1 of each changed template as `DIR/NAME.png`,
+  to look at what moved. Each is a document made, as a render is.
+- Each directory is one validation, of the minute's ten without an
+  account; platen sits through a short wait itself.
 
 ## Write the template: platen template
 
@@ -507,7 +546,10 @@ the command worked or not. The exit status is the same as without it.
 - `hints`: present only when there is one.
 - validate adds `valid` and `pages`. examples adds `examples` and, for
   one, `request`. pack adds `request`. capabilities adds
-  `capabilities`, the server's whole answer.
+  `capabilities`, the server's whole answer. test adds `tests`, a
+  directory each: its `input`, its `result`, the `drawn` and the `held`
+  document (`sha256`, `pages`, `renderer`, or null), its `picture`, and
+  its `error`.
 
 Branch on `exit` and on `error.code`; show `error.detail`.
 

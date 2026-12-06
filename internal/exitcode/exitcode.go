@@ -36,7 +36,7 @@ const (
 	Auth Code = 8
 	// Unavailable: the server could not be reached, or failed.
 	Unavailable Code = 9
-	// Changed: `platen test` drew a document that is not the one it holds.
+	// Changed: `platen test` drew a document that is not the one it holds, or it holds none.
 	// In the table from the first release; nothing returns it until that
 	// command is built.
 	Changed Code = 10
@@ -57,7 +57,7 @@ var table = []struct {
 	{Limit, "limit", "too many requests too fast, or no documents left for now; the error says how long to wait"},
 	{Auth, "auth", "a key is needed and missing, or the server refused it"},
 	{Unavailable, "unavailable", "the server could not be reached, or failed; the same call may work later"},
-	{Changed, "changed", "`platen test` drew a document that is not the one it holds"},
+	{Changed, "changed", "`platen test` drew a document that is not the one it holds, or it holds none"},
 }
 
 // Int is the status as the process exits with it.

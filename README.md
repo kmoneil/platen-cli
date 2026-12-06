@@ -61,6 +61,7 @@ failure, with nothing made and nothing counted.
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
 | `platen capabilities` | what the server draws, and each plan's limits, a section at a time |
+| `platen test` | each template directory against the document it holds, for CI; `--update` holds it |
 | `platen skill` | the guide for AI agents, built in |
 | `platen version` | the version and the build |
 | `platen help` | the commands, a command's options, and the exit statuses |
@@ -87,6 +88,28 @@ other data. With `document.created_at` set in `platen.json`, or
 
 `platen pack DIR` prints the one JSON request a directory makes, and
 `platen unpack REQUEST -d DIR` writes a request as a directory.
+
+## In CI
+
+`platen test` checks that each template directory still makes the
+document it made before, so a change to a template, its data or its
+fonts shows in CI before anyone receives it. It compares the SHA-256 of
+the PDF a directory would make, as a validate gives it, so it spends
+none of the day's documents:
+
+```console
+$ platen test --update invoice receipt
+...
+$ platen test invoice receipt
+invoice: same
+receipt: same
+```
+
+`--update` writes each document's `sha256`, pages and renderer into its
+`platen.json`, to commit with the template when a change is meant. In CI,
+`platen test` exits 10 when a document changed or nothing is held, and
+`--png DIR` draws page 1 of each that changed, to see what moved. A hash
+holds only when `document.created_at` is set, as the starters set it.
 
 ## For AI agents
 
@@ -122,10 +145,7 @@ done.
 | 7 | limit | too many requests too fast, or no documents left for now; the error says how long to wait |
 | 8 | auth | a key is needed and missing, or the server refused it |
 | 9 | unavailable | the server could not be reached, or failed; the same call may work later |
-| 10 | changed | `platen test` drew a document that is not the one it holds |
-
-10 is kept for `platen test`, which is coming: it will hold each template
-to the document it made before, in CI.
+| 10 | changed | `platen test` drew a document that is not the one it holds, or it holds none |
 
 ## The JSON report
 

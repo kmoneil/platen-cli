@@ -27,6 +27,10 @@
 # under the minute's ten, and the last case then spends the minute on
 # purpose, with validations, to record the 429.
 #
+# PLATEN_RECORD_ONLY="validate_clean validate_warnings" records only the
+# ones it names: those made again where the server added a field, with
+# none of the day's documents spent when it names no render.
+#
 # The files named *.byhand.http are not written here: nothing safe makes
 # the server answer with them (a spent day, a proxy's error page), so they
 # are written by hand, and say so on their first line.
@@ -69,13 +73,22 @@ post() {
 
 # get NAME PATH: asks with a GET and writes $out/NAME.http.
 get() {
+    wanted "$1" || return 0
     status=$(curl -sS -m 60 -o "$tmp/answer" -D "$tmp/head" -w '%{http_code}' \
         "$base$2" -H 'Accept: application/json' -H 'User-Agent: platen-cli/record')
     keep "$1" "$status"
 }
 
+# wanted NAME: whether NAME is one to record.
+wanted() {
+    [ -z "${PLATEN_RECORD_ONLY:-}" ] && return 0
+    case " $PLATEN_RECORD_ONLY " in *" $1 "*) return 0 ;; esac
+    return 1
+}
+
 # record NAME PATH BODY, then a pause that keeps the run under 10 a minute.
 record() {
+    wanted "$1" || return 0
     printf '%s' "$3" > "$tmp/body"
     post "$1" "$2"
     sleep 6.5
@@ -117,6 +130,7 @@ get capabilities /v1/capabilities
 get not_found    /v1/nothing-here
 
 # The minute, spent with validations until the server says to wait.
+wanted rate_limited || exit 0
 printf '%s' "$hello" > "$tmp/body"
 i=0
 while [ "$i" -lt 30 ]; do

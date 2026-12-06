@@ -66,9 +66,16 @@ func bindValidate(fs *flag.FlagSet) Run {
 
 // validate asks the server what a render of body would be.
 func validate(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body) report.Report {
+	rep, _ := verdict(ctx, inv, c, input, body)
+	return rep
+}
+
+// verdict is validate's report, and the verdict it was made from, nil
+// when the server gave none.
+func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body) (report.Report, *api.Verdict) {
 	v, err := c.Validate(ctx, body.JSON())
 	if err != nil {
-		return refused(inv, input, body, failure(err, c.BaseURL))
+		return refused(inv, input, body, failure(err, c.BaseURL)), nil
 	}
 	rep := report.Report{
 		Exit:            exitcode.OK,
@@ -93,7 +100,7 @@ func validate(ctx context.Context, inv *Invocation, c *api.Client, input string,
 	}
 	rep = placed(rep, body.Places)
 	rep.Hints = hintsFor(inv, input, body, rep.Warnings)
-	return rep
+	return rep, v
 }
 
 // verdictError is a verdict's reason as a refusal is reported, and the

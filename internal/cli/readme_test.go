@@ -90,11 +90,8 @@ func TestEveryCommandTheREADMEShowsDoesWhatItSays(t *testing.T) {
 			continue
 		}
 		cmd := find(table, words[1])
-		// `platen test` is named as what exit 10 is kept for, and is coming.
-		if cmd == nil && shown != "platen test" {
-			t.Errorf("README.md: `%s`: no command %s", shown, words[1])
-		}
 		if cmd == nil {
+			t.Errorf("README.md: `%s`: no command %s", shown, words[1])
 			continue
 		}
 		named[cmd.Name] = true

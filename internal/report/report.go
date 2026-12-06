@@ -70,6 +70,9 @@ type Report struct {
 	// Capabilities is `capabilities`': the server's answer as it came.
 	Capabilities json.RawMessage `json:"capabilities,omitempty"`
 
+	// Tests is `test`'s: each template directory, in the order given.
+	Tests []Test `json:"tests,omitempty"`
+
 	// Guide is `skill`'s: the part of the guide that was asked for.
 	Guide string `json:"guide,omitempty"`
 	// Installed is where `skill --install` wrote the skill.
@@ -186,6 +189,32 @@ const (
 	CodeInvalidJSON = "invalid_json"
 	CodeNotUTF8     = "not_utf8"
 )
+
+// Test is one template directory as `platen test` found it.
+type Test struct {
+	// Input is the directory as it was given.
+	Input string `json:"input"`
+	// Result is what was found: "same", "changed", "new" (nothing is
+	// held), "held" (--update wrote it), or "failed" (Error says why).
+	Result string `json:"result"`
+	// Drawn is the document as the server would make it now, nil when it
+	// could not be had.
+	Drawn *Held `json:"drawn"`
+	// Held is what platen.json held before, nil when it held nothing.
+	Held *Held `json:"held"`
+	// Picture is the PNG of page 1 that --png wrote, "" for none.
+	Picture string `json:"picture"`
+	// Error is why it failed, nil when it did not.
+	Error *Error `json:"error"`
+}
+
+// Held is a document as `platen test` holds it, in platen.json's `test`:
+// the hash of its bytes, its pages, and the renderer that drew it.
+type Held struct {
+	SHA256   string `json:"sha256"`
+	Pages    int    `json:"pages"`
+	Renderer string `json:"renderer"`
+}
 
 // Example is one request to start from, as `examples` lists it.
 type Example struct {
