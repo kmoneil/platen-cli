@@ -61,6 +61,12 @@ type Report struct {
 	Valid *bool `json:"valid,omitempty"`
 	Pages *int  `json:"pages,omitempty"`
 
+	// Examples is `examples`': the list, or the one that was named.
+	Examples []Example `json:"examples,omitempty"`
+	// Request is a request as it would be sent: an example's, from
+	// `examples NAME`.
+	Request json.RawMessage `json:"request,omitempty"`
+
 	// Build is `version`'s answer.
 	Build *Build `json:"build,omitempty"`
 	// Commands and Exits are `help`'s: the command table, and with no
@@ -171,6 +177,14 @@ const (
 	CodeInvalidJSON = "invalid_json"
 	CodeNotUTF8     = "not_utf8"
 )
+
+// Example is one request to start from, as `examples` lists it.
+type Example struct {
+	Slug  string `json:"slug"`
+	Group string `json:"group"`
+	About string `json:"about"`
+	Pages int    `json:"pages"`
+}
 
 // Build is which platen ran.
 type Build struct {

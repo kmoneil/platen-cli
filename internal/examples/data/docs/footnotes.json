@@ -1,0 +1,4 @@
+{
+  "html": "<!doctype html>\n<style>\n@page {\n  size: 105mm 148mm;\n  margin: 14mm;\n  @footnote { border-top: 0.2mm solid #999; padding-top: 2mm; margin-top: 4mm }\n}\nbody { font: 10pt/1.5 serif }\n.note { float: footnote; font-size: 8pt; line-height: 1.3 }\n::footnote-call { font-size: 7pt; vertical-align: super; line-height: 0 }\n::footnote-marker { font-size: 8pt }\n</style>\n<p>The price includes delivery<span class=\"note\">Within mainland Great Britain. Islands and Northern Ireland are quoted apart.</span> and a two-year warranty<span class=\"note\">Parts and labour. Wear from ordinary use is not a fault.</span>.</p>\n<p>A note is written where it is cited. It is drawn at the foot of the page its citation falls on, and numbered.</p>\n",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

@@ -1,0 +1,104 @@
+[
+  {
+    "slug": "invoice",
+    "group": "starter",
+    "about": "",
+    "pages": 2
+  },
+  {
+    "slug": "receipt",
+    "group": "starter",
+    "about": "",
+    "pages": 1
+  },
+  {
+    "slug": "statement",
+    "group": "starter",
+    "about": "",
+    "pages": 2
+  },
+  {
+    "slug": "certificate",
+    "group": "starter",
+    "about": "",
+    "pages": 1
+  },
+  {
+    "slug": "ticket",
+    "group": "starter",
+    "about": "",
+    "pages": 2
+  },
+  {
+    "slug": "label",
+    "group": "starter",
+    "about": "",
+    "pages": 1
+  },
+  {
+    "slug": "contract",
+    "group": "starter",
+    "about": "",
+    "pages": 3
+  },
+  {
+    "slug": "report",
+    "group": "starter",
+    "about": "",
+    "pages": 4
+  },
+  {
+    "slug": "docs/invoice",
+    "group": "docs",
+    "about": "",
+    "pages": 1
+  },
+  {
+    "slug": "docs/codes",
+    "group": "docs",
+    "about": "",
+    "pages": 1
+  },
+  {
+    "slug": "docs/page-numbers",
+    "group": "docs",
+    "about": "A margin box holds the page's number and the document's count. There are sixteen boxes around a page, named by where they sit: `@top-left`, `@bottom-center`, `@right-middle`.",
+    "pages": 3
+  },
+  {
+    "slug": "docs/running-header",
+    "group": "docs",
+    "about": "Two ways to put the document's own content in a margin: `string-set` copies a heading's text, and `position: running()` lifts a whole element out of the page and into every header.",
+    "pages": 2
+  },
+  {
+    "slug": "docs/first-page",
+    "group": "docs",
+    "about": "`@page :first` is the first sheet alone: a deeper top margin for a letterhead, and its own margin boxes. `:left`, `:right` and `:blank` pick pages the same way.",
+    "pages": 2
+  },
+  {
+    "slug": "docs/page-breaks",
+    "group": "docs",
+    "about": "`break-inside: avoid` keeps a block whole, `break-before: page` starts a page, and `break-after: avoid` keeps a heading with what follows it. `orphans` and `widows` say how few lines of a paragraph may stand alone.",
+    "pages": 3
+  },
+  {
+    "slug": "docs/table-header",
+    "group": "docs",
+    "about": "A table's `thead` is drawn again at the top of every page it reaches, and its `tfoot` at the foot. Rows are not cut in two.",
+    "pages": 3
+  },
+  {
+    "slug": "docs/footnotes",
+    "group": "docs",
+    "about": "`float: footnote` moves a note to the foot of the page its citation is on and numbers both. `@footnote` styles the area they share.",
+    "pages": 1
+  },
+  {
+    "slug": "docs/named-page",
+    "group": "docs",
+    "about": "A named `@page` rule gives some content a sheet of its own: here a wide table on a page turned on its side, between upright ones.",
+    "pages": 3
+  }
+]

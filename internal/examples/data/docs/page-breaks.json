@@ -1,0 +1,13 @@
+{
+  "html": "<!doctype html>\n<style>\n@page { size: 105mm 148mm; margin: 14mm }\nbody { font: 10pt/1.5 sans-serif }\nh2 { font-size: 12pt; margin: 0 0 2mm; break-after: avoid }\n.card { border: 0.3mm solid #999; border-radius: 2mm; padding: 4mm; margin: 0 0 4mm; break-inside: avoid }\n.appendix { break-before: page }\np { margin: 0; orphans: 2; widows: 2 }\n</style>\n{% for item in items %}\n<div class=\"card\">\n  <h2>{{ item.name }}</h2>\n  <p>{{ item.note }}</p>\n</div>\n{% endfor %}\n<h2 class=\"appendix\">Appendix</h2>\n<p>A card is never cut in two: one that does not fit starts the next page. The appendix always starts a page.</p>\n",
+  "data": {
+    "items": [
+      { "name": "Standing desk", "note": "Oak top, 160 by 80 cm. Delivered assembled, with the cable tray fitted." },
+      { "name": "Monitor arm", "note": "Holds one screen up to 9 kg. Clamps to a desk up to 60 mm thick." },
+      { "name": "Desk lamp", "note": "Warm to cool white, dimmable. The base charges a phone." },
+      { "name": "Footrest", "note": "Tilts and rocks. Beech, with a cork surface." },
+      { "name": "Cable box", "note": "Hides a six-way power strip. Slots at both ends." }
+    ]
+  },
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

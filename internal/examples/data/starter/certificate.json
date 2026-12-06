@@ -1,0 +1,23 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Certificate: {{ award.name }}</title>\n<style>\n@page { size: A4 landscape; margin: 0 }\nhtml { font: 12pt/1.5 \"Liberation Serif\", serif; color: #1f2937 }\nbody { margin: 0 }\n.sheet { box-sizing: border-box; width: 297mm; height: 210mm; padding: 12mm }\n.frame { box-sizing: border-box; height: 100%; padding: 16mm 24mm 12mm; border: 0.6mm solid #92400e; outline: 0.2mm solid #92400e; outline-offset: 1.6mm; text-align: center; display: flex; flex-direction: column }\n.issuer { margin: 0; font: 600 10pt Inter, sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: #92400e }\nh1 { margin: 9mm 0 0; font-size: 38pt; font-weight: 400; line-height: 1.1; letter-spacing: 0.01em }\n.lead { margin: 9mm 0 0; font-style: italic; color: #4b5563 }\n.name { margin: 3mm auto 0; padding: 0 12mm 2mm; border-bottom: 0.3mm solid #9ca3af; font-size: 30pt; line-height: 1.2 }\n.for { margin: 7mm auto 0; max-width: 190mm }\n.for b { font-weight: 700 }\n.foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; text-align: left }\n.sign { width: 70mm }\n.sign .line { height: 12mm; border-bottom: 0.3mm solid #1f2937 }\n.sign p { margin: 1.5mm 0 0; font: 9pt/1.4 Inter, sans-serif }\n.sign small { color: #6b7280 }\n.verify { display: flex; gap: 4mm; align-items: flex-end; font: 8pt/1.4 Inter, sans-serif; color: #6b7280; text-align: right }\n.verify p { margin: 0 }\n</style>\n<div class=\"sheet\"><div class=\"frame\">\n  <p class=\"issuer\">{{ issuer.name }}</p>\n  <h1>Certificate of Completion</h1>\n  <p class=\"lead\">This is to certify that</p>\n  <p class=\"name\">{{ award.name }}</p>\n  <p class=\"for\">has completed <b>{{ award.course }}</b>, {{ award.hours }} hours of study and assessed work, with {{ award.grade }}, on {{ award.date | date: format: \"long\" }}.</p>\n  <div class=\"foot\">\n    {%- for signer in issuer.signers %}\n    <div class=\"sign\"><div class=\"line\"></div><p>{{ signer.name }}<br><small>{{ signer.role }}</small></p></div>\n    {%- endfor %}\n    <div class=\"verify\">\n      <p>Certificate {{ award.id }}<br>Check it at<br>{{ award.verify_url | remove: \"https://\" }}</p>\n      {{ award.verify_url | qr: size: 22, ecc: \"quartile\", label: \"Check this certificate\" }}\n    </div>\n  </div>\n</div></div>\n",
+  "data": {
+    "issuer": {
+      "name": "Northgate School of Bookbinding",
+      "signers": [
+        { "name": "Margit Olsen", "role": "Course director" },
+        { "name": "Tobias Ferreira", "role": "Registrar" }
+      ]
+    },
+    "award": {
+      "id": "NSB-2026-1187",
+      "name": "Priya Raghunathan",
+      "course": "Case Binding and Cloth Work, Level 2",
+      "hours": 120,
+      "grade": "distinction",
+      "date": "2026-11-27",
+      "verify_url": "https://verify.example.org/c/NSB-2026-1187"
+    }
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

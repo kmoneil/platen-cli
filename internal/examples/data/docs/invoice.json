@@ -1,0 +1,19 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Invoice {{ invoice.number }}</title>\n<style>\n@page {\n  size: A4;\n  margin: 22mm 18mm;\n  @bottom-right { content: \"Page \" counter(page) \" of \" counter(pages); font: 8pt sans-serif; color: #666 }\n}\nbody { font: 10pt/1.5 sans-serif; color: #111 }\nh1 { font-size: 20pt; margin: 0 0 8mm }\n.meta { margin: 0 0 10mm; color: #444 }\ntable { width: 100%; border-spacing: 0 }\nth, td { padding: 2mm 0; text-align: left }\nth { border-bottom: 0.4mm solid #111 }\ntd { border-bottom: 0.2mm solid #ccc }\n.n { text-align: right }\n.total td { border: 0; font-weight: bold }\n</style>\n<h1>Invoice {{ invoice.number }}</h1>\n<p class=\"meta\">\n  {{ customer.name }}<br>\n  {{ invoice.date | date: format: \"long\" }}\n</p>\n<table>\n  <thead><tr><th>Item</th><th class=\"n\">Qty</th><th class=\"n\">Price</th><th class=\"n\">Amount</th></tr></thead>\n  <tbody>\n    {% for line in invoice.lines %}\n    <tr>\n      <td>{{ line.name }}</td>\n      <td class=\"n\">{{ line.qty }}</td>\n      <td class=\"n\">{{ line.price | money: invoice.currency }}</td>\n      <td class=\"n\">{{ line.qty | times: line.price | money: invoice.currency }}</td>\n    </tr>\n    {% endfor %}\n    <tr class=\"total\"><td colspan=\"3\" class=\"n\">Total</td><td class=\"n\">{{ invoice.total | money: invoice.currency }}</td></tr>\n  </tbody>\n</table>\n",
+  "data": {
+    "customer": { "name": "Hartmann & Söhne GmbH" },
+    "invoice": {
+      "number": "2026-0042",
+      "date": "2026-12-03",
+      "currency": "EUR",
+      "lines": [
+        { "name": "Design review", "qty": 6, "price": 120 },
+        { "name": "Template work", "qty": 14, "price": 95.5 },
+        { "name": "Hosting, December", "qty": 1, "price": 19 }
+      ],
+      "total": 2076
+    }
+  },
+  "locale": "de",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

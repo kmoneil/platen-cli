@@ -1,0 +1,20 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>{{ event.name }}: {{ tickets | size }} tickets</title>\n<style>\n@page { size: 200mm 80mm; margin: 0 }\nhtml { font: 9pt/1.4 Inter, sans-serif; color: #111 }\nbody { margin: 0 }\n.ticket { display: flex; width: 200mm; height: 80mm; break-after: page }\n.ticket:last-child { break-after: auto }\n.main { flex: 1; box-sizing: border-box; padding: 8mm 9mm; background: #1e1b4b; color: #fff; display: flex; flex-direction: column }\n.kind { margin: 0; font-size: 7.5pt; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: #c7d2fe }\nh1 { margin: 2mm 0 0; font-size: 22pt; line-height: 1.1; letter-spacing: -0.02em }\n.venue { margin: 1.5mm 0 0; color: #c7d2fe }\n.facts { margin-top: auto; display: flex; gap: 7mm }\n.facts p { margin: 0 }\n.k { font-size: 6.5pt; letter-spacing: 0.14em; text-transform: uppercase; color: #a5b4fc }\n.v { font-size: 12pt; font-weight: 600; white-space: nowrap }\n.stub { box-sizing: border-box; width: 58mm; padding: 7mm 6mm 5mm; border-left: 0.4mm dashed #9ca3af; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between }\n.stub p { margin: 0 }\n.holder { font-weight: 600 }\n.small { font-size: 7pt; color: #6b7280 }\n</style>\n{%- for ticket in tickets %}\n<div class=\"ticket\">\n  <div class=\"main\">\n    <p class=\"kind\">{{ event.kind }}</p>\n    <h1>{{ event.name }}</h1>\n    <p class=\"venue\">{{ event.venue }}</p>\n    <div class=\"facts\">\n      <div><p class=\"k\">Date</p><p class=\"v\">{{ event.starts | date: \"%a %-d %b %Y\" }}</p></div>\n      <div><p class=\"k\">Doors</p><p class=\"v\">{{ event.doors | date: time: \"short\" }}</p></div>\n      <div><p class=\"k\">Starts</p><p class=\"v\">{{ event.starts | date: time: \"short\" }}</p></div>\n      <div><p class=\"k\">Seat</p><p class=\"v\">{{ ticket.seat }}</p></div>\n      <div><p class=\"k\">Price</p><p class=\"v\">{{ ticket.price | money: event.currency }}</p></div>\n    </div>\n  </div>\n  <div class=\"stub\">\n    <p class=\"holder\">{{ ticket.holder }}</p>\n    {{ ticket.url | qr: size: 30, ecc: \"quartile\", label: \"Ticket\" }}\n    {{ ticket.id | barcode: \"code128\", height: 8, module: 0.25 }}\n    <p class=\"small\">{{ forloop.index }} of {{ forloop.length }} · not for resale</p>\n  </div>\n</div>\n{%- endfor %}\n",
+  "data": {
+    "event": {
+      "kind": "Live at the Assembly Rooms",
+      "name": "The Larkspur Quartet",
+      "venue": "Assembly Rooms, George Street, Edinburgh",
+      "doors": "2027-02-12T18:45:00Z",
+      "starts": "2027-02-12T19:30:00Z",
+      "currency": "GBP"
+    },
+    "tickets": [
+      { "id": "LQ-7F3K-0291", "holder": "Ada Okafor", "seat": "Stalls D14", "price": 32, "url": "https://tickets.example.com/t/LQ-7F3K-0291" },
+      { "id": "LQ-7F3K-0292", "holder": "Ada Okafor", "seat": "Stalls D15", "price": 32, "url": "https://tickets.example.com/t/LQ-7F3K-0292" }
+    ]
+  },
+  "locale": "en-GB",
+  "time_zone": "Europe/London",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

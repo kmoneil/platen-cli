@@ -1,0 +1,25 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Label {{ parcel.tracking }}</title>\n<style>\n@page { size: 100mm 150mm; margin: 4mm }\nhtml { font: 9pt/1.35 Inter, sans-serif; color: #000 }\nbody { margin: 0 }\n.label { box-sizing: border-box; height: 141mm; border: 0.5mm solid #000; display: flex; flex-direction: column }\n.row { display: flex; border-bottom: 0.5mm solid #000 }\n.cell { padding: 2.5mm 3mm }\n.cell + .cell { border-left: 0.5mm solid #000 }\n.grow { flex: 1 }\np { margin: 0 }\n.k { font-size: 6.5pt; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase }\n.service { font-size: 20pt; font-weight: 800; line-height: 1 }\n.from { font-size: 7.5pt }\n.to { font-size: 11.5pt; line-height: 1.3 }\n.to b { font-size: 13.5pt }\n.post { font-size: 21pt; font-weight: 800; line-height: 1.2; letter-spacing: 0.02em }\n.big { font-size: 15pt; font-weight: 700 }\n.code { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5mm; padding: 2mm }\n.foot { display: flex; align-items: center; gap: 3mm; padding: 2.5mm 3mm; border-top: 0.5mm solid #000; font-size: 7.5pt }\n</style>\n<div class=\"label\">\n  <div class=\"row\">\n    <div class=\"cell grow\"><p class=\"k\">From</p><p class=\"from\">{{ sender.name }}<br>{{ sender.address | join: \", \" }}</p></div>\n    <div class=\"cell\"><p class=\"k\">Service</p><p class=\"service\">{{ parcel.service }}</p></div>\n  </div>\n  <div class=\"row\">\n    <div class=\"cell grow\">\n      <p class=\"k\">Deliver to</p>\n      <p class=\"to\"><b>{{ recipient.name }}</b><br>{{ recipient.address | join: \"<br>\" | raw }}</p>\n      <p class=\"post\">{{ recipient.postcode }}</p>\n    </div>\n  </div>\n  <div class=\"row\">\n    <div class=\"cell grow\"><p class=\"k\">Weight</p><p class=\"big\">{{ parcel.weight_kg | number: 1 }} kg</p></div>\n    <div class=\"cell grow\"><p class=\"k\">Parcel</p><p class=\"big\">{{ parcel.index }} of {{ parcel.count }}</p></div>\n    <div class=\"cell grow\"><p class=\"k\">Ship date</p><p class=\"big\">{{ parcel.ship_date | date: \"%-d %b\" }}</p></div>\n  </div>\n  <div class=\"code\">\n    {{ parcel.tracking | barcode: \"code128\", height: 20, module: 0.42 }}\n    {{ parcel.carton | barcode: \"itf\", height: 9, module: 0.4 }}\n  </div>\n  <div class=\"foot\">\n    {{ parcel.track_url | qr: size: 16 }}\n    <p>Order {{ parcel.order }}<br>Track it at {{ parcel.track_url | remove: \"https://\" }}<br>{{ parcel.note }}</p>\n  </div>\n</div>\n",
+  "data": {
+    "sender": { "name": "Hartwell Coffee Roasters", "address": ["Unit 3, Foundry Yard", "Sheffield S3 8DT"] },
+    "recipient": {
+      "name": "Dr Leila Farahani",
+      "address": ["Flat 9, Marlowe House", "62 Canal Street", "Manchester"],
+      "postcode": "M1 3HE"
+    },
+    "parcel": {
+      "service": "24",
+      "tracking": "HC48213907GB",
+      "carton": "10614141000415",
+      "order": "W-58214",
+      "weight_kg": 2.4,
+      "index": 1,
+      "count": 2,
+      "ship_date": "2026-12-03",
+      "track_url": "https://track.example.com/HC48213907GB",
+      "note": "Leave with a neighbour if out."
+    }
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

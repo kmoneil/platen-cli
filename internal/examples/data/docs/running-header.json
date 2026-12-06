@@ -1,0 +1,4 @@
+{
+  "html": "<!doctype html>\n<style>\n@page {\n  size: 105mm 148mm;\n  margin: 22mm 14mm 16mm;\n  @top-left { content: element(brand) }\n  @top-right { content: string(section); font: 8pt sans-serif; color: #666 }\n}\nbody { font: 10pt/1.5 sans-serif }\n.brand { position: running(brand); font: bold 9pt sans-serif }\nh2 { string-set: section content(); font-size: 13pt; margin: 0 0 4mm; break-before: page }\nh2:first-of-type { break-before: auto }\n</style>\n<div class=\"brand\">Northwind Traders</div>\n<h2>Summary</h2>\n<p>The brand is an element of the page, lifted into every page's header.</p>\n<h2>Details</h2>\n<p>The text on the right is the heading the page is under.</p>\n",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

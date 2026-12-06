@@ -12,6 +12,9 @@
 #   make tools   install the three tools the gate needs, at the versions below
 #   make record  rewrite internal/api/testdata from the live API (by hand:
 #                it makes three documents of the day's twenty)
+#   make examples
+#                rewrite internal/examples/data from the server (by hand: it
+#                validates each, which spends none of the day)
 
 INFO := github.com/kmoneil/platen-cli/internal/buildinfo
 
@@ -34,7 +37,7 @@ TOOLS := \
 	golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) \
 	github.com/uudashr/gocognit/cmd/gocognit@$(GOCOGNIT_VERSION)
 
-.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean record
+.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean record examples
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/platen ./cmd/platen
@@ -94,3 +97,10 @@ clean:
 # never in ci: three documents of the day's twenty, and the minute spent.
 record:
 	sh scripts/record.sh
+
+# The built-in examples, which stand in when the server cannot be asked,
+# are the server's own, fetched and validated (the minute's rate, none of
+# the day's documents). By hand, never in CI. Run twice, it writes the
+# same bytes.
+examples:
+	go run ./tools/genexamples

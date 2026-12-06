@@ -38,6 +38,9 @@ type Env struct {
 	// early, with the context's error, when the context ends.
 	Now   func() time.Time
 	Sleep func(ctx context.Context, d time.Duration) error
+	// CacheDir is where the server's answers are kept, nil for
+	// os.UserCacheDir. An error, or "", keeps nothing.
+	CacheDir func() (string, error)
 }
 
 // now is the time by Env's clock.
@@ -126,6 +129,7 @@ func usage(command, detail string) report.Report {
 var table = []Command{
 	renderCommand,
 	validateCommand,
+	examplesCommand,
 	versionCommand,
 	helpCommand,
 }

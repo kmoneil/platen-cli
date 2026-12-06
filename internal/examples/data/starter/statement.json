@@ -1,0 +1,297 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Statement {{ statement.period }}</title>\n<style>\n@page {\n  size: A4;\n  margin: 26mm 18mm 20mm;\n  @top-left { content: element(bank) }\n  @top-right { content: element(account) }\n  @bottom-left { content: \"Balances are shown after each entry. Keep this statement for your records.\"; font: 7.5pt Inter, sans-serif; color: #6b7280 }\n  @bottom-right { content: counter(page) \" / \" counter(pages); font: 8pt Inter, sans-serif; color: #6b7280 }\n}\nhtml { font: 9pt/1.45 Inter, sans-serif; color: #0f172a }\nbody { margin: 0 }\n.bank { position: running(bank); font-size: 12pt; font-weight: 700; color: #0f766e }\n.account { position: running(account); text-align: right; font-size: 8pt; color: #475569 }\nh1 { margin: 0 0 1mm; font-size: 18pt; letter-spacing: -0.01em }\n.period { margin: 0 0 8mm; color: #475569 }\n.holder { margin-bottom: 6mm }\n.holder p { margin: 0 }\n.tiles { display: flex; gap: 3mm; margin-bottom: 6mm }\n.tile { flex: 1; padding: 3mm 3.5mm; border-radius: 2mm; background: #f1f5f9 }\n.tile p { margin: 0 }\n.tile .k { font-size: 7pt; text-transform: uppercase; letter-spacing: 0.08em; color: #475569 }\n.tile .v { margin-top: 1mm; font-size: 11.5pt; font-weight: 600; font-variant-numeric: tabular-nums }\n.tile.now { background: #0f766e; color: #fff }\n.tile.now .k { color: #ccfbf1 }\nsvg.chart { display: block; width: 100%; height: auto; margin-bottom: 6mm }\ntable { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums }\nth { padding: 2mm 2mm 2mm 0; border-bottom: 0.3mm solid #0f172a; font-size: 7pt; text-transform: uppercase; letter-spacing: 0.08em; text-align: left; color: #475569 }\ntd { padding: 1.8mm 2mm 1.8mm 0; border-bottom: 0.2mm solid #e2e8f0 }\nth.n, td.n { padding-right: 0; padding-left: 2mm; text-align: right; white-space: nowrap }\ntbody tr { break-inside: avoid }\ntd.in { color: #0f766e }\ntd small { color: #64748b }\n</style>\n<div class=\"bank\">{{ bank.name }}</div>\n<div class=\"account\">{{ account.holder }}<br>{{ account.sort_code }} · {{ account.number }}</div>\n<h1>Account statement</h1>\n<p class=\"period\">{{ statement.from | date: format: \"long\" }} to {{ statement.to | date: format: \"long\" }}</p>\n{%- assign paid_in = 0 %}\n{%- assign paid_out = 0 %}\n{%- for e in statement.entries %}\n  {%- if e.amount > 0 %}{% assign paid_in = paid_in | plus: e.amount %}{% else %}{% assign paid_out = paid_out | minus: e.amount %}{% endif %}\n{%- endfor %}\n{%- assign closing = statement.opening | plus: paid_in | minus: paid_out %}\n<div class=\"holder\">\n  <p><b>{{ account.holder }}</b></p>\n  <p>{{ account.address | join: \", \" }}</p>\n</div>\n<div class=\"tiles\">\n  <div class=\"tile\"><p class=\"k\">Opening</p><p class=\"v\">{{ statement.opening | money: account.currency }}</p></div>\n  <div class=\"tile\"><p class=\"k\">Paid in</p><p class=\"v\">{{ paid_in | money: account.currency }}</p></div>\n  <div class=\"tile\"><p class=\"k\">Paid out</p><p class=\"v\">{{ paid_out | money: account.currency }}</p></div>\n  <div class=\"tile now\"><p class=\"k\">Closing</p><p class=\"v\">{{ closing | money: account.currency }}</p></div>\n</div>\n{{ statement.balance_chart | chart: width: 700, height: 150 }}\n<table>\n  <thead>\n    <tr><th>Date</th><th>Description</th><th class=\"n\">Paid out</th><th class=\"n\">Paid in</th><th class=\"n\">Balance</th></tr>\n  </thead>\n  <tbody>\n    {%- assign balance = statement.opening %}\n    <tr><td>{{ statement.from | date: \"%-d %b\" }}</td><td>Balance brought forward</td><td class=\"n\"></td><td class=\"n\"></td><td class=\"n\">{{ balance | number: 2 }}</td></tr>\n    {%- for e in statement.entries %}\n    {%- assign balance = balance | plus: e.amount %}\n    <tr>\n      <td>{{ e.date | date: \"%-d %b\" }}</td>\n      <td>{{ e.text }} <small>{{ e.kind }}</small></td>\n      <td class=\"n\">{% if e.amount < 0 %}{{ e.amount | abs | number: 2 }}{% endif %}</td>\n      <td class=\"n in\">{% if e.amount > 0 %}{{ e.amount | number: 2 }}{% endif %}</td>\n      <td class=\"n\">{{ balance | number: 2 }}</td>\n    </tr>\n    {%- endfor %}\n  </tbody>\n</table>\n",
+  "data": {
+    "bank": {
+      "name": "Tidewater Bank"
+    },
+    "account": {
+      "holder": "Mx Robin Okonkwo-Hale",
+      "address": [
+        "Flat 2, 14 Mill Street",
+        "Leeds LS2 7EY"
+      ],
+      "sort_code": "40-11-62",
+      "number": "7382 9104",
+      "currency": "GBP"
+    },
+    "statement": {
+      "period": "November 2026",
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "opening": 2482.37,
+      "entries": [
+        {
+          "date": "2026-11-02",
+          "text": "Rent, 14 Mill Street",
+          "kind": "Standing order",
+          "amount": -1150
+        },
+        {
+          "date": "2026-11-02",
+          "text": "Hollis Grocers",
+          "kind": "Card",
+          "amount": -42.18
+        },
+        {
+          "date": "2026-11-03",
+          "text": "Trainline",
+          "kind": "Card",
+          "amount": -63.4
+        },
+        {
+          "date": "2026-11-04",
+          "text": "Refund, Arden Books",
+          "kind": "Card",
+          "amount": 18.99
+        },
+        {
+          "date": "2026-11-05",
+          "text": "Northern Power",
+          "kind": "Direct debit",
+          "amount": -87.5
+        },
+        {
+          "date": "2026-11-06",
+          "text": "Cafe Lumen",
+          "kind": "Card",
+          "amount": -6.2
+        },
+        {
+          "date": "2026-11-07",
+          "text": "Hollis Grocers",
+          "kind": "Card",
+          "amount": -58.03
+        },
+        {
+          "date": "2026-11-09",
+          "text": "City Water",
+          "kind": "Direct debit",
+          "amount": -31.0
+        },
+        {
+          "date": "2026-11-10",
+          "text": "Gym, Riverside",
+          "kind": "Direct debit",
+          "amount": -36.0
+        },
+        {
+          "date": "2026-11-11",
+          "text": "Transfer from A. Mensah",
+          "kind": "Faster payment",
+          "amount": 240
+        },
+        {
+          "date": "2026-11-12",
+          "text": "Pharmacy",
+          "kind": "Card",
+          "amount": -12.75
+        },
+        {
+          "date": "2026-11-13",
+          "text": "Cinema",
+          "kind": "Card",
+          "amount": -23.0
+        },
+        {
+          "date": "2026-11-14",
+          "text": "Hollis Grocers",
+          "kind": "Card",
+          "amount": -49.61
+        },
+        {
+          "date": "2026-11-16",
+          "text": "Mobile, Kite",
+          "kind": "Direct debit",
+          "amount": -18.0
+        },
+        {
+          "date": "2026-11-17",
+          "text": "Bike repair",
+          "kind": "Card",
+          "amount": -74.0
+        },
+        {
+          "date": "2026-11-18",
+          "text": "Cafe Lumen",
+          "kind": "Card",
+          "amount": -5.4
+        },
+        {
+          "date": "2026-11-19",
+          "text": "Broadband, Fen",
+          "kind": "Direct debit",
+          "amount": -32.0
+        },
+        {
+          "date": "2026-11-20",
+          "text": "Hollis Grocers",
+          "kind": "Card",
+          "amount": -61.27
+        },
+        {
+          "date": "2026-11-21",
+          "text": "Cash machine, High St",
+          "kind": "Cash",
+          "amount": -80
+        },
+        {
+          "date": "2026-11-23",
+          "text": "Arden Books",
+          "kind": "Card",
+          "amount": -27.98
+        },
+        {
+          "date": "2026-11-24",
+          "text": "Council tax",
+          "kind": "Direct debit",
+          "amount": -142.0
+        },
+        {
+          "date": "2026-11-25",
+          "text": "Trainline",
+          "kind": "Card",
+          "amount": -41.9
+        },
+        {
+          "date": "2026-11-26",
+          "text": "Hollis Grocers",
+          "kind": "Card",
+          "amount": -38.44
+        },
+        {
+          "date": "2026-11-27",
+          "text": "Salary, Osprey Design Ltd",
+          "kind": "Bank credit",
+          "amount": 3184.62
+        },
+        {
+          "date": "2026-11-27",
+          "text": "Savings, regular",
+          "kind": "Transfer",
+          "amount": -400
+        },
+        {
+          "date": "2026-11-28",
+          "text": "Restaurant, Saffron",
+          "kind": "Card",
+          "amount": -68.5
+        },
+        {
+          "date": "2026-11-28",
+          "text": "Taxi",
+          "kind": "Card",
+          "amount": -14.2
+        },
+        {
+          "date": "2026-11-30",
+          "text": "Insurance, home",
+          "kind": "Direct debit",
+          "amount": -21.35
+        },
+        {
+          "date": "2026-11-30",
+          "text": "Interest",
+          "kind": "Bank credit",
+          "amount": 1.12
+        }
+      ],
+      "balance_chart": {
+        "grid": {
+          "top": 12,
+          "bottom": 24,
+          "left": 48,
+          "right": 8
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "17",
+            "18",
+            "19",
+            "20",
+            "21",
+            "22",
+            "23",
+            "24",
+            "25",
+            "26",
+            "27",
+            "28",
+            "29",
+            "30"
+          ],
+          "boundaryGap": false
+        },
+        "yAxis": {
+          "type": "value"
+        },
+        "series": [
+          {
+            "type": "line",
+            "data": [
+              2482.37,
+              1290.19,
+              1226.79,
+              1245.78,
+              1158.28,
+              1152.08,
+              1094.05,
+              1094.05,
+              1063.05,
+              1027.05,
+              1267.05,
+              1254.3,
+              1231.3,
+              1181.69,
+              1181.69,
+              1163.69,
+              1089.69,
+              1084.29,
+              1052.29,
+              991.02,
+              911.02,
+              911.02,
+              883.04,
+              741.04,
+              699.14,
+              660.7,
+              3445.32,
+              3362.62,
+              3362.62,
+              3342.39
+            ],
+            "step": "end",
+            "showSymbol": false,
+            "areaStyle": {
+              "opacity": 0.15
+            },
+            "lineStyle": {
+              "width": 1.5
+            }
+          }
+        ],
+        "color": [
+          "#0f766e"
+        ]
+      }
+    }
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

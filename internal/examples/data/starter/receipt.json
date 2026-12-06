@@ -1,0 +1,28 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Receipt {{ receipt.number }}</title>\n<style>\n@page { size: 80mm 178mm; margin: 6mm 5mm }\nhtml { font: 8.5pt/1.45 \"Liberation Mono\", monospace; color: #000 }\nbody { margin: 0 }\nh1 { margin: 0; font: 700 13pt/1.2 Inter, sans-serif; text-align: center }\n.shop { margin: 1mm 0 0; text-align: center; font-size: 7.5pt }\nhr { margin: 3mm 0; border: 0; border-top: 0.25mm dashed #000 }\n.meta { display: flex; justify-content: space-between }\ntable { width: 100%; border-spacing: 0 }\ntd { padding: 0.6mm 0; vertical-align: top }\n.n { text-align: right; white-space: nowrap; padding-left: 2mm }\n.each { font-size: 7.5pt }\n.total td { padding-top: 1.5mm; font: 700 12pt/1.3 Inter, sans-serif }\n.paid { margin: 0; text-align: center }\n.code { margin-top: 4mm; text-align: center }\n.code svg { max-width: 100% }\n.thanks { margin: 3mm 0 0; text-align: center; font-size: 7.5pt }\n</style>\n<h1>{{ shop.name }}</h1>\n<p class=\"shop\">{{ shop.address }}<br>VAT {{ shop.vat }}</p>\n<hr>\n<div class=\"meta\"><span>{{ receipt.at | date: format: \"medium\", time: \"short\" }}</span><span>Till {{ receipt.till }}</span></div>\n<div class=\"meta\"><span>Receipt {{ receipt.number }}</span><span>{{ receipt.cashier }}</span></div>\n<hr>\n<table>\n  {%- assign total = 0 %}\n  {%- for item in receipt.items %}\n  {%- assign amount = item.qty | times: item.price %}\n  {%- assign total = total | plus: amount %}\n  <tr>\n    <td>{{ item.name }}{% if item.qty != 1 %}<br><span class=\"each\">{{ item.qty }} at {{ item.price | money: receipt.currency }}</span>{% endif %}</td>\n    <td class=\"n\">{{ amount | money: receipt.currency }}</td>\n  </tr>\n  {%- endfor %}\n</table>\n<hr>\n{%- assign gross = receipt.tax_rate | plus: 100.0 %}\n{%- assign vat = total | times: receipt.tax_rate | divided_by: gross %}\n<table>\n  <tr class=\"total\"><td>Total</td><td class=\"n\">{{ total | money: receipt.currency }}</td></tr>\n  <tr><td>Includes VAT at {{ receipt.tax_rate }}%</td><td class=\"n\">{{ vat | money: receipt.currency }}</td></tr>\n</table>\n<hr>\n<p class=\"paid\">Paid by {{ receipt.paid_by }}<br>{{ receipt.card }}</p>\n<div class=\"code\">{{ receipt.number | barcode: \"code128\", height: 12, module: 0.3 }}</div>\n<p class=\"thanks\">Returns within 28 days with this receipt.<br>Thank you.</p>\n",
+  "data": {
+    "shop": { "name": "Fennel & Rye", "address": "8 Market Row, York YO1 8SL", "vat": "GB 331 0472 86" },
+    "receipt": {
+      "number": "R-204817",
+      "at": "2026-12-03T16:42:00Z",
+      "till": 2,
+      "cashier": "Served by Imani",
+      "currency": "GBP",
+      "tax_rate": 20,
+      "paid_by": "contactless",
+      "card": "Visa ending 4471",
+      "items": [
+        { "name": "Sourdough loaf, large", "qty": 1, "price": 4.8 },
+        { "name": "Cinnamon bun", "qty": 4, "price": 2.95 },
+        { "name": "Rye crackers, 200 g", "qty": 2, "price": 3.4 },
+        { "name": "Oat flat white", "qty": 2, "price": 3.6 },
+        { "name": "Salted butter, 250 g", "qty": 1, "price": 3.25 },
+        { "name": "Apple juice, 750 ml", "qty": 1, "price": 3.9 },
+        { "name": "Paper bag", "qty": 1, "price": 0.2 }
+      ]
+    }
+  },
+  "locale": "en-GB",
+  "time_zone": "Europe/London",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

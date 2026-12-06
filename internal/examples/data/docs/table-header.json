@@ -1,0 +1,36 @@
+{
+  "html": "<!doctype html>\n<style>\n@page { size: 105mm 148mm; margin: 14mm }\nbody { font: 9pt/1.4 sans-serif }\ntable { width: 100%; border-spacing: 0 }\nth, td { padding: 1.5mm 2mm; text-align: left }\ntd:last-child, th:last-child { text-align: right }\nthead th { border-bottom: 0.4mm solid #222 }\ntfoot td { border-top: 0.4mm solid #222; font-weight: bold }\ntbody tr { break-inside: avoid }\ntbody tr:nth-child(even) { background: #f3f3f3 }\n</style>\n<table>\n  <thead><tr><th>Day</th><th>Item</th><th>Hours</th></tr></thead>\n  <tbody>\n    {% for line in lines %}\n    <tr><td>{{ line.day | date: \"%-d %b\" }}</td><td>{{ line.item }}</td><td>{{ line.hours }}</td></tr>\n    {% endfor %}\n  </tbody>\n  <tfoot><tr><td colspan=\"2\">Total</td><td>{{ lines | sum: \"hours\" }}</td></tr></tfoot>\n</table>\n",
+  "data": {
+    "lines": [
+      {"day": "2026-11-01", "item": "Design review", "hours": 6},
+      {"day": "2026-11-02", "item": "API work", "hours": 7.5},
+      {"day": "2026-11-03", "item": "Template editor", "hours": 8},
+      {"day": "2026-11-04", "item": "Support", "hours": 4},
+      {"day": "2026-11-05", "item": "Testing", "hours": 5.5},
+      {"day": "2026-11-06", "item": "Design review", "hours": 6},
+      {"day": "2026-11-07", "item": "API work", "hours": 7.5},
+      {"day": "2026-11-08", "item": "Template editor", "hours": 8},
+      {"day": "2026-11-09", "item": "Support", "hours": 4},
+      {"day": "2026-11-10", "item": "Testing", "hours": 5.5},
+      {"day": "2026-11-11", "item": "Design review", "hours": 6},
+      {"day": "2026-11-12", "item": "API work", "hours": 7.5},
+      {"day": "2026-11-13", "item": "Template editor", "hours": 8},
+      {"day": "2026-11-14", "item": "Support", "hours": 4},
+      {"day": "2026-11-15", "item": "Testing", "hours": 5.5},
+      {"day": "2026-11-16", "item": "Design review", "hours": 6},
+      {"day": "2026-11-17", "item": "API work", "hours": 7.5},
+      {"day": "2026-11-18", "item": "Template editor", "hours": 8},
+      {"day": "2026-11-19", "item": "Support", "hours": 4},
+      {"day": "2026-11-20", "item": "Testing", "hours": 5.5},
+      {"day": "2026-11-21", "item": "Design review", "hours": 6},
+      {"day": "2026-11-22", "item": "API work", "hours": 7.5},
+      {"day": "2026-11-23", "item": "Template editor", "hours": 8},
+      {"day": "2026-11-24", "item": "Support", "hours": 4},
+      {"day": "2026-11-25", "item": "Testing", "hours": 5.5},
+      {"day": "2026-11-26", "item": "Design review", "hours": 6},
+      {"day": "2026-11-27", "item": "API work", "hours": 7.5},
+      {"day": "2026-11-28", "item": "Template editor", "hours": 8}
+    ]
+  },
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

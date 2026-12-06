@@ -1,0 +1,169 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Invoice {{ invoice.number }}</title>\n<style>\n@page {\n  size: A4;\n  margin: 24mm 18mm 22mm;\n  @top-left { content: element(doc) }\n  @top-right { content: element(seller) }\n  @bottom-left { content: element(bank) }\n  @bottom-right { content: \"Page \" counter(page) \" of \" counter(pages); font: 8pt Inter, sans-serif; color: #6b7280 }\n}\n@page :first {\n  margin-top: 18mm;\n  @top-left { content: none }\n  @top-right { content: none }\n}\nhtml { font: 9.5pt/1.5 Inter, sans-serif; color: #111827 }\nbody { margin: 0 }\n.run { font-size: 8pt; color: #6b7280; white-space: nowrap }\n.run.doc { position: running(doc) }\n.run.seller { position: running(seller); text-align: right }\n.run.bank { position: running(bank) }\nheader { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14mm }\n.brand { font-size: 15pt; font-weight: 700; letter-spacing: -0.01em }\n.brand small { display: block; margin-top: 1mm; font-size: 8.5pt; font-weight: 400; color: #6b7280; letter-spacing: 0 }\nh1 { margin: 0; font-size: 24pt; font-weight: 700; letter-spacing: -0.02em; text-align: right }\n.number { text-align: right; color: #6b7280 }\n.parties { display: flex; gap: 12mm; margin-bottom: 10mm }\n.parties > div { flex: 1 }\n.label { margin: 0 0 1mm; font-size: 7.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280 }\n.parties p { margin: 0 }\ntable { width: 100%; border-spacing: 0 }\nth { padding: 2mm 0; border-bottom: 0.3mm solid #111827; font-size: 7.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; text-align: left; color: #374151 }\ntd { padding: 2.4mm 0; border-bottom: 0.2mm solid #e5e7eb; vertical-align: top }\ntbody tr { break-inside: avoid }\n.n { text-align: right; font-variant-numeric: tabular-nums }\ntd small { display: block; color: #6b7280; font-size: 8.5pt }\n.sums { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 8mm; break-inside: avoid }\n.sums table { width: 76mm }\n.sums td { border: 0; padding: 1mm 0 }\n.sums .total td { padding-top: 2.5mm; border-top: 0.3mm solid #111827; font-size: 12pt; font-weight: 700 }\n.pay { display: flex; gap: 5mm; align-items: center }\n.pay p { margin: 0; font-size: 8.5pt; color: #374151 }\n.notes { margin-top: 10mm; padding-top: 4mm; border-top: 0.2mm solid #e5e7eb; font-size: 8.5pt; color: #374151; break-inside: avoid }\n.notes p { margin: 0 0 1.5mm }\n</style>\n<div class=\"run doc\">Invoice {{ invoice.number }}</div>\n<div class=\"run seller\">{{ seller.name }}</div>\n<div class=\"run bank\">{{ seller.name }} · IBAN {{ seller.iban }} · VAT {{ seller.vat }}</div>\n<header>\n  <div class=\"brand\">{{ seller.name }}<small>{{ seller.address | join: \", \" }}</small></div>\n  <div>\n    <h1>Invoice</h1>\n    <div class=\"number\">{{ invoice.number }}</div>\n  </div>\n</header>\n<section class=\"parties\">\n  <div>\n    <p class=\"label\">Billed to</p>\n    <p><b>{{ customer.name }}</b><br>{{ customer.address | join: \"<br>\" | raw }}</p>\n  </div>\n  <div>\n    <p class=\"label\">Issued</p>\n    <p>{{ invoice.issued | date: format: \"long\" }}</p>\n    <p class=\"label\" style=\"margin-top: 3mm\">Due</p>\n    <p>{{ invoice.due | date: format: \"long\" }}</p>\n  </div>\n  <div>\n    <p class=\"label\">Reference</p>\n    <p>{{ invoice.reference | default: \"None\" }}</p>\n  </div>\n</section>\n<table>\n  <thead>\n    <tr><th>Description</th><th class=\"n\">Qty</th><th class=\"n\">Unit price</th><th class=\"n\">Amount</th></tr>\n  </thead>\n  <tbody>\n    {%- assign subtotal = 0 %}\n    {%- for line in invoice.lines %}\n    {%- assign amount = line.qty | times: line.price %}\n    {%- assign subtotal = subtotal | plus: amount %}\n    <tr>\n      <td>{{ line.name }}{% if line.detail %}<small>{{ line.detail }}</small>{% endif %}</td>\n      <td class=\"n\">{{ line.qty | number }}</td>\n      <td class=\"n\">{{ line.price | money: invoice.currency }}</td>\n      <td class=\"n\">{{ amount | money: invoice.currency }}</td>\n    </tr>\n    {%- endfor %}\n  </tbody>\n</table>\n{%- assign tax = subtotal | times: invoice.tax_rate | divided_by: 100 %}\n{%- assign total = subtotal | plus: tax %}\n<div class=\"sums\">\n  <div class=\"pay\">\n    {{ invoice.pay_url | qr: size: 24, label: \"Pay this invoice\" }}\n    <p>Scan to pay, or transfer to<br><b>{{ seller.iban }}</b><br>quoting {{ invoice.number }}.</p>\n  </div>\n  <table>\n    <tr><td>Subtotal</td><td class=\"n\">{{ subtotal | money: invoice.currency }}</td></tr>\n    <tr><td>VAT {{ invoice.tax_rate }}%</td><td class=\"n\">{{ tax | money: invoice.currency }}</td></tr>\n    <tr class=\"total\"><td>Total due</td><td class=\"n\">{{ total | money: invoice.currency }}</td></tr>\n  </table>\n</div>\n{%- if invoice.notes %}\n<div class=\"notes\">{{ invoice.notes | markdown }}</div>\n{%- endif %}\n",
+  "data": {
+    "seller": {
+      "name": "Calder & Wren",
+      "address": [
+        "14 Tannery Lane",
+        "Bristol BS1 6QH",
+        "United Kingdom"
+      ],
+      "iban": "GB29 NWBK 6016 1331 9268 19",
+      "vat": "GB 284 7193 05"
+    },
+    "customer": {
+      "name": "Hartwell Coffee Roasters Ltd",
+      "address": [
+        "Unit 3, Foundry Yard",
+        "Sheffield S3 8DT",
+        "United Kingdom"
+      ]
+    },
+    "invoice": {
+      "number": "INV-2026-0418",
+      "issued": "2026-12-03",
+      "due": "2027-01-02",
+      "reference": "PO 77102",
+      "currency": "GBP",
+      "tax_rate": 20,
+      "pay_url": "https://pay.example.com/i/INV-2026-0418",
+      "notes": "Thank you for the work this year.\n\nPayment within **30 days**, please. Late payment is charged at 8% over base rate under the Late Payment of Commercial Debts Act.",
+      "lines": [
+        {
+          "name": "Brand identity workshop",
+          "detail": "Two days on site, six people",
+          "qty": 2,
+          "price": 1450
+        },
+        {
+          "name": "Logo and wordmark",
+          "detail": "Three routes, two rounds of changes",
+          "qty": 1,
+          "price": 3200
+        },
+        {
+          "name": "Typeface licence, desktop",
+          "detail": "Calder Text, five seats",
+          "qty": 5,
+          "price": 89.5
+        },
+        {
+          "name": "Typeface licence, web",
+          "detail": "Calder Text, up to 250,000 views a month",
+          "qty": 1,
+          "price": 240
+        },
+        {
+          "name": "Stationery design",
+          "detail": "Letterhead, business card, compliment slip",
+          "qty": 1,
+          "price": 980
+        },
+        {
+          "name": "Business cards, printed",
+          "detail": "600 gsm, two colours, edge painted",
+          "qty": 500,
+          "price": 0.84
+        },
+        {
+          "name": "Letterhead, printed",
+          "detail": "120 gsm uncoated",
+          "qty": 2000,
+          "price": 0.11
+        },
+        {
+          "name": "Website design",
+          "detail": "Twelve templates, responsive",
+          "qty": 1,
+          "price": 6400
+        },
+        {
+          "name": "Website build",
+          "detail": "Static site, content model, deploy",
+          "qty": 1,
+          "price": 5200
+        },
+        {
+          "name": "Photography, studio",
+          "detail": "One day, product and portraits",
+          "qty": 1,
+          "price": 1800
+        },
+        {
+          "name": "Photography, retouching",
+          "detail": "Forty images",
+          "qty": 40,
+          "price": 18
+        },
+        {
+          "name": "Copywriting",
+          "detail": "Home, about, six product pages",
+          "qty": 8,
+          "price": 320
+        },
+        {
+          "name": "Brand guidelines",
+          "detail": "PDF, 32 pages",
+          "qty": 1,
+          "price": 2100
+        },
+        {
+          "name": "Signage design",
+          "detail": "Shopfront and two interior signs",
+          "qty": 3,
+          "price": 450
+        },
+        {
+          "name": "Packaging design",
+          "detail": "Three box sizes and a sleeve",
+          "qty": 4,
+          "price": 760
+        },
+        {
+          "name": "Packaging prototypes",
+          "detail": "Digital print, cut and folded",
+          "qty": 12,
+          "price": 34
+        },
+        {
+          "name": "Launch email",
+          "detail": "Design and build, two variants",
+          "qty": 2,
+          "price": 420
+        },
+        {
+          "name": "Social templates",
+          "detail": "Twelve layouts in three sizes",
+          "qty": 12,
+          "price": 65
+        },
+        {
+          "name": "Icon set",
+          "detail": "Twenty-four icons, two weights",
+          "qty": 24,
+          "price": 28
+        },
+        {
+          "name": "Illustration",
+          "detail": "Hero image for the home page",
+          "qty": 1,
+          "price": 1250
+        },
+        {
+          "name": "Motion",
+          "detail": "Logo animation, five seconds",
+          "qty": 1,
+          "price": 900
+        },
+        {
+          "name": "Font pairing and type scale",
+          "detail": "For web and print",
+          "qty": 1,
+          "price": 380
+        }
+      ]
+    }
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

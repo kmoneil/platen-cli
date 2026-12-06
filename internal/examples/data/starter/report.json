@@ -1,0 +1,359 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>{{ report.title }}</title>\n<style>\n@page {\n  size: A4;\n  margin: 26mm 20mm 22mm;\n  @top-left { content: element(org) }\n  @top-right { content: string(section); font: 8pt Inter, sans-serif; color: #64748b }\n  @bottom-right { content: counter(page); font: 600 9pt Inter, sans-serif; color: #0f172a }\n  @bottom-left { content: element(title) }\n  @footnote { border-top: 0.2mm solid #cbd5e1; padding-top: 2mm; margin-top: 5mm }\n}\n@page cover {\n  margin: 0;\n  @top-left { content: none }\n  @top-right { content: none }\n  @bottom-left { content: none }\n  @bottom-right { content: none }\n}\nhtml { font: 10pt/1.55 Inter, sans-serif; color: #0f172a }\nbody { margin: 0 }\n.run { font-size: 8pt; color: #64748b }\n.run.org { position: running(org); font-weight: 600; color: #0f172a }\n.run.title { position: running(title) }\n.cover { page: cover; box-sizing: border-box; height: 297mm; padding: 34mm 24mm 24mm; background: #0f172a; color: #fff; display: flex; flex-direction: column; break-after: page }\n.cover .org { margin: 0; font-size: 10pt; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5eead4 }\n.cover h1 { margin: 14mm 0 0; font-size: 40pt; line-height: 1.05; letter-spacing: -0.03em }\n.cover .sub { margin: 6mm 0 0; max-width: 120mm; font-size: 13pt; line-height: 1.4; color: #cbd5e1 }\n.cover .meta { margin: auto 0 0; font-size: 9.5pt; color: #94a3b8 }\nh2 { margin: 0 0 4mm; font-size: 19pt; line-height: 1.2; letter-spacing: -0.02em; string-set: section content(); break-before: page; break-after: avoid }\nh2.first { break-before: auto }\nh3 { margin: 6mm 0 2mm; font-size: 11pt; break-after: avoid }\np { margin: 0 0 3mm; orphans: 2; widows: 2 }\n.lede { font-size: 12pt; line-height: 1.5; color: #334155 }\n.tiles { display: flex; gap: 4mm; margin: 6mm 0 }\n.tile { flex: 1; padding: 4mm; border-radius: 2mm; background: #f1f5f9; break-inside: avoid }\n.tile p { margin: 0 }\n.tile .v { font-size: 20pt; font-weight: 700; letter-spacing: -0.02em }\n.tile .k { font-size: 8pt; color: #475569 }\n.tile .d { margin-top: 1mm; font-size: 8pt; font-weight: 600; color: #0f766e }\n.cols { columns: 2; column-gap: 8mm; text-align: justify; hyphens: auto }\nfigure { margin: 5mm 0; break-inside: avoid }\nfigcaption { margin-top: 1mm; font-size: 8pt; color: #64748b }\nsvg.chart { display: block; width: 100%; height: auto }\n.pair { display: flex; gap: 8mm; align-items: flex-start }\n.pair > * { flex: 1; min-width: 0 }\ntable { width: 100%; border-spacing: 0; font-size: 9pt; font-variant-numeric: tabular-nums }\nth { padding: 2mm 0; border-bottom: 0.3mm solid #0f172a; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.08em; text-align: left; color: #475569 }\ntd { padding: 2mm 0; border-bottom: 0.2mm solid #e2e8f0 }\n.n { text-align: right }\n.up { color: #0f766e }\n.down { color: #b91c1c }\n.note { float: footnote; font-size: 8pt; line-height: 1.35; color: #334155 }\n::footnote-call { font-size: 6.5pt; vertical-align: super; line-height: 0 }\n</style>\n<div class=\"run org\">{{ report.org }}</div>\n<div class=\"run title\">{{ report.title }} · {{ report.period }}</div>\n<section class=\"cover\">\n  <p class=\"org\">{{ report.org }}</p>\n  <h1>{{ report.title }}</h1>\n  <p class=\"sub\">{{ report.subtitle }}</p>\n  <p class=\"meta\">{{ report.period }} · Prepared {{ report.date | date: format: \"long\" }} by {{ report.author }}</p>\n</section>\n<h2 class=\"first\">Summary</h2>\n<p class=\"lede\">{{ summary.lede }}</p>\n<div class=\"tiles\">\n  {%- for tile in summary.tiles %}\n  <div class=\"tile\"><p class=\"v\">{{ tile.value }}</p><p class=\"k\">{{ tile.name }}</p><p class=\"d\">{{ tile.change }}</p></div>\n  {%- endfor %}\n</div>\n<div class=\"cols\">\n  {%- for para in summary.text %}\n  <p>{{ para.text }}{% if para.note %}<span class=\"note\">{{ para.note }}</span>{% endif %}</p>\n  {%- endfor %}\n</div>\n<figure>\n  {{ charts.revenue | chart: width: 760, height: 300 }}\n  <figcaption>Figure 1. Revenue by month against plan, in thousands of pounds.</figcaption>\n</figure>\n<h2>Where it came from</h2>\n<div class=\"pair\">\n  <figure>\n    {{ charts.channels | chart: width: 380, height: 300 }}\n    <figcaption>Figure 2. Revenue by channel.</figcaption>\n  </figure>\n  <div>\n    {%- for para in channels.text %}\n    <p>{{ para.text }}{% if para.note %}<span class=\"note\">{{ para.note }}</span>{% endif %}</p>\n    {%- endfor %}\n  </div>\n</div>\n<h3>By product line</h3>\n<table>\n  <thead><tr><th>Line</th><th class=\"n\">Orders</th><th class=\"n\">Revenue</th><th class=\"n\">Margin</th><th class=\"n\">On last quarter</th></tr></thead>\n  <tbody>\n    {%- for row in lines %}\n    <tr>\n      <td>{{ row.name }}</td>\n      <td class=\"n\">{{ row.orders | number }}</td>\n      <td class=\"n\">{{ row.revenue | money: \"GBP\", decimals: 0 }}</td>\n      <td class=\"n\">{{ row.margin | number: 1 }}%</td>\n      <td class=\"n {% if row.change < 0 %}down{% else %}up{% endif %}\">{% if row.change > 0 %}+{% endif %}{{ row.change | number: 1 }}%</td>\n    </tr>\n    {%- endfor %}\n  </tbody>\n</table>\n<h2>What comes next</h2>\n<div class=\"cols\">\n  {%- for para in next.text %}\n  <p>{{ para.text }}{% if para.note %}<span class=\"note\">{{ para.note }}</span>{% endif %}</p>\n  {%- endfor %}\n</div>\n<figure>\n  {{ charts.forecast | chart: width: 760, height: 260 }}\n  <figcaption>Figure 3. Orders a week: the quarter, and the next as forecast.</figcaption>\n</figure>\n",
+  "data": {
+    "report": {
+      "org": "Hartwell Coffee Roasters",
+      "title": "Quarterly Review",
+      "subtitle": "Sales, channels and what we plan to do about them.",
+      "period": "Q3 2026",
+      "date": "2026-10-09",
+      "author": "Finance and Operations"
+    },
+    "summary": {
+      "lede": "Revenue for the quarter was £412,600, 9% over plan and 14% over the same quarter last year. Subscriptions passed wholesale as the largest channel for the first time.",
+      "tiles": [
+        {
+          "value": "£412.6k",
+          "name": "Revenue",
+          "change": "+14% on last year"
+        },
+        {
+          "value": "18,240",
+          "name": "Orders",
+          "change": "+11%"
+        },
+        {
+          "value": "4,870",
+          "name": "Subscribers",
+          "change": "+620 in the quarter"
+        },
+        {
+          "value": "38.4%",
+          "name": "Gross margin",
+          "change": "+1.2 points"
+        }
+      ],
+      "text": [
+        {
+          "text": "July was quiet, as July is. August recovered on the back of the cold brew range, which sold through its first run in nine days, and September was the best month the company has had.",
+          "note": "Excluding December, when gift sets distort the figure."
+        },
+        {
+          "text": "Margin improved because green coffee was bought forward in the spring at prices below this summer's. That gain is used up by the end of the year, and the plan for next quarter assumes a margin nearer 37%."
+        },
+        {
+          "text": "Churn among subscribers fell to 3.1% a month from 4.4%. The pause button, added in June, accounts for most of it: one subscriber in nine paused at least once, and four in five of those came back.",
+          "note": "Churn is cancellations in the month over subscribers on its first day."
+        },
+        {
+          "text": "Wholesale was flat. Two cafe accounts closed and three opened, and the three are smaller."
+        }
+      ]
+    },
+    "channels": {
+      "text": [
+        {
+          "text": "Subscriptions brought in 41% of revenue, wholesale 33%, single orders from the shop 19% and the roastery counter the rest."
+        },
+        {
+          "text": "A subscriber is worth about £212 over their first year, against £61 for a customer who buys once from the shop.",
+          "note": "First-year revenue of the cohort that joined in Q3 2025."
+        },
+        {
+          "text": "The counter is small but it is where new blends are tried: both of this quarter's best sellers started there."
+        }
+      ]
+    },
+    "lines": [
+      {
+        "name": "House blends",
+        "orders": 7410,
+        "revenue": 148200,
+        "margin": 41.2,
+        "change": 6.4
+      },
+      {
+        "name": "Single origin",
+        "orders": 4120,
+        "revenue": 103900,
+        "margin": 36.8,
+        "change": 12.1
+      },
+      {
+        "name": "Cold brew",
+        "orders": 3380,
+        "revenue": 71400,
+        "margin": 44.0,
+        "change": 58.3
+      },
+      {
+        "name": "Decaf",
+        "orders": 1560,
+        "revenue": 33100,
+        "margin": 35.5,
+        "change": -2.7
+      },
+      {
+        "name": "Equipment",
+        "orders": 1090,
+        "revenue": 41800,
+        "margin": 22.4,
+        "change": -8.9
+      },
+      {
+        "name": "Gift sets",
+        "orders": 680,
+        "revenue": 14200,
+        "margin": 39.1,
+        "change": 3.0
+      }
+    ],
+    "next": {
+      "text": [
+        {
+          "text": "Three things are planned for the fourth quarter. A second cold brew run, twice the size of the first, is roasted in October. The gift sets go on sale on 2 November, a fortnight earlier than last year."
+        },
+        {
+          "text": "The third is price. Green coffee bought this autumn costs 11% more than the spring's, and a rise of 40p a bag on the house blends from January covers about half of that.",
+          "note": "Subscribers are told six weeks ahead and keep the old price for two deliveries."
+        },
+        {
+          "text": "Equipment has lost money once returns are counted, and the range will be cut to grinders and filters, which sell with coffee."
+        },
+        {
+          "text": "The forecast below takes last year's fourth quarter and scales it by this year's growth. It has been within 6% in each of the last four quarters."
+        }
+      ]
+    },
+    "charts": {
+      "revenue": {
+        "grid": {
+          "top": 36,
+          "bottom": 30,
+          "left": 44,
+          "right": 12
+        },
+        "legend": {
+          "top": 0
+        },
+        "color": [
+          "#0f766e",
+          "#94a3b8"
+        ],
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "Apr",
+            "May",
+            "Jun",
+            "Jul",
+            "Aug",
+            "Sep"
+          ]
+        },
+        "yAxis": {
+          "type": "value"
+        },
+        "series": [
+          {
+            "type": "bar",
+            "name": "Revenue",
+            "data": [
+              118,
+              124,
+              121,
+              116,
+              139,
+              157.6
+            ]
+          },
+          {
+            "type": "line",
+            "name": "Plan",
+            "data": [
+              115,
+              118,
+              120,
+              118,
+              126,
+              134
+            ]
+          }
+        ]
+      },
+      "channels": {
+        "color": [
+          "#0f766e",
+          "#0ea5e9",
+          "#f59e0b",
+          "#94a3b8"
+        ],
+        "series": [
+          {
+            "type": "pie",
+            "radius": [
+              "44%",
+              "72%"
+            ],
+            "data": [
+              {
+                "name": "Subscriptions",
+                "value": 169.2
+              },
+              {
+                "name": "Wholesale",
+                "value": 136.2
+              },
+              {
+                "name": "Shop",
+                "value": 78.4
+              },
+              {
+                "name": "Counter",
+                "value": 28.8
+              }
+            ],
+            "label": {
+              "show": false
+            },
+            "center": [
+              "50%",
+              "44%"
+            ]
+          }
+        ],
+        "legend": {
+          "bottom": 0
+        }
+      },
+      "forecast": {
+        "grid": {
+          "top": 36,
+          "bottom": 30,
+          "left": 44,
+          "right": 12
+        },
+        "legend": {
+          "top": 0
+        },
+        "color": [
+          "#0f766e",
+          "#f59e0b"
+        ],
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "27",
+            "28",
+            "29",
+            "30",
+            "31",
+            "32",
+            "33",
+            "34",
+            "35",
+            "36",
+            "37",
+            "38",
+            "39",
+            "40",
+            "41",
+            "42",
+            "43",
+            "44",
+            "45",
+            "46",
+            "47",
+            "48",
+            "49",
+            "50",
+            "51",
+            "52"
+          ],
+          "boundaryGap": false
+        },
+        "yAxis": {
+          "type": "value"
+        },
+        "series": [
+          {
+            "type": "line",
+            "name": "Orders",
+            "smooth": true,
+            "showSymbol": false,
+            "areaStyle": {
+              "opacity": 0.12
+            },
+            "data": [
+              1240,
+              1190,
+              1215,
+              1260,
+              1302,
+              1348,
+              1395,
+              1410,
+              1442,
+              1468,
+              1502,
+              1531,
+              1537,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "type": "line",
+            "name": "Forecast",
+            "smooth": true,
+            "showSymbol": false,
+            "lineStyle": {
+              "type": "dashed"
+            },
+            "data": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              1537,
+              1560,
+              1602,
+              1655,
+              1718,
+              1790,
+              1905,
+              2040,
+              2180,
+              2310,
+              2420,
+              2380,
+              1960,
+              1480
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

@@ -1,0 +1,19 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Ticket {{ ticket.id }}</title>\n<style>\n@page { size: A5 landscape; margin: 14mm }\nbody { font: 10pt/1.4 sans-serif }\nh1 { font-size: 15pt; margin: 0 0 1mm }\n.row { display: flex; gap: 10mm; align-items: flex-start; margin: 4mm 0 }\nsvg.chart { width: 100%; height: auto }\np { margin: 0 0 2mm }\n</style>\n<h1>{{ ticket.event }}</h1>\n<p>{{ ticket.holder }}, seat {{ ticket.seat }}</p>\n<div class=\"row\">\n  <div>{{ ticket.url | qr: size: 24 }}</div>\n  <div>{{ ticket.id | barcode: \"code128\", height: 14 }}</div>\n</div>\n<p>Seats sold this week</p>\n{{ ticket.sales | chart: width: 640, height: 170 }}\n",
+  "data": {
+    "ticket": {
+      "id": "TK-48213",
+      "event": "Winter Concert",
+      "holder": "Ada Okafor",
+      "seat": "D14",
+      "url": "https://example.com/t/TK-48213",
+      "sales": {
+        "grid": { "top": 16, "bottom": 28, "left": 40, "right": 8 },
+        "xAxis": { "type": "category", "data": ["Mon", "Tue", "Wed", "Thu", "Fri"] },
+        "yAxis": { "type": "value" },
+        "series": [{ "type": "bar", "data": [42, 58, 71, 96, 120] }]
+      }
+    }
+  },
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

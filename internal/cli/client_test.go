@@ -60,6 +60,10 @@ type world struct {
 	dir   string
 	stdin string
 	slept []time.Duration
+	// cache is the directory answers are kept in, "" for none.
+	cache string
+	// now is the clock, the zero time for the morning of 2026-12-06.
+	now time.Time
 }
 
 func (w *world) run(table []Command, argv ...string) result {
@@ -70,7 +74,14 @@ func (w *world) run(table []Command, argv ...string) result {
 		Stderr: &errb,
 		Getenv: func(k string) string { return w.env[k] },
 		Dir:    w.dir,
-		Now:    func() time.Time { return time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC) },
+		// "" keeps nothing, so no test reads or writes the real cache.
+		CacheDir: func() (string, error) { return w.cache, nil },
+		Now: func() time.Time {
+			if !w.now.IsZero() {
+				return w.now
+			}
+			return time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+		},
 		Sleep: func(_ context.Context, d time.Duration) error {
 			w.slept = append(w.slept, d)
 			return nil

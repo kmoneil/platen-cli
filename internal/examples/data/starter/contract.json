@@ -1,0 +1,161 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>{{ agreement.title }}</title>\n<style>\n@page {\n  size: A4;\n  margin: 28mm 26mm 26mm;\n  @top-left { content: element(title) }\n  @top-right { content: element(ref) }\n  @bottom-center { content: \"Page \" counter(page) \" of \" counter(pages); font: 8.5pt \"Liberation Serif\", serif; color: #555 }\n  @bottom-right { content: \"Initials  ______  ______\"; font: 8.5pt \"Liberation Serif\", serif; color: #555 }\n  @footnote { border-top: 0.2mm solid #999; padding-top: 2mm; margin-top: 5mm }\n}\n@page :first {\n  @top-left { content: none }\n  @top-right { content: none }\n}\nhtml { font: 10.5pt/1.5 \"Liberation Serif\", serif; color: #111 }\nbody { margin: 0; counter-reset: clause }\n.run { font-size: 8.5pt; font-style: italic; color: #555 }\n.run.title { position: running(title) }\n.run.ref { position: running(ref); text-align: right }\nh1 { margin: 0 0 2mm; font-size: 20pt; font-weight: 400; text-align: center; letter-spacing: 0.02em }\n.dated { margin: 0 0 8mm; text-align: center; font-style: italic }\n.parties { margin: 0 0 6mm; padding: 0; list-style: none; counter-reset: party }\n.parties li { margin: 0 0 2mm; padding-left: 9mm; text-indent: -9mm; counter-increment: party }\n.parties li::before { content: \"(\" counter(party) \")\"; display: inline-block; width: 9mm; text-indent: 0 }\nh2 { margin: 6mm 0 2mm; font-size: 10.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; break-after: avoid; counter-increment: clause; counter-reset: sub }\nh2::before { content: counter(clause) \".\\2002\" }\n.sub { margin: 0 0 2mm; padding-left: 10mm; text-align: justify; hyphens: auto; counter-increment: sub; orphans: 2; widows: 2 }\n.sub::before { content: counter(clause) \".\" counter(sub); float: left; margin-left: -10mm }\n.note { float: footnote; font-size: 8.5pt; line-height: 1.35; font-style: normal }\n::footnote-call { font-size: 7pt; vertical-align: super; line-height: 0 }\n.sign { display: flex; gap: 12mm; margin-top: 10mm; break-inside: avoid }\n.sign div { flex: 1 }\n.sign .line { height: 16mm; border-bottom: 0.3mm solid #111 }\n.sign p { margin: 1.5mm 0 0; font-size: 9.5pt }\n.schedule { break-before: page }\n.schedule h2 { counter-increment: none; text-align: center }\n.schedule h2::before { content: none }\ntable { width: 100%; border-spacing: 0; margin-top: 4mm; font-size: 10pt }\nth, td { padding: 2mm 2mm 2mm 0; border-bottom: 0.2mm solid #999; text-align: left; vertical-align: top }\nth { border-bottom: 0.3mm solid #111 }\n.n { text-align: right; padding-right: 0; white-space: nowrap }\n</style>\n<div class=\"run title\">{{ agreement.title }}</div>\n<div class=\"run ref\">{{ agreement.ref }}</div>\n<h1>{{ agreement.title }}</h1>\n<p class=\"dated\">Dated {{ agreement.date | date: format: \"long\" }}</p>\n<ol class=\"parties\">\n  {%- for party in parties %}\n  <li><b>{{ party.name }}</b>, {{ party.kind }}, of {{ party.address }} (the “{{ party.short }}”){% if forloop.last %}.{% else %}; and{% endif %}</li>\n  {%- endfor %}\n</ol>\n{%- for clause in clauses %}\n<h2>{{ clause.title }}</h2>\n{%- for item in clause.text %}\n<p class=\"sub\">{{ item.text | markdown | remove: \"<p>\" | remove: \"</p>\" | strip | raw }}{% if item.note %}<span class=\"note\">{{ item.note }}</span>{% endif %}</p>\n{%- endfor %}\n{%- endfor %}\n<div class=\"sign\">\n  {%- for party in parties %}\n  <div><div class=\"line\"></div><p>Signed for the {{ party.short }}<br>{{ party.signer }}, {{ party.signer_role }}</p></div>\n  {%- endfor %}\n</div>\n<section class=\"schedule\">\n  <h2>Schedule: fees</h2>\n  <table>\n    <thead><tr><th>Stage</th><th>Due</th><th class=\"n\">Fee</th></tr></thead>\n    <tbody>\n      {%- for stage in fees %}\n      <tr><td>{{ stage.name }}</td><td>{{ stage.due }}</td><td class=\"n\">{{ stage.fee | money: agreement.currency }}</td></tr>\n      {%- endfor %}\n      <tr><td colspan=\"2\"><b>Total, before VAT</b></td><td class=\"n\"><b>{{ fees | sum: \"fee\" | money: agreement.currency }}</b></td></tr>\n    </tbody>\n  </table>\n</section>\n",
+  "data": {
+    "agreement": {
+      "title": "Design Services Agreement",
+      "ref": "CW/HCR/2026-12",
+      "date": "2026-12-03",
+      "currency": "GBP"
+    },
+    "parties": [
+      {
+        "name": "Calder & Wren Ltd",
+        "kind": "a company registered in England and Wales under number 09417726",
+        "address": "14 Tannery Lane, Bristol BS1 6QH",
+        "short": "Studio",
+        "signer": "Imogen Calder",
+        "signer_role": "Director"
+      },
+      {
+        "name": "Hartwell Coffee Roasters Ltd",
+        "kind": "a company registered in England and Wales under number 11208843",
+        "address": "Unit 3, Foundry Yard, Sheffield S3 8DT",
+        "short": "Client",
+        "signer": "Samuel Hartwell",
+        "signer_role": "Managing director"
+      }
+    ],
+    "clauses": [
+      {
+        "title": "Services",
+        "text": [
+          {
+            "text": "The Studio will provide the design services described in the proposal dated 14 November 2026 (the **Services**), in the stages set out in the Schedule."
+          },
+          {
+            "text": "The Studio will perform the Services with reasonable skill and care, and will assign to them people with the experience the work needs."
+          },
+          {
+            "text": "A change to the Services is agreed in writing before work on it starts. The Studio will say what the change does to the fees and to the dates.",
+            "note": "An email from either party's named contact is writing for this purpose."
+          }
+        ]
+      },
+      {
+        "title": "Fees and payment",
+        "text": [
+          {
+            "text": "The Client will pay the fees in the Schedule. Each stage is invoiced when it is delivered, and each invoice is payable within 30 days of its date."
+          },
+          {
+            "text": "Fees are stated before value added tax, which is added at the rate in force on the date of the invoice."
+          },
+          {
+            "text": "Interest runs on a late payment at 8% a year over the Bank of England's base rate.",
+            "note": "As the Late Payment of Commercial Debts (Interest) Act 1998 provides."
+          },
+          {
+            "text": "Expenses agreed in advance are charged at cost. Travel is by standard class rail where there is a train."
+          }
+        ]
+      },
+      {
+        "title": "The Client's part",
+        "text": [
+          {
+            "text": "The Client will give the Studio the information, materials and decisions the Services need, within five working days of being asked."
+          },
+          {
+            "text": "The Client warrants that it may use the materials it supplies, and that their use by the Studio for the Services infringes no one's rights."
+          }
+        ]
+      },
+      {
+        "title": "Intellectual property",
+        "text": [
+          {
+            "text": "On payment of a stage's fee in full, the Studio assigns to the Client the copyright in that stage's final deliverables."
+          },
+          {
+            "text": "The Studio keeps its sketches, rejected routes, working files and methods, and may show the finished work in its portfolio once the Client has made it public."
+          },
+          {
+            "text": "Typefaces, photographs and other third-party works are licensed to the Client by their owners, on those owners' terms.",
+            "note": "The Studio will name each such work and its licence before using it."
+          }
+        ]
+      },
+      {
+        "title": "Confidentiality",
+        "text": [
+          {
+            "text": "Each party will keep the other's confidential information secret, use it only for this agreement, and return or destroy it when asked."
+          },
+          {
+            "text": "This clause does not cover what is public, what the receiving party already knew, or what the law requires to be disclosed."
+          }
+        ]
+      },
+      {
+        "title": "Liability",
+        "text": [
+          {
+            "text": "Nothing in this agreement limits liability for death or personal injury caused by negligence, for fraud, or for anything else the law does not allow to be limited."
+          },
+          {
+            "text": "Subject to that, each party's total liability under this agreement is limited to the fees paid and payable under it, and neither is liable for loss of profit or for indirect loss."
+          }
+        ]
+      },
+      {
+        "title": "Term and ending",
+        "text": [
+          {
+            "text": "This agreement starts on its date and ends when the Services are complete and paid for."
+          },
+          {
+            "text": "Either party may end it on 30 days' written notice. The Client will pay for the work done up to the date it ends."
+          },
+          {
+            "text": "Either party may end it at once if the other is in serious breach and has not put it right within 14 days of being asked to."
+          }
+        ]
+      },
+      {
+        "title": "General",
+        "text": [
+          {
+            "text": "This agreement is the whole agreement between the parties about the Services, and replaces what was said or written before it."
+          },
+          {
+            "text": "It is governed by the law of England and Wales, and the courts of England and Wales have exclusive jurisdiction."
+          }
+        ]
+      }
+    ],
+    "fees": [
+      {
+        "name": "Discovery and workshop",
+        "due": "On signature",
+        "fee": 2900
+      },
+      {
+        "name": "Identity: routes and development",
+        "due": "On approval of the chosen route",
+        "fee": 6400
+      },
+      {
+        "name": "Guidelines and stationery",
+        "due": "On delivery",
+        "fee": 3080
+      },
+      {
+        "name": "Website design and build",
+        "due": "On launch",
+        "fee": 11600
+      }
+    ]
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}
