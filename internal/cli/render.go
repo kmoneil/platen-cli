@@ -1,0 +1,268 @@
+package cli
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/kmoneil/platen-cli/internal/api"
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/report"
+	"github.com/kmoneil/platen-cli/internal/request"
+)
+
+var renderCommand = Command{
+	Name:    "render",
+	Summary: "make a document: a template in, a PDF out, or one page as a PNG",
+	Args:    "INPUT",
+	Help: "Sends INPUT to the server and writes the document it makes.\n" +
+		"\n" +
+		inputHelp + "\n" +
+		"\n" +
+		"The document goes to -o's file, whose extension, .pdf or .png, is its\n" +
+		"format, or with -o - to stdout as bytes. With no -o it is named after\n" +
+		"INPUT, in the working directory: invoice/, invoice.html and invoice.json\n" +
+		"each write invoice.pdf, or invoice.png with --png. A request from stdin\n" +
+		"needs -o. stdout is the path written, one line.\n" +
+		"\n" +
+		"--png draws one page as a picture: --page says which, from 1, and --scale\n" +
+		"how large. A picture is a document made, as a PDF is.\n" +
+		"\n" +
+		"Each warning the server finds is a line on stderr, as a compiler writes\n" +
+		"one: `warning CODE FILE:LINE:COLUMN: MESSAGE`. The document is still\n" +
+		"written: exit 4. With --strict a warning makes nothing and counts\n" +
+		"nothing: exit 5. The file is written whole or not at all, so a failure\n" +
+		"never leaves half a document or replaces a good one.\n" +
+		"\n" +
+		"A document counts toward the day's limit; `platen validate` says what a\n" +
+		"render would be, warnings and all, and counts toward none of it. So\n" +
+		"validate until it is clean, then render once.",
+	Bind: bindRender,
+}
+
+func bindRender(fs *flag.FlagSet) Run {
+	out := fs.String("o", "", "write the document to `file`, .pdf or .png, or - for stdout")
+	in := bindInput(fs)
+	page := bindPage(fs)
+	net := bindNet(fs)
+	return func(ctx context.Context, inv *Invocation) report.Report {
+		input, bad := oneInput(inv, "the template to draw")
+		if bad != nil {
+			return *bad
+		}
+		if *out == "-" && inv.JSON {
+			return inv.usagef("--json and `-o -` both want stdout: write the document to a file, or leave out --json")
+		}
+		c, rep := net.client(inv)
+		if rep != nil {
+			return *rep
+		}
+		body, rep := in.body(inv, input)
+		if rep != nil {
+			return *rep
+		}
+		dest, why := destinationOf(inv, input, *out, page, asksForPNG(body))
+		if why != "" {
+			return inv.usagef("%s", why)
+		}
+		page.apply(body, dest.format)
+		return render(ctx, inv, c, input, body, dest)
+	}
+}
+
+// oneInput is the command's one INPUT, or the usage error of none or of
+// several. what is what an INPUT is to this command.
+func oneInput(inv *Invocation, what string) (string, *report.Report) {
+	switch len(inv.Args) {
+	case 1:
+		return inv.Args[0], nil
+	case 0:
+		rep := inv.usagef("needs %s: a template directory, a document, a request, or - for a request on stdin", what)
+		return "", &rep
+	default:
+		rep := inv.usagef("takes one INPUT, and was given %d: %s", len(inv.Args), strings.Join(inv.Args, " "))
+		return "", &rep
+	}
+}
+
+// destination is where a document goes, and in which format.
+type destination struct {
+	// path is the file as it was given, or "-" for stdout.
+	path string
+	// format is "pdf" or "png".
+	format string
+}
+
+// destinationOf is where the document made from input goes, given -o and
+// the options that ask for a picture, or what is wrong with how they were
+// given. own is whether the request itself asks for a PNG.
+func destinationOf(inv *Invocation, input, out string, page *pageOptions, own bool) (destination, string) {
+	format := "pdf"
+	if page.png || own {
+		format = "png"
+	}
+	switch {
+	case out == "" && input == "-":
+		return destination{}, "what is read from stdin has no name to write the document under: give `-o FILE`, or `-o -` for its bytes on stdout"
+	case out == "":
+		out = stem(inv, input) + "." + format
+	case out == "-":
+	default:
+		switch strings.ToLower(filepath.Ext(out)) {
+		case ".pdf":
+			if page.png {
+				return destination{}, fmt.Sprintf("--png asks for a picture, and `-o %s` names a PDF: leave out --png, or name the file .png", out)
+			}
+			format = "pdf"
+		case ".png":
+			format = "png"
+		default:
+			return destination{}, fmt.Sprintf("`-o %s`: the file's extension is the format, and platen writes .pdf and .png", out)
+		}
+	}
+	if format != "png" && (page.page.v != nil || page.scale.v != nil) {
+		return destination{}, "--page and --scale are for one page as a picture: add --png, or name the file .png"
+	}
+	if out != "-" && input != "-" && overInput(inv, input, out) {
+		return destination{}, fmt.Sprintf("the document would be written over its own input, %s: name another file with -o", out)
+	}
+	return destination{out, format}, ""
+}
+
+// stem is what a document is named after: its input's name without the
+// extension, and for a directory the directory's name.
+func stem(inv *Invocation, input string) string {
+	base := filepath.Base(filepath.Clean(input))
+	if base == "." || base == ".." || base == string(filepath.Separator) {
+		// The working directory, or its parent: named as it is on disk.
+		if abs, err := filepath.Abs(inv.path(input)); err == nil {
+			base = filepath.Base(abs)
+		}
+	}
+	if st, err := os.Stat(inv.path(input)); err == nil && st.IsDir() {
+		return base
+	}
+	if s := strings.TrimSuffix(base, filepath.Ext(base)); s != "" {
+		return s
+	}
+	return base
+}
+
+// overInput reports whether out is the input's own file, or a file of the
+// input's directory that is a part of the request.
+func overInput(inv *Invocation, input, out string) bool {
+	oi, err := os.Stat(inv.path(out))
+	if err != nil {
+		return false
+	}
+	ii, err := os.Stat(inv.path(input))
+	return err == nil && os.SameFile(ii, oi)
+}
+
+// render asks the server for the document body makes and writes it to
+// dest.
+func render(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body, dest destination) report.Report {
+	// The file is opened before the server is asked, so an output that
+	// cannot be written costs none of the day's documents.
+	var file *pending
+	if dest.path != "-" {
+		var err error
+		if file, err = create(inv.path(dest.path)); err != nil {
+			return unwritable(dest.path, err)
+		}
+		defer file.discard()
+	}
+
+	a, err := c.Render(ctx, body.JSON())
+	if err != nil {
+		return refused(inv, input, body, failure(err, c.BaseURL))
+	}
+	if a.Format != dest.format {
+		return failure(&api.TransportError{Status: 200, Detail: fmt.Sprintf(
+			"asked for a %s, and the server's answer is a %s; nothing was written", strings.ToUpper(dest.format), strings.ToUpper(a.Format))}, c.BaseURL)
+	}
+
+	o := report.Output{Path: dest.path, Format: a.Format, Bytes: int64(len(a.Bytes)), Pages: a.Pages, SHA256: a.SHA256}
+	if a.Format == "png" {
+		o.Page, o.Width, o.Height = &a.Page, &a.Width, &a.Height
+	}
+	rep := placed(report.Report{
+		Exit:            exitcode.OK,
+		Outputs:         []report.Output{o},
+		Warnings:        warnings(a.Warnings),
+		WarningsDropped: a.WarningsDropped,
+		RenderMs:        &a.RenderMs,
+		Renderer:        &a.Renderer,
+		Limits:          limits(a.Limits),
+	}, body.Places)
+	if len(rep.Warnings) > 0 || rep.WarningsDropped > 0 {
+		// 0 and 4 always mean a document was written.
+		rep.Exit = exitcode.Warnings
+		rep.Hints = hintsFor(inv, input, body, rep.Warnings)
+	}
+	if file == nil {
+		if _, err := inv.Stdout.Write(a.Bytes); err != nil {
+			return unwritable("stdout", err)
+		}
+		return rep
+	}
+	if err := file.commit(a.Bytes); err != nil {
+		return unwritable(dest.path, err)
+	}
+	rep.Text = dest.path + "\n"
+	return rep
+}
+
+// refused finishes the report of a request the server would not draw:
+// its places are given their file, and its hint is made from what the
+// server said and what was sent.
+func refused(inv *Invocation, input string, body *request.Body, rep report.Report) report.Report {
+	rep = placed(rep, body.Places)
+	rep.Hints = hintsFor(inv, input, body, rep.Warnings)
+	if rep.Error == nil {
+		return rep
+	}
+	switch rep.Error.Code {
+	case "body_too_large":
+		rep.Error.Hint = largest(body)
+	case "too_many_pages":
+		rep.Error.Hint = "`platen validate` says how many pages a document has, and spends none of the day"
+	}
+	return rep
+}
+
+// largest names the three largest parts of a body and their sizes as
+// sent, which is what to cut when the server says the body is too large.
+func largest(body *request.Body) string {
+	sizes := body.Sizes()
+	var parts []string
+	files := false
+	for _, s := range sizes[:min(3, len(sizes))] {
+		parts = append(parts, s.Name+" "+bytesText(s.Bytes))
+	}
+	for _, s := range sizes {
+		if _, isField := body.Field(s.Name); !isField {
+			files = true
+		}
+	}
+	hint := fmt.Sprintf("the body is %s as sent; its largest parts are %s", bytesText(len(body.JSON())), strings.Join(parts, ", "))
+	if files {
+		hint += "; a file is sent in base64, a third larger than it is on disk"
+	}
+	return hint
+}
+
+// bytesText is a size as a person reads one: 900 bytes, 12 KB, 1.4 MB.
+func bytesText(n int) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprintf("%d bytes", n)
+	case n < 1000*1000:
+		return fmt.Sprintf("%d KB", (n+500)/1000)
+	default:
+		return fmt.Sprintf("%.1f MB", float64(n)/1e6)
+	}
+}

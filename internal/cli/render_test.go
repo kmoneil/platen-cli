@@ -1,0 +1,575 @@
+package cli
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/kmoneil/platen-cli/internal/api"
+	"github.com/kmoneil/platen-cli/internal/api/apitest"
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+)
+
+// files writes a tree under a fresh directory, which a world then works
+// in, and returns it.
+func files(t *testing.T, tree map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, content := range tree {
+		full := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// in is a world that asks the fake server and works in dir.
+func in(s *server, dir string) *world {
+	w := at(s)
+	w.dir = dir
+	return w
+}
+
+// recorded is the document a recording of a render holds, and its hash.
+func recorded(t *testing.T, name string) (data []byte, sum string) {
+	t.Helper()
+	var a struct {
+		PDF, PNG []byte
+	}
+	if err := json.Unmarshal(apitest.Load(t, name).Body, &a); err != nil {
+		t.Fatal(err)
+	}
+	data = append(a.PDF, a.PNG...)
+	h := sha256.Sum256(data)
+	return data, hex.EncodeToString(h[:])
+}
+
+// listing is every file under dir, by its path from it, to see that
+// nothing was left behind.
+func listing(t *testing.T, dir string) string {
+	t.Helper()
+	var names []string
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(dir, path)
+			names = append(names, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(names, " ")
+}
+
+// The invoice the tests draw: a template directory, with a logo.
+var invoiceTree = map[string]string{
+	"invoice/template.html": "<h1>Invoice {{ invoice.number }}</h1>\n",
+	"invoice/data.json":     `{"invoice": {"number": 42}}`,
+	"invoice/platen.json":   `{"document": {"created_at": "2026-12-03T09:00:00Z"}}`,
+	"invoice/logo.png":      "L",
+}
+
+const invoiceRequest = `{"html":"<h1>Invoice {{ invoice.number }}</h1>\n","data":{"invoice":{"number":42}},` +
+	`"files":[{"name":"logo.png","data":"TA=="}],"document":{"created_at":"2026-12-03T09:00:00Z"}}`
+
+func TestRenderWritesTheDocumentAndPrintsItsPath(t *testing.T) {
+	s := serveRecordings(t, "render_clean")
+	dir := files(t, invoiceTree)
+	r := in(s, dir).run(table, "render", "invoice/", "-o", "out/march.pdf")
+	// The directory -o names is not made here: that it is missing is said.
+	if r.code != exitcode.File.Int() || r.stderr != "platen render: The output could not be written: out/march.pdf: no such file or directory (unwritable_output)\n" {
+		t.Fatalf("into a directory that is not there: %+v", r)
+	}
+	if len(s.sent) != 0 {
+		t.Errorf("an output that cannot be written still asked the server, which costs a document")
+	}
+
+	r = in(s, dir).run(table, "render", "invoice/", "-o", "march.pdf")
+	if r.code != exitOK || r.stdout != "march.pdf\n" || r.stderr != "" {
+		t.Fatalf("%+v", r)
+	}
+	want, _ := recorded(t, "render_clean")
+	got, err := os.ReadFile(filepath.Join(dir, "march.pdf"))
+	if err != nil || !bytes.Equal(got, want) {
+		t.Errorf("the file is not the document the server sent: %d bytes, %v", len(got), err)
+	}
+	if len(s.sent) != 1 || s.sent[0].path != "/v1/render" || s.sent[0].body != invoiceRequest {
+		t.Errorf("sent:\n%+v\nwant one POST /v1/render of:\n%s", s.sent, invoiceRequest)
+	}
+	if got := listing(t, dir); got != "invoice/data.json invoice/logo.png invoice/platen.json invoice/template.html march.pdf" {
+		t.Errorf("left on disk: %s", got)
+	}
+}
+
+func TestRenderJSONIsTheContractsObject(t *testing.T) {
+	s := serveRecordings(t, "render_clean")
+	dir := files(t, invoiceTree)
+	r := in(s, dir).run(table, "render", "invoice", "--json")
+	_, sum := recorded(t, "render_clean")
+	want := `{"platen":1,"command":"render","exit":0,` +
+		`"outputs":[{"path":"invoice.pdf","format":"pdf","bytes":6410,"pages":1,"sha256":"` + sum + `","page":null,"width":null,"height":null}],` +
+		`"warnings":[],"warnings_dropped":0,"render_ms":12,"renderer":"dff340f+f3+l5+cldr49.0.0+tz2026f+zc2159613",` +
+		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null}` + "\n"
+	if r.stdout != want || r.stderr != "" || r.code != exitOK {
+		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "invoice.pdf")); err != nil {
+		t.Errorf("the document was not written: %v", err)
+	}
+}
+
+// With no -o the document is named after its input, in the working
+// directory, whichever shape the input has.
+func TestRenderNamesTheDocumentAfterItsInput(t *testing.T) {
+	tree := map[string]string{
+		"invoice/template.html":   "<p>",
+		"docs/invoice.html":       "<p>",
+		"docs/statement.json":     `{"html":"<p>"}`,
+		"docs/thumb.json":         `{"html":"<p>","format":"png","scale":0.25}`,
+		"docs/v1.2/template.html": "<p>",
+		"noext":                   "<p>",
+	}
+	cases := []struct {
+		argv      []string
+		recording string
+		want      string
+	}{
+		{[]string{"invoice"}, "render_clean", "invoice.pdf"},
+		{[]string{"invoice/"}, "render_clean", "invoice.pdf"},
+		{[]string{"docs/invoice.html"}, "render_clean", "invoice.pdf"},
+		{[]string{"docs/statement.json"}, "render_clean", "statement.pdf"},
+		{[]string{"noext"}, "render_clean", "noext.pdf"},
+		// A directory's name is whole, dots and all.
+		{[]string{"docs/v1.2"}, "render_clean", "v1.2.pdf"},
+		{[]string{"invoice", "--png"}, "render_png", "invoice.png"},
+		// A request that asks for a picture itself is named as one.
+		{[]string{"docs/thumb.json"}, "render_png", "thumb.png"},
+		{[]string{"invoice", "-o", "docs/Out.PDF"}, "render_clean", "docs/Out.PDF"},
+		{[]string{"invoice", "-o", "page.PNG"}, "render_png", "page.PNG"},
+	}
+	for _, c := range cases {
+		dir := files(t, tree)
+		r := in(serveRecordings(t, c.recording), dir).run(table, append([]string{"render"}, c.argv...)...)
+		if r.code != exitOK || r.stdout != c.want+"\n" || r.stderr != "" {
+			t.Errorf("render %v: %+v, want %s", c.argv, r, c.want)
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(c.want))); err != nil {
+			t.Errorf("render %v: %v", c.argv, err)
+		}
+	}
+	// The working directory itself is named as it is on disk.
+	dir := files(t, map[string]string{"quote/template.html": "<p>"})
+	w := in(serveRecordings(t, "render_clean"), filepath.Join(dir, "quote"))
+	if r := w.run(table, "render", "."); r.stdout != "quote.pdf\n" {
+		t.Errorf("render .: %+v", r)
+	}
+}
+
+func TestRenderEveryShapeOfInput(t *testing.T) {
+	dir := files(t, map[string]string{
+		"invoice.html": "<h1>{{ n }}</h1>",
+		"order.json":   `{"n": 1}`,
+		"logo.png":     "L",
+		"req.json":     `{"html": "<h1>{{ n }}</h1>", "data": {"n": 1}}`,
+	})
+	cases := []struct {
+		argv  []string
+		stdin string
+		want  string
+	}{
+		{[]string{"invoice.html", "--data", "order.json", "--file", "logo.png", "--locale", "de-CH", "--time-zone", "Europe/Zurich", "--created-at", "2026-12-03T09:00:00Z"}, "",
+			`{"html":"<h1>{{ n }}</h1>","data":{"n": 1},"locale":"de-CH","time_zone":"Europe/Zurich","files":[{"name":"logo.png","data":"TA=="}],"document":{"created_at":"2026-12-03T09:00:00Z"}}`},
+		{[]string{"req.json"}, "", `{"html":"<h1>{{ n }}</h1>","data":{"n":1}}`},
+		{[]string{"-", "-o", "out.pdf"}, `{"html": "<p>from stdin</p>"}`, `{"html":"<p>from stdin</p>"}`},
+		{[]string{"-", "--as", "html", "-o", "out.pdf", "--data", "order.json"}, "<h1>{{ n }}</h1>", `{"html":"<h1>{{ n }}</h1>","data":{"n": 1}}`},
+		{[]string{"invoice.html", "--data", "-"}, `{"n": 2}`, `{"html":"<h1>{{ n }}</h1>","data":{"n": 2}}`},
+		{[]string{"invoice.html", "--file", "brand.png=logo.png", "--file", "logo.png"}, "",
+			`{"html":"<h1>{{ n }}</h1>","files":[{"name":"brand.png","data":"TA=="},{"name":"logo.png","data":"TA=="}]}`},
+	}
+	for _, c := range cases {
+		s := serveRecordings(t, "render_clean")
+		w := in(s, dir)
+		w.stdin = c.stdin
+		r := w.run(table, append([]string{"render"}, c.argv...)...)
+		if r.code != exitOK || r.stderr != "" || len(s.sent) != 1 {
+			t.Errorf("render %v: %+v after %d requests", c.argv, r, len(s.sent))
+			continue
+		}
+		want := strings.ReplaceAll(c.want, `{"n": `, `{"n":`)
+		if s.sent[0].body != want {
+			t.Errorf("render %v sent:\n%s\nwant:\n%s", c.argv, s.sent[0].body, want)
+		}
+	}
+}
+
+func TestRenderWritesTheBytesToStdout(t *testing.T) {
+	dir := files(t, invoiceTree)
+	want, _ := recorded(t, "render_clean")
+	r := in(serveRecordings(t, "render_clean"), dir).run(table, "render", "invoice", "-o", "-")
+	if r.code != exitOK || r.stdout != string(want) || r.stderr != "" {
+		t.Errorf("exit %d, %d bytes on stdout, stderr %q", r.code, len(r.stdout), r.stderr)
+	}
+	if got := listing(t, dir); strings.Contains(got, ".pdf") {
+		t.Errorf("a file was written too: %s", got)
+	}
+	// A picture goes the same way, and its warnings still go to stderr.
+	png, _ := recorded(t, "render_png")
+	r = in(serveRecordings(t, "render_png"), dir).run(table, "render", "invoice", "--png", "-o", "-")
+	if r.code != exitOK || r.stdout != string(png) {
+		t.Errorf("--png -o -: exit %d, %d bytes", r.code, len(r.stdout))
+	}
+	r = in(serveRecordings(t, "render_warnings"), dir).run(table, "render", "invoice", "-o", "-")
+	if r.code != exitcode.Warnings.Int() || !strings.HasPrefix(r.stdout, "%PDF-") || !strings.Contains(r.stderr, "warning field_missing invoice/template.html:1:16: ") {
+		t.Errorf("warnings with -o -: exit %d, stderr %q", r.code, r.stderr)
+	}
+}
+
+func TestRenderOnePageAsAPicture(t *testing.T) {
+	dir := files(t, invoiceTree)
+	s := serveRecordings(t, "render_png")
+	r := in(s, dir).run(table, "render", "invoice", "--png", "--page", "2", "--scale", "0.25", "-o", "page-2.png", "--json")
+	_, sum := recorded(t, "render_png")
+	want := `"outputs":[{"path":"page-2.png","format":"png","bytes":1533,"pages":1,"sha256":"` + sum + `","page":1,"width":204,"height":264}]`
+	if r.code != exitOK || !strings.Contains(r.stdout, want) {
+		t.Errorf("exit %d:\n%s\nwant it to hold:\n%s", r.code, r.stdout, want)
+	}
+	if !strings.HasSuffix(s.sent[0].body, `,"document":{"created_at":"2026-12-03T09:00:00Z"},"format":"png","page":2,"scale":0.25}`) {
+		t.Errorf("sent: %s", s.sent[0].body)
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "page-2.png"))
+	if !bytes.HasPrefix(got, []byte("\x89PNG")) {
+		t.Errorf("the file does not open as a PNG")
+	}
+
+	// The file's name alone asks for one, and a PDF is asked for by name
+	// only when the request said otherwise.
+	for _, c := range []struct {
+		tree      map[string]string
+		argv      []string
+		recording string
+		want      string // the end of the body
+	}{
+		{invoiceTree, []string{"invoice", "-o", "a.png"}, "render_png", `,"format":"png"}`},
+		{invoiceTree, []string{"invoice", "-o", "a.pdf"}, "render_clean", `"document":{"created_at":"2026-12-03T09:00:00Z"}}`},
+		{map[string]string{"r.json": `{"html":"<p>","format":"png"}`}, []string{"r.json", "-o", "a.pdf"}, "render_clean", `{"html":"<p>","format":"pdf"}`},
+		{map[string]string{"r.json": `{"html":"<p>","format":"png","page":3}`}, []string{"r.json"}, "render_png", `{"html":"<p>","format":"png","page":3}`},
+		{map[string]string{"r.json": `{"html":"<p>","format":"png","page":3}`}, []string{"r.json", "--page", "1"}, "render_png", `{"html":"<p>","format":"png","page":1}`},
+	} {
+		s := serveRecordings(t, c.recording)
+		r := in(s, files(t, c.tree)).run(table, append([]string{"render"}, c.argv...)...)
+		if r.code != exitOK || len(s.sent) != 1 || !strings.HasSuffix(s.sent[0].body, c.want) {
+			t.Errorf("render %v: %+v, sent %v", c.argv, r, s.sent)
+		}
+	}
+}
+
+func TestRenderShowsEveryWarningAndStillWrites(t *testing.T) {
+	dir := files(t, map[string]string{
+		"docs/invoice.html": "<h1>Invoice {{ invoice.numbr }}</h1>\n<p>Thank you.</p>\n<img src=\"logo.png\">",
+		"docs/order.json":   `{"invoice": {"number": 42}}`,
+		"docs/logo.png":     "L",
+	})
+	r := in(serveRecordings(t, "render_warnings"), dir).run(table, "render", "docs/invoice.html", "--data", "docs/order.json")
+	want := "warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
+		"warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it\n" +
+		"hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`\n"
+	if r.code != exitcode.Warnings.Int() || r.stdout != "invoice.pdf\n" || r.stderr != want {
+		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "invoice.pdf")); err != nil {
+		t.Errorf("a document with warnings was not written: %v", err)
+	}
+
+	// The same as the object: each warning with its file, and the hint.
+	r = in(serveRecordings(t, "render_warnings"), dir).run(table, "render", "docs/invoice.html", "--data", "docs/order.json", "--json")
+	for _, part := range []string{
+		`"exit":4,`,
+		`"warnings":[{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","file":"docs/invoice.html","line":1,"column":16},` +
+			`{"code":"resource_not_found","message":"logo.png is not one of the request's files, so nothing was drawn for it","subject":"logo.png","file":"","line":null,"column":null}]`,
+		`"error":null,"hints":["docs/logo.png is beside docs/invoice.html and was not sent; add ` + "`--file docs/logo.png`" + `"]}`,
+	} {
+		if !strings.Contains(r.stdout, part) {
+			t.Errorf("the object lacks %s:\n%s", part, r.stdout)
+		}
+	}
+	if r.stderr != "" {
+		t.Errorf("--json wrote to stderr: %q", r.stderr)
+	}
+
+	// For a whole request the place is in its html, and there is no file
+	// beside a request on stdin to hint at.
+	w := in(serveRecordings(t, "render_warnings"), dir)
+	w.stdin = `{"html":"<h1>{{ invoice.numbr }}</h1>","data":{}}`
+	r = w.run(table, "render", "-", "-o", "x.pdf")
+	if !strings.HasPrefix(r.stderr, "warning field_missing html:1:16: ") || strings.Contains(r.stderr, "hint:") {
+		t.Errorf("a request's places: %q", r.stderr)
+	}
+}
+
+func TestRenderHints(t *testing.T) {
+	// A file in the directory that did not travel, because the list in
+	// platen.json leaves it out.
+	dir := files(t, map[string]string{
+		"t/template.html": "<img src=\"logo.png\">",
+		"t/logo.png":      "L",
+		"t/seal.png":      "S",
+		"t/platen.json":   `{"files": ["seal.png"]}`,
+	})
+	r := in(serveRecordings(t, "render_warnings"), dir).run(table, "render", "t")
+	if want := "hint: t/logo.png is in the directory and was not sent: platen.json's `files` leaves it out, or its name is one that is passed over (a dot file, a PDF, samples/)\n"; !strings.HasSuffix(r.stderr, want) {
+		t.Errorf("stderr:\n%s\nwant it to end:\n%s", r.stderr, want)
+	}
+	// Nothing on disk by that name: no hint, and no guess.
+	dir = files(t, map[string]string{"a.html": "<img src=\"logo.png\">"})
+	if r := in(serveRecordings(t, "render_warnings"), dir).run(table, "render", "a.html"); strings.Contains(r.stderr, "hint:") {
+		t.Errorf("a hint with nothing to point at: %s", r.stderr)
+	}
+	// A subject that is no name of a file beside the document is not
+	// looked for on disk at all.
+	for _, subject := range []string{"../secret.png", "/etc/passwd", `C:\x.png`, "a//b", ""} {
+		if h := besideHint(&Invocation{}, "a.html", nil, subject); h != "" {
+			t.Errorf("subject %q: %q", subject, h)
+		}
+	}
+
+	// A URL the server would not fetch.
+	refusedURL := apitest.Load(t, "validate_warnings")
+	refusedURL.Body = []byte(`{"pdf":"JVBERi0=","pages":1,"warnings":[{"code":"resource_refused","message":"nothing outside the request is fetched","subject":"https://example.com/logo.png","line":null,"column":null}],"warnings_dropped":2}`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { refusedURL.Write(w) }))
+	t.Cleanup(srv.Close)
+	w := &world{env: map[string]string{api.EnvBaseURL: srv.URL}, dir: dir}
+	r = w.run(table, "render", "a.html")
+	want := "warning resource_refused https://example.com/logo.png: nothing outside the request is fetched\n" +
+		"warning: 2 more, which the server did not list\n" +
+		"hint: nothing outside the request is fetched: download https://example.com/logo.png and send it with --file\n"
+	if r.code != exitcode.Warnings.Int() || r.stderr != want {
+		t.Errorf("exit %d, stderr:\n%s\nwant:\n%s", r.code, r.stderr, want)
+	}
+}
+
+// --strict is the server's: the request says strict, nothing is made or
+// counted, and the warnings come back in the refusal.
+func TestRenderStrict(t *testing.T) {
+	tree := map[string]string{"t/template.html": "<h1>{{ invoice.numbr }}</h1>", "t/data.json": "{}", "t.pdf": "the document that was there"}
+	dir := files(t, tree)
+	s := serveRecordings(t, "strict_failed")
+	r := in(s, dir).run(table, "render", "t", "--strict")
+	want := "warning field_missing t/template.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
+		"platen render: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)\n" +
+		"nothing was made and nothing counted; fix each warning, or draw it without --strict\n" +
+		"see https://pdf.littleguy.dev/docs/errors#strict_failed\n" +
+		"request recorded0request\n"
+	if r.code != exitcode.StrictRefusal.Int() || r.stdout != "" || !strings.HasPrefix(r.stderr, want) {
+		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
+	}
+	if s.sent[0].body != `{"html":"<h1>{{ invoice.numbr }}</h1>","data":{},"strict":true}` {
+		t.Errorf("sent %s", s.sent[0].body)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "t.pdf")); string(got) != "the document that was there" {
+		t.Errorf("a refusal changed the file that was there: %q", got)
+	}
+	if got := listing(t, dir); got != "t/data.json t/template.html t.pdf" {
+		t.Errorf("left on disk: %s", got)
+	}
+	// --strict=false takes off what the directory's platen.json set.
+	tree["t/platen.json"] = `{"strict": true}`
+	s = serveRecordings(t, "render_clean")
+	in(s, files(t, tree)).run(table, "render", "t", "--strict=false")
+	if !strings.HasSuffix(s.sent[0].body, `"strict":false}`) {
+		t.Errorf("sent %s", s.sent[0].body)
+	}
+}
+
+// Each refusal exits as the table says, in the server's words, with the
+// file its place is in; nothing is written, and what was there stays.
+func TestRenderRefusals(t *testing.T) {
+	cases := []struct {
+		recording string
+		exit      exitcode.Code
+		want      []string
+	}{
+		{"invalid_request", exitcode.Refused, []string{"platen render: A field is wrong: tempalte_id is not a field;", "(invalid_request)\n"}},
+		{"template_invalid", exitcode.MalformedInput, []string{
+			"platen render: The template is not valid Liquid: html, line 2, column 10: if is never closed: endif is missing (template_invalid)\n" +
+				"at t/template.html:2:10\n"}},
+		{"invalid_json", exitcode.MalformedInput, []string{"(invalid_json)\n"}},
+		{"rate_limited", exitcode.Limit, []string{"(rate_limited)\ntry again in 2 s\n"}},
+		{"quota_exhausted.byhand", exitcode.Limit, []string{"(quota_exhausted)\ntry again in 28702 s\n`platen validate` spends none of the day"}},
+		{"body_too_large.byhand", exitcode.Refused, []string{
+			"platen render: The request is too large: this plan takes a body of 1048576 bytes (body_too_large)\n" +
+				"the body is 2.0 MB as sent; its largest parts are big.bin 2.0 MB, html 28 bytes, data 2 bytes; a file is sent in base64, a third larger than it is on disk\n"}},
+		{"render_failed.byhand", exitcode.Unavailable, []string{"(render_failed)\n"}},
+		{"key_refused.byhand", exitcode.Auth, []string{"(unauthorized)\nno key was sent\n"}},
+		{"html_502.byhand", exitcode.Unavailable, []string{"The answer was not the server's: the server answered 502 Bad Gateway", "(bad_answer)\n"}},
+	}
+	for _, c := range cases {
+		dir := files(t, map[string]string{
+			"t/template.html": "<h1>Invoice</h1>\n<p>x</p>",
+			"t/data.json":     "{}",
+			"t/big.bin":       strings.Repeat("x", 1500000),
+			"t.pdf":           "the document that was there",
+		})
+		s := serveRecordings(t, c.recording)
+		r := in(s, dir).run(table, "render", "t", "--no-retry")
+		if r.code != c.exit.Int() || r.stdout != "" {
+			t.Errorf("%s: exit %d, stdout %q; want exit %d", c.recording, r.code, r.stdout, c.exit.Int())
+		}
+		for _, part := range c.want {
+			if !strings.Contains(r.stderr, part) {
+				t.Errorf("%s: stderr lacks %q:\n%s", c.recording, part, r.stderr)
+			}
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, "t.pdf")); string(got) != "the document that was there" {
+			t.Errorf("%s: the file that was there is now %q", c.recording, got)
+		}
+		if got := listing(t, dir); got != "t/big.bin t/data.json t/template.html t.pdf" {
+			t.Errorf("%s: left on disk: %s", c.recording, got)
+		}
+	}
+}
+
+// An answer whose bytes are not the ones its hash is of is no document:
+// nothing is written, and what was there stays.
+func TestRenderWritesNothingWhenTheHashDoesNotMatch(t *testing.T) {
+	bad := apitest.Load(t, "render_clean")
+	bad.Body = bytes.Replace(bad.Body, []byte(`"sha256":"1113`), []byte(`"sha256":"0000`), 1)
+	wrongKind := apitest.Load(t, "render_png")
+	for name, rec := range map[string]apitest.Recording{"a hash that is another's": bad, "a picture where a PDF was asked for": wrongKind} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { rec.Write(w) }))
+		t.Cleanup(srv.Close)
+		dir := files(t, map[string]string{"a.html": "<p>", "a.pdf": "the document that was there"})
+		w := &world{env: map[string]string{api.EnvBaseURL: srv.URL}, dir: dir}
+		r := w.run(table, "render", "a.html")
+		if r.code != exitcode.Unavailable.Int() || r.stdout != "" || !strings.Contains(r.stderr, "(bad_answer)") || !strings.Contains(r.stderr, "nothing was written") {
+			t.Errorf("%s: %+v", name, r)
+		}
+		if got := listing(t, dir); got != "a.html a.pdf" {
+			t.Errorf("%s: left on disk: %s", name, got)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, "a.pdf")); string(got) != "the document that was there" {
+			t.Errorf("%s: the file that was there is now %q", name, got)
+		}
+	}
+}
+
+// What is wrong with the input is found before the server is asked, and
+// said with its file, line and column.
+func TestRenderAsksNothingWhenTheInputIsWrong(t *testing.T) {
+	cases := []struct {
+		tree   map[string]string
+		argv   []string
+		exit   exitcode.Code
+		stderr string
+	}{
+		{map[string]string{"t/template.html": "<p>", "t/data.json": "{\n  \"a\": 1,\n}"}, []string{"t"}, exitcode.MalformedInput,
+			"platen render: The data is not valid JSON: t/data.json, line 3, column 1: invalid character '}' looking for beginning of object key string (invalid_json)\n" +
+				"at t/data.json:3:1\n" +
+				"nothing was sent to the server\n"},
+		{map[string]string{"a.html": "<p>", "d.json": "[1]"}, []string{"a.html", "--data", "d.json"}, exitcode.MalformedInput,
+			"platen render: The data is not a JSON object: d.json holds a list, and must hold an object: { ... } (malformed_input)\n" +
+				"at d.json\n" +
+				"nothing was sent to the server\n"},
+		{map[string]string{"a.html": "caf\xe9"}, []string{"a.html"}, exitcode.MalformedInput,
+			"platen render: The document is not UTF-8: a.html, line 1, column 4: the byte 0xe9 is not UTF-8 (not_utf8)\n" +
+				"at a.html:1:4\n" +
+				"save it as UTF-8; nothing was sent to the server\n"},
+		{map[string]string{}, []string{"nope.html"}, exitcode.File,
+			"platen render: The input could not be read: nope.html: no such file or directory (unreadable_input)\n" +
+				"nothing was sent to the server\n"},
+		{map[string]string{"t/readme.md": "x"}, []string{"t"}, exitcode.File,
+			"platen render: The directory has no template.html: t has no template.html, which is the document of a template directory (unreadable_input)\n" +
+				"a template directory holds template.html, and beside it may hold style.css, data.json, platen.json and the files the document loads\n"},
+		{map[string]string{"a.html": "<p>"}, []string{"a.html", "--file", "../x.png=a.html"}, exitcode.Usage,
+			"platen render: --file ../x.png=a.html: a file's name cannot leave the directory with `..`\n" +
+				"run `platen help render` for how it is called\n"},
+	}
+	for _, c := range cases {
+		s := serveRecordings(t, "render_clean")
+		dir := files(t, c.tree)
+		before := listing(t, dir)
+		r := in(s, dir).run(table, append([]string{"render"}, c.argv...)...)
+		if r.code != c.exit.Int() || r.stdout != "" || r.stderr != c.stderr {
+			t.Errorf("render %v: exit %d, stdout %q, stderr:\n%s\nwant exit %d:\n%s", c.argv, r.code, r.stdout, r.stderr, c.exit.Int(), c.stderr)
+		}
+		if len(s.sent) != 0 {
+			t.Errorf("render %v: the server was asked", c.argv)
+		}
+		if after := listing(t, dir); after != before {
+			t.Errorf("render %v: the directory changed: %s", c.argv, after)
+		}
+	}
+}
+
+func TestRenderUsage(t *testing.T) {
+	dir := files(t, map[string]string{"a.html": "<p>", "b.html": "<p>", "t/template.html": "<p>"})
+	cases := []struct {
+		argv  []string
+		stdin string
+		want  string
+	}{
+		{nil, "", "needs the template to draw: a template directory, a document, a request, or - for a request on stdin"},
+		{[]string{"a.html", "b.html"}, "", "takes one INPUT, and was given 2: a.html b.html"},
+		{[]string{"a.html", "--png", "-o", "a.pdf"}, "", "--png asks for a picture, and `-o a.pdf` names a PDF: leave out --png, or name the file .png"},
+		{[]string{"a.html", "-o", "a.txt"}, "", "`-o a.txt`: the file's extension is the format, and platen writes .pdf and .png"},
+		{[]string{"a.html", "-o", "out"}, "", "`-o out`: the file's extension is the format, and platen writes .pdf and .png"},
+		{[]string{"a.html", "--page", "2"}, "", "--page and --scale are for one page as a picture: add --png, or name the file .png"},
+		{[]string{"a.html", "--scale", "0.5", "-o", "a.pdf"}, "", "--page and --scale are for one page as a picture: add --png, or name the file .png"},
+		{[]string{"a.html", "--scale", "0.5", "-o", "-"}, "", "--page and --scale are for one page as a picture: add --png, or name the file .png"},
+		{[]string{"-"}, `{"html":"<p>"}`, "what is read from stdin has no name to write the document under: give `-o FILE`, or `-o -` for its bytes on stdout"},
+		{[]string{"a.html", "-o", "-", "--json"}, "", "--json and `-o -` both want stdout: write the document to a file, or leave out --json"},
+		{[]string{"a.html", "--page", "two", "--png"}, "", "option `--page` does not take \"two\": want a whole number"},
+		{[]string{"a.html", "--scale", "NaN", "--png"}, "", "option `--scale` does not take \"NaN\": want a number, such as 2 or 0.5"},
+		{[]string{"a.html", "--strict=maybe"}, "", "option `--strict` does not take \"maybe\": want true or false"},
+		{[]string{"a.html", "--as", "pdf"}, "", `--as takes html or request, and was given "pdf"`},
+		{[]string{"a.html", "--locle", "fr"}, "", "unknown option `--locle`; did you mean `--locale`?"},
+	}
+	for _, c := range cases {
+		s := serveRecordings(t, "render_clean")
+		w := in(s, dir)
+		w.stdin = c.stdin
+		r := w.run(table, append([]string{"render"}, c.argv...)...)
+		want := "platen render: " + c.want + "\nrun `platen help render` for how it is called\n"
+		if slices.Contains(c.argv, "--json") {
+			// With --json the mistake is the object's error, on stdout.
+			if r.code != exitUsage || r.stderr != "" || !strings.Contains(r.stdout, `"code":"usage"`) || !strings.Contains(r.stdout, "both want stdout") {
+				t.Errorf("render %v: exit %d, %q, %q", c.argv, r.code, r.stdout, r.stderr)
+			}
+		} else if r.code != exitUsage || r.stdout != "" || r.stderr != want {
+			t.Errorf("render %v:\n got exit %d, %q\nwant %q", c.argv, r.code, r.stderr, want)
+		}
+		if len(s.sent) != 0 {
+			t.Errorf("render %v: the server was asked", c.argv)
+		}
+	}
+	if got := listing(t, dir); got != "a.html b.html t/template.html" {
+		t.Errorf("a mistake left something on disk: %s", got)
+	}
+	// A document is not written over the file it was made from.
+	odd := files(t, map[string]string{"a.pdf": "<p>really html</p>"})
+	r := in(serveRecordings(t, "render_clean"), odd).run(table, "render", "a.pdf", "--as", "html")
+	if r.code != exitUsage || !strings.Contains(r.stderr, "the document would be written over its own input, a.pdf: name another file with -o") {
+		t.Errorf("over its own input: %+v", r)
+	}
+}
+
+func TestBytesText(t *testing.T) {
+	for n, want := range map[int]string{0: "0 bytes", 999: "999 bytes", 1000: "1 KB", 12499: "12 KB", 12500: "13 KB", 999499: "999 KB", 1000000: "1.0 MB", 1400000: "1.4 MB"} {
+		if got := bytesText(n); got != want {
+			t.Errorf("bytesText(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

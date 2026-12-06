@@ -594,3 +594,39 @@ func driveLetter(name string) bool {
 	c := name[0] | 0x20
 	return 'a' <= c && c <= 'z'
 }
+
+// Size is how much of the body one part of it is.
+type Size struct {
+	// Name is the field (html, css, data), or a file's name.
+	Name string
+	// Bytes is its length as it is sent: a file's in base64, which is a
+	// third more than it is on disk.
+	Bytes int
+}
+
+// Sizes is the parts of the body, largest first: what to look at when the
+// server says the body is too large.
+func (b *Body) Sizes() []Size {
+	var sizes []Size
+	for key, raw := range b.fields {
+		if key != "files" {
+			sizes = append(sizes, Size{key, len(raw)})
+			continue
+		}
+		var files []File
+		if err := json.Unmarshal(raw, &files); err != nil {
+			sizes = append(sizes, Size{key, len(raw)})
+			continue
+		}
+		for _, f := range files {
+			sizes = append(sizes, Size{f.Name, len(f.Data)})
+		}
+	}
+	sort.Slice(sizes, func(i, j int) bool {
+		if sizes[i].Bytes != sizes[j].Bytes {
+			return sizes[i].Bytes > sizes[j].Bytes
+		}
+		return sizes[i].Name < sizes[j].Name
+	})
+	return sizes
+}

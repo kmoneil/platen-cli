@@ -52,6 +52,10 @@ type Report struct {
 	// Error is why the run failed, null when it did not.
 	Error *Error `json:"error"`
 
+	// Hints is what to do next about a warning whose message does not
+	// say: a file that is beside the document and was not sent.
+	Hints []string `json:"hints,omitempty"`
+
 	// Build is `version`'s answer.
 	Build *Build `json:"build,omitempty"`
 	// Commands and Exits are `help`'s: the command table, and with no
@@ -254,6 +258,9 @@ func writeText(stdout, stderr io.Writer, r Report) {
 	}
 	if r.WarningsDropped > 0 {
 		fmt.Fprintf(stderr, "warning: %d more, which the server did not list\n", r.WarningsDropped)
+	}
+	for _, h := range r.Hints {
+		fmt.Fprintln(stderr, "hint: "+oneLine(h))
 	}
 	switch {
 	case r.Aside != "":

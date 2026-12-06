@@ -1,0 +1,281 @@
+package cli
+
+import (
+	"errors"
+	"flag"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/report"
+	"github.com/kmoneil/platen-cli/internal/request"
+)
+
+// inputHelp is how every command that takes an INPUT says what one is.
+const inputHelp = "INPUT is one of three things, and what it is decides how it is read:\n" +
+	"\n" +
+	"  a directory    a template directory: template.html, and beside it\n" +
+	"                 style.css (the css), data.json (the data, which makes\n" +
+	"                 template.html a Liquid template), platen.json (locale,\n" +
+	"                 time_zone, document, strict, files) and every other file,\n" +
+	"                 which the document loads by its path from the directory\n" +
+	"  a .json file   a whole request, as the API takes it; - reads one from stdin\n" +
+	"  another file   the document, as HTML; the rest comes by the options\n" +
+	"\n" +
+	"The options go over any of them and replace that part: --data march.json\n" +
+	"draws the same template with other data. Only what is named is sent: a\n" +
+	"file reaches the server because it is in the directory, or --file names\n" +
+	"it. Nothing is fetched because a document asks for it."
+
+// inputOptions are the options of every command that takes an INPUT.
+type inputOptions struct {
+	as, data, css string
+	files         list
+	locale        optString
+	timeZone      optString
+	createdAt     optString
+	strict        optBool
+}
+
+// bindInput declares them on a command's options.
+func bindInput(fs *flag.FlagSet) *inputOptions {
+	o := &inputOptions{}
+	fs.StringVar(&o.as, "as", "", "what INPUT is when its name does not say: `html` or request")
+	fs.StringVar(&o.data, "data", "", "the template's data, a JSON object in `file` (- for stdin)")
+	fs.StringVar(&o.css, "css", "", "a style sheet for the document, in `file` (- for stdin)")
+	fs.Var(&o.files, "file", "send `path` as a file the document loads, named by its path from the document; NAME=PATH says the name; a directory is sent whole; may be given again")
+	fs.Var(&o.locale, "locale", "how numbers, money and dates are written: de-CH, pt-BR (`tag`)")
+	fs.Var(&o.timeZone, "time-zone", "the `zone` dates are shown in: Europe/Berlin")
+	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
+	fs.Var(&o.strict, "strict", "make nothing, and exit 5, when the document has a warning; nothing is counted")
+	return o
+}
+
+// body reads INPUT as the options say and returns the request it makes,
+// or the report of why it could not be made, in which case nothing has
+// been sent.
+func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *report.Report) {
+	body, err := request.Build(request.Source{Dir: inv.Dir, Stdin: inv.Stdin}, input, request.Options{
+		As:        o.as,
+		Data:      o.data,
+		CSS:       o.css,
+		Files:     o.files,
+		Locale:    o.locale.v,
+		TimeZone:  o.timeZone.v,
+		CreatedAt: o.createdAt.v,
+		Strict:    o.strict.v,
+	})
+	if err == nil {
+		return body, nil
+	}
+	var e *request.Error
+	if !errors.As(err, &e) {
+		rep := report.Report{Exit: exitcode.File, Error: &report.Error{Code: report.CodeUnreadableInput, Title: "The input could not be read", Detail: err.Error()}}
+		return nil, &rep
+	}
+	rep := report.Report{Exit: e.Exit, Error: &report.Error{
+		Code: e.Code, Title: e.Title, Detail: e.Detail, Hint: e.Hint,
+		File: e.File, Line: e.Line, Column: e.Column,
+	}}
+	if e.Code == report.CodeUsage {
+		rep = inv.usagef("%s", e.Detail)
+	}
+	return nil, &rep
+}
+
+// pageOptions are the options that ask for one page as a picture.
+type pageOptions struct {
+	png   bool
+	page  optInt
+	scale optFloat
+}
+
+func bindPage(fs *flag.FlagSet) *pageOptions {
+	o := &pageOptions{}
+	fs.BoolVar(&o.png, "png", false, "one page as a PNG picture, not the PDF")
+	fs.Var(&o.page, "page", "with a PNG, the page to draw, from 1 (`n`)")
+	fs.Var(&o.scale, "scale", "with a PNG, its pixels to a CSS pixel: 1 is 96 dpi, 0.25 a thumbnail (`s`)")
+	return o
+}
+
+// apply puts the format a command settled on, and the page and the scale,
+// into the body. A PDF is the server's default and is only said when the
+// request itself said otherwise.
+func (o *pageOptions) apply(body *request.Body, format string) {
+	if own, ok := body.Field("format"); format == "png" || (ok && string(own) != `"pdf"`) {
+		body.SetString("format", format)
+	}
+	if o.page.v != nil {
+		body.Set("page", []byte(strconv.Itoa(*o.page.v)))
+	}
+	if o.scale.v != nil {
+		body.Set("scale", []byte(strconv.FormatFloat(*o.scale.v, 'g', -1, 64)))
+	}
+}
+
+// asksForPNG reports whether a request's own `format` is png.
+func asksForPNG(body *request.Body) bool {
+	own, ok := body.Field("format")
+	return ok && string(own) == `"png"`
+}
+
+// placed names the file each of a report's places is in. The server
+// counts a warning's line and column, and a template error's, in the
+// HTML it was sent, which here is a file on disk; for a whole request it
+// is the request's `html`.
+func placed(rep report.Report, places request.Places) report.Report {
+	for i := range rep.Warnings {
+		if rep.Warnings[i].Line != nil && rep.Warnings[i].File == "" {
+			rep.Warnings[i].File = places.HTML
+		}
+	}
+	if rep.Error != nil && rep.Error.Line != nil && rep.Error.File == "" {
+		rep.Error.File = places.HTML
+	}
+	return rep
+}
+
+// hintsFor is what to do next about the warnings whose message says what
+// is wrong and not what to change, each made from what the server said
+// and what is on disk. Nothing is read to make one: a file is only looked
+// for by its name.
+func hintsFor(inv *Invocation, input string, body *request.Body, ws []report.Warning) []string {
+	var hints []string
+	seen := map[string]bool{}
+	add := func(h string) {
+		if h != "" && !seen[h] {
+			seen[h] = true
+			hints = append(hints, h)
+		}
+	}
+	for _, w := range ws {
+		switch w.Code {
+		case "resource_not_found":
+			add(besideHint(inv, input, body, w.Subject))
+		case "resource_refused":
+			if s := strings.ToLower(w.Subject); strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") {
+				add("nothing outside the request is fetched: download " + w.Subject + " and send it with --file")
+			}
+		}
+	}
+	return hints
+}
+
+// besideHint is the hint for a file the document asked for and the
+// request did not carry, when a file of that name is on disk where the
+// document would look: beside the document, or in the template directory.
+func besideHint(inv *Invocation, input string, body *request.Body, subject string) string {
+	if input == "-" || subject == "" || strings.ContainsAny(subject, `\:`) || strings.HasPrefix(subject, "/") {
+		return ""
+	}
+	for _, part := range strings.Split(subject, "/") {
+		if part == "" || part == "." || part == ".." {
+			return ""
+		}
+	}
+	dir := input
+	if body.Shape != request.Directory {
+		dir = filepath.Dir(input)
+	}
+	given := filepath.ToSlash(filepath.Join(dir, filepath.FromSlash(subject)))
+	if st, err := os.Stat(inv.path(filepath.FromSlash(given))); err != nil || st.IsDir() {
+		return ""
+	}
+	if body.Shape == request.Directory {
+		return given + " is in the directory and was not sent: platen.json's `files` leaves it out, or its name is one that is passed over (a dot file, a PDF, samples/)"
+	}
+	return given + " is beside " + filepath.ToSlash(input) + " and was not sent; add `--file " + given + "`"
+}
+
+// list is an option that may be given again, each value kept.
+type list []string
+
+func (l *list) String() string { return strings.Join(*l, ", ") }
+
+func (l *list) Set(v string) error {
+	if v == "" {
+		return errors.New("want a path")
+	}
+	*l = append(*l, v)
+	return nil
+}
+
+// optString is text that may be left unset, so that what is not asked
+// for is the input's own, or the server's default.
+type optString struct{ v *string }
+
+func (o *optString) String() string {
+	if o == nil || o.v == nil {
+		return ""
+	}
+	return *o.v
+}
+
+func (o *optString) Set(s string) error {
+	o.v = &s
+	return nil
+}
+
+// optBool is an option that stands alone and may be left unset:
+// --strict sets it, --strict=false unsets what the input said.
+type optBool struct{ v *bool }
+
+func (o *optBool) String() string {
+	if o == nil || o.v == nil {
+		return ""
+	}
+	return strconv.FormatBool(*o.v)
+}
+
+func (o *optBool) Set(s string) error {
+	b, err := strconv.ParseBool(s)
+	if err != nil {
+		return errors.New("want true or false")
+	}
+	o.v = &b
+	return nil
+}
+
+func (o *optBool) IsBoolFlag() bool { return true }
+
+// optInt is a whole number that may be left unset.
+type optInt struct{ v *int }
+
+func (o *optInt) String() string {
+	if o == nil || o.v == nil {
+		return ""
+	}
+	return strconv.Itoa(*o.v)
+}
+
+func (o *optInt) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return errors.New("want a whole number")
+	}
+	o.v = &n
+	return nil
+}
+
+// optFloat is a number that may be left unset.
+type optFloat struct{ v *float64 }
+
+func (o *optFloat) String() string {
+	if o == nil || o.v == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*o.v, 'g', -1, 64)
+}
+
+func (o *optFloat) Set(s string) error {
+	f, err := strconv.ParseFloat(s, 64)
+	// NaN and the infinities parse, and have no place in JSON.
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return errors.New("want a number, such as 2 or 0.5")
+	}
+	o.v = &f
+	return nil
+}
