@@ -136,11 +136,11 @@ type step struct {
 	want []string
 }
 
-// consoleSteps reads the guide's ```console blocks: a `$ ` line is a
-// command and the lines up to the next are what it prints. Only what
-// the test can run is allowed in one: platen commands, a pipe between
-// them, `> FILE`, and `echo $?`.
-func consoleSteps(t *testing.T, text string) []step {
+// consoleSteps reads the ```console blocks of where's text: a `$ ` line
+// is a command and the lines up to the next are what it prints. Only
+// what the test can run is allowed in one: platen commands, a pipe
+// between them, `> FILE`, and `echo $?`.
+func consoleSteps(t *testing.T, where, text string) []step {
 	t.Helper()
 	var steps []step
 	in := false
@@ -162,13 +162,13 @@ func consoleSteps(t *testing.T, text string) []step {
 			for _, part := range strings.Split(cmd, " | ") {
 				words := strings.Fields(part)
 				if len(words) == 0 || words[0] != "platen" || strings.ContainsAny(part, `'"\$;&<`) {
-					t.Fatalf("the guide shows a command this test cannot run: %s", line)
+					t.Fatalf("%s shows a command this test cannot run: %s", where, line)
 				}
 				s.pipeline = append(s.pipeline, words[1:])
 			}
 			steps = append(steps, s)
 		case len(steps) == 0:
-			t.Fatalf("a console block opens with output: %q", line)
+			t.Fatalf("%s: a console block opens with output: %q", where, line)
 		default:
 			steps[len(steps)-1].want = append(steps[len(steps)-1].want, line)
 		}
@@ -262,15 +262,22 @@ func TestEveryCommandTheGuideShowsDoesWhatItSays(t *testing.T) {
 		"broken/data.json":     "{}",
 	})
 	w := &world{env: map[string]string{api.EnvBaseURL: serveTheGuide(t)}, dir: dir, cache: t.TempDir()}
-	steps := consoleSteps(t, skill.Text)
-	if len(steps) < 15 {
-		t.Fatalf("%d commands in the guide's console blocks", len(steps))
+	if n := runConsole(t, "the guide", skill.Text, w); n < 15 {
+		t.Fatalf("%d commands in the guide's console blocks", n)
 	}
+}
+
+// runConsole runs every command of where's console blocks in w, in
+// order, and checks each prints each line shown under it; it returns how
+// many it ran.
+func runConsole(t *testing.T, where, text string, w *world) int {
+	t.Helper()
+	steps := consoleSteps(t, where, text)
 	last := 0
 	for _, s := range steps {
 		if s.echo {
 			if len(s.want) != 1 || s.want[0] != strconv.Itoa(last) {
-				t.Errorf("the guide shows exit %v, and the command before it exits %d", s.want, last)
+				t.Errorf("%s shows exit %v, and the command before it exits %d", where, s.want, last)
 			}
 			continue
 		}
@@ -283,7 +290,7 @@ func TestEveryCommandTheGuideShowsDoesWhatItSays(t *testing.T) {
 		last = r.code
 		printed := r.stdout + r.stderr
 		if s.to != "" {
-			if err := os.WriteFile(filepath.Join(dir, s.to), []byte(r.stdout), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(w.dir, s.to), []byte(r.stdout), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			printed = r.stderr
@@ -291,13 +298,14 @@ func TestEveryCommandTheGuideShowsDoesWhatItSays(t *testing.T) {
 		lines := strings.Split(printed, "\n")
 		for _, want := range s.want {
 			if want != "..." && !slices.Contains(lines, want) {
-				t.Errorf("%s\n  the guide shows %q, and it printed:\n%s", s.shown, want, printed)
+				t.Errorf("%s\n  %s shows %q, and it printed:\n%s", s.shown, where, want, printed)
 			}
 		}
 		if len(s.want) == 0 && r.code != 0 {
 			t.Errorf("%s\n  exits %d: %s", s.shown, r.code, r.stderr)
 		}
 	}
+	return len(steps)
 }
 
 // mention is a command of platen's, or an option, that the guide names.

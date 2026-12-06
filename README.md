@@ -1,29 +1,195 @@
 # platen
 
-The command line for [pdf.littleguy.dev](https://pdf.littleguy.dev): HTML and
-CSS in, or a template and the data that fills it, and a PDF out, or one page
-as a PNG. It is a client of that API and never draws a document itself, so
+HTML and CSS in, or a template and the data that fills it; a PDF out, or
+one page as a PNG. platen is the command line for
+[pdf.littleguy.dev](https://pdf.littleguy.dev), which draws the documents.
+
+<img src="docs/invoice.png" width="595" alt="The first page of the invoice starter: a design studio's invoice to a coffee roaster, twelve lines of work with their quantities, unit prices and amounts">
+
+That is the first page of the invoice starter, a Liquid template and its
+data, drawn by the server. These made it:
+
+```console
+$ platen examples invoice -d invoice
+invoice
+$ platen render invoice --png --scale 1.5 -o invoice.png
+invoice.png
+```
+
+## Install
+
+With Go 1.26.11 or newer (an older Go fetches the one it needs):
+
+```sh
+go install github.com/kmoneil/platen-cli/cmd/platen@latest
+```
+
+Homebrew, Scoop, and an archive for each system with its checksum, come
+with the first release.
+
+## The loop
+
+Start from an example that draws, change its files, check them, then make
+the document once:
+
+```console
+$ platen examples receipt -d receipt
+receipt
+$ platen validate receipt
+valid, 1 page
+$ platen render receipt
+receipt.pdf
+```
+
+Between the first command and the second, edit the files in `receipt/`:
+`template.html` is the document and `data.json` the data that fills it.
+A validate makes nothing and counts toward no limit, so run it until it
+says `valid` with no warnings, then render once. Each warning is a line
+on stderr that says where, as a compiler's does:
+
+    warning field_missing receipt/template.html:26:69: the data has no receipt.cashir; nothing was printed for it
+
+A warning never stops a document: it is made, with a gap where the
+warning points, and the exit status is 4. `--strict` makes any warning a
+failure, with nothing made and nothing counted.
+
+| Command | What it does |
+|---|---|
+| `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png` |
+| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted |
+| `platen examples` | the starters and the print CSS examples to start from; `-d DIR` writes one as files |
+| `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
+| `platen unpack` | a JSON request written as a template directory, to edit as files |
+| `platen capabilities` | what the server draws, and each plan's limits, a section at a time |
+| `platen skill` | the guide for AI agents, built in |
+| `platen version` | the version and the build |
+| `platen help` | the commands, a command's options, and the exit statuses |
+
+A file of `-` is stdin. `platen help render` gives render's options.
+
+## A template directory
+
+A template is kept as a directory of files, to edit with any editor and
+to keep in version control beside what it makes:
+
+    invoice/
+      template.html        the document; a Liquid template when there is data
+      style.css            a style sheet, optional
+      data.json            the data, a JSON object, optional
+      platen.json          locale, time_zone, document, strict, files; optional
+      logo.png             any other file is sent, and loaded by this name
+      fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
+
+Every file in it travels with the request but dot files, PDFs and a
+top-level `samples/`. `--data march.json` draws the same template with
+other data. With `document.created_at` set in `platen.json`, or
+`--created-at`, the same directory makes the same bytes every time.
+
+`platen pack DIR` prints the one JSON request a directory makes, and
+`platen unpack REQUEST -d DIR` writes a request as a directory.
+
+## For AI agents
+
+platen carries its guide for agents in the binary, so the guide is always
+the one for the platen installed. `platen skill` prints the short guide,
+`platen skill render` one part, and `platen skill --all` the whole. To
+install it as a skill:
+
+```sh
+platen skill --install ~/.agents/skills
+platen skill --install ~/.claude/skills
+```
+
+This writes `platen/SKILL.md` there: when to use platen, and to run
+`platen skill`. It holds no copy of the guide, so an upgrade leaves
+nothing stale. Where `platen` there is a link, it refuses rather than
+write into what the link points to.
+
+## Exit status
+
+Each status has one meaning that never changes. 0 and 4 mean the work was
+done.
+
+| Exit | Name | When |
+|---|---|---|
+| 0 | ok | done, and nothing to report |
+| 1 | usage | a command, option or argument platen does not have |
+| 2 | file | a file could not be read, or the output could not be written |
+| 3 | malformed_input | the input is not what it should be: JSON that does not parse, text that is not UTF-8, a template that is not valid Liquid |
+| 4 | warnings | done, with warnings; a document asked for was written |
+| 5 | strict_refusal | warnings under --strict; nothing was made, and nothing counted |
+| 6 | refused | the server will not draw this as asked: a wrong field, past a limit of size, or a template that stopped |
+| 7 | limit | too many requests too fast, or no documents left for now; the error says how long to wait |
+| 8 | auth | a key is needed and missing, or the server refused it |
+| 9 | unavailable | the server could not be reached, or failed; the same call may work later |
+| 10 | changed | `platen test` drew a document that is not the one it holds |
+
+10 is kept for `platen test`, which is coming: it will hold each template
+to the document it made before, in CI.
+
+## The JSON report
+
+With `--json`, every command prints one JSON object on stdout and nothing
+on stderr, whether it worked or not, and exits as it would without it.
+Ten fields are always there:
+
+- `platen`: the object's version, 1. A field may be added under it; none is renamed or removed.
+- `command` and `exit`.
+- `outputs`: each file written, with `path`, `format`, `bytes`, `pages` and `sha256`, and for a PNG its `page`, `width` and `height`.
+- `warnings`: each with `code`, `message` and `subject`, and `file`, `line` and `column` for where it is.
+- `warnings_dropped`: how many more warnings there were than the server listed.
+- `render_ms` and `renderer`: how long the server took, and the build that drew it; null when it was not asked.
+- `limits`: what is `left` of each limit and the seconds until it `resets_in`; null when the server said nothing.
+- `error`: null, or `code`, `title`, `detail`, `hint`, `status`, `retry_after`, `docs` and `request_id`, and `file`, `line` and `column` when it has a place.
+
+Branch on `exit` and on `error.code`: `platen skill errors` lists each
+code and what to change, and `platen skill json` what each command adds.
+
+## Limits
+
+Without an account, an address has a limit of requests a minute and of
+documents a day. The plans and their numbers are on the
+[pricing page](https://pdf.littleguy.dev/pricing), and
+`platen capabilities plans` prints them as the server has them now. Only
+a document made counts toward the day: a validate, a refusal and a
+failure count nothing. When a limit is reached, the error says how long
+to wait.
+
+platen never draws a document itself, and never draws offline. Every
+document is drawn by the server, so it is the same document from the
+command line, from a program that calls the API, or from the site, and
 the limits and the plans live in one place.
 
-It is being built. Today it has two commands:
+Nothing of a document is kept: the server keeps neither the request nor
+the document it made. platen keeps only the examples and the
+capabilities the server sends, in your cache directory, for as long as
+the server says. Nothing outside the request is fetched: an image or a
+font at a URL is not loaded, so send it as a file.
 
-    platen version    the version and the build
-    platen help       the commands and the exit statuses, or what one does
+## Accounts and keys
 
-Every command takes `--json`, for one JSON object on stdout in place of text.
-
-Coming: `render`, `validate`, `examples`, `pack`, `unpack`, `capabilities`,
-and `skill`, the guide for AI agents that is compiled into the binary.
+Coming, as the site says: accounts, with keys and templates kept on the
+server. A key will be given in `PLATEN_KEY`.
 
 ## Build
 
 Needs Go 1.26.11 or newer; an older Go fetches it by itself.
 
-    make build    bin/platen
-    make test     the tests, with the race detector
-    make tools    install staticcheck, govulncheck and gocognit at the pinned versions
-    make ci       gofmt, go vet, staticcheck, the complexity check, govulncheck,
-                  the tests, the build
+```sh
+make build      # bin/platen
+make test       # the tests, with the race detector
+make test-next  # the tests under the next Go minor, fetched by itself
+make tools      # staticcheck, govulncheck and gocognit at the pinned versions
+make complexity # no function over cognitive complexity 25 (scripts/complexity.sh)
+make ci         # gofmt, go vet, staticcheck, complexity, govulncheck, the tests, the build
+make examples   # rewrite the built-in examples, the fallback, from the server's
+make record     # rewrite the tests' recordings from the live API (makes three documents)
+```
+
+`make examples` and `make record` talk to the server, so they are run by
+hand and never in `make ci`; the diff is the review.
+`PLATEN_URL=http://127.0.0.1:4000` points them, and platen itself, at a
+dev server.
 
 ## Licence
 
