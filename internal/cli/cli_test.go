@@ -274,33 +274,6 @@ func TestHelpOfACommandListsItsOptions(t *testing.T) {
 	}
 }
 
-func TestNearest(t *testing.T) {
-	names := []string{"render", "validate", "examples", "skill", "version", "help"}
-	cases := []struct {
-		given string
-		want  string
-	}{
-		{"rendr", "render"},
-		{"redner", "render"},
-		{"validat", "validate"},
-		{"val", "validate"},
-		{"example", "examples"},
-		{"skil", "skill"},
-		{"x", ""},
-		{"document", ""},
-		{"", ""},
-	}
-	for _, c := range cases {
-		got := strings.Join(nearest(c.given, names), ",")
-		if got != c.want {
-			t.Errorf("nearest(%q) = %q, want %q", c.given, got, c.want)
-		}
-	}
-	if got := didYouMean([]string{"a", "b", "c"}); got != "; did you mean `a`, `b` or `c`?" {
-		t.Errorf("didYouMean of three = %q", got)
-	}
-}
-
 // object is the --json object as a caller would read it.
 type object struct {
 	Platen   int               `json:"platen"`

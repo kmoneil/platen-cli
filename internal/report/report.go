@@ -154,6 +154,10 @@ const (
 	// CodeBadAnswer: something came back, and it was not the server's
 	// answer (a proxy's error page, a redirect).
 	CodeBadAnswer = "bad_answer"
+	// CodeMalformedInput: the input is text that can be read, and is not
+	// the shape it must be: data that is a list and not an object, a key
+	// platen.json does not have.
+	CodeMalformedInput = "malformed_input"
 	// The server's own, for what is found here before anything is sent.
 	CodeInvalidJSON = "invalid_json"
 	CodeNotUTF8     = "not_utf8"

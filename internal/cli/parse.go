@@ -4,6 +4,8 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+
+	"github.com/kmoneil/platen-cli/internal/near"
 )
 
 // parse reads a command's arguments: options are set on fs wherever they
@@ -38,7 +40,7 @@ func parse(fs *flag.FlagSet, args []string) (rest []string, help bool, err error
 				help = true
 				continue
 			}
-			return nil, false, fmt.Errorf("unknown option `%s`%s", dashed(name), didYouMean(nearest(name, optionNames(fs))))
+			return nil, false, fmt.Errorf("unknown option `%s`%s", dashed(name), near.DidYouMean(near.Nearest(name, optionNames(fs))))
 		}
 		if isBool(f) {
 			if !hasValue {

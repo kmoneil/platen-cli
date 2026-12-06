@@ -1,4 +1,4 @@
-package cli
+package request
 
 import (
 	"errors"
@@ -25,13 +25,13 @@ func readFile(name string, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, limit+1))
 }
 
-// pathReason is why a file could not be opened, read or written, without
+// PathReason is why a file could not be opened, read or written, without
 // the path and the operation the error repeats. A missing file, a refusal
 // and a directory where a file was wanted are said in Unix's words on
 // every system ("no such file or directory", "permission denied", "is a
 // directory"), so a script or an agent that reads them reads one text;
 // the rest are the system's own.
-func pathReason(err error) string {
+func PathReason(err error) string {
 	switch {
 	case errors.Is(err, errIsDirectory):
 		return errIsDirectory.Error()

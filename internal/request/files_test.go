@@ -1,4 +1,4 @@
-package cli
+package request
 
 import (
 	"errors"
@@ -32,7 +32,7 @@ func TestPathReasonIsOneTextOnEverySystem(t *testing.T) {
 		{"anything else is itself", errors.New("odd"), "odd"},
 	}
 	for _, c := range cases {
-		if got := pathReason(c.err); got != c.want {
+		if got := PathReason(c.err); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}

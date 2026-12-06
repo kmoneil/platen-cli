@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmoneil/platen-cli/internal/near"
 	"github.com/kmoneil/platen-cli/internal/report"
 )
 
@@ -170,8 +171,8 @@ func dispatch(ctx context.Context, argv []string, env Env, table []Command) (rep
 		name = "version"
 	}
 	if strings.HasPrefix(name, "-") {
-		near := nearest(name, []string{"--help", "--version", "--json"})
-		return usage("", fmt.Sprintf("unknown option `%s`%s", name, didYouMean(near))), asJSON
+		guesses := near.Nearest(name, []string{"--help", "--version", "--json"})
+		return usage("", fmt.Sprintf("unknown option `%s`%s", name, near.DidYouMean(guesses))), asJSON
 	}
 	cmd := find(table, name)
 	if cmd == nil {
@@ -256,5 +257,5 @@ func unknownCommand(name string, table []Command) report.Report {
 	for i := range table {
 		names[i] = table[i].Name
 	}
-	return usage("", fmt.Sprintf("unknown command `%s`%s", name, didYouMean(nearest(name, names))))
+	return usage("", fmt.Sprintf("unknown command `%s`%s", name, near.DidYouMean(near.Nearest(name, names))))
 }

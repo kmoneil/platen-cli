@@ -1,17 +1,18 @@
-package cli
+// Package near finds what a mistyped word was most likely meant to be.
+package near
 
 import (
 	"sort"
 	"strings"
 )
 
-// nearest returns the candidates a mistyped word was most likely meant to
+// Nearest returns the candidates a mistyped word was most likely meant to
 // be: those it is the start of, and those one or two keystrokes away. Only
 // the closest are returned, three at most, and none when nothing is close,
 // since a wrong guess costs a reader more than no guess.
 //
 // Leading dashes are ignored on both sides, so -jsn is near --json.
-func nearest(given string, candidates []string) []string {
+func Nearest(given string, candidates []string) []string {
 	g := strings.TrimLeft(given, "-")
 	if g == "" {
 		return nil
@@ -44,9 +45,9 @@ func nearest(given string, candidates []string) []string {
 	return out
 }
 
-// didYouMean is the end of an "unknown ..." sentence: nothing, or
+// DidYouMean is the end of an "unknown ..." sentence: nothing, or
 // "; did you mean `a` or `b`?".
-func didYouMean(names []string) string {
+func DidYouMean(names []string) string {
 	if len(names) == 0 {
 		return ""
 	}

@@ -1,0 +1,596 @@
+// Package request turns what a command was given into the one JSON body
+// the API takes.
+//
+// What is given has one of three shapes, and what INPUT is decides which:
+//
+//	invoice/        a template directory: template.html, and beside it
+//	                style.css, data.json, platen.json and the files the
+//	                document loads
+//	invoice.html    a document; the rest comes by flags
+//	invoice.json    a whole request, as the API takes it; - is one on stdin
+//
+// The flags (--data, --css, --file, --locale, --time-zone, --created-at,
+// --strict) go over any shape and replace that part of it.
+//
+// Only what was named is read: a file reaches the body because it was
+// named, or is inside the template directory that was. A path that leaves
+// that directory, by .. or through a link, is refused before it is read.
+// Nothing is read because a document asks for it.
+//
+// What a file holds goes into the body as it was written. The data is
+// never decoded into numbers and written again, so 1250.50 stays 1250.50
+// and a 19-digit id keeps its digits. The body's fields come in one fixed
+// order and its files sorted by name, so the same input makes the same
+// bytes on every machine.
+package request
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/report"
+)
+
+// The shapes an INPUT is read as.
+const (
+	Directory = "directory"
+	Document  = "document"
+	Whole     = "request"
+)
+
+// maxFile is the most read of any one file, or of stdin: far more than
+// any plan takes in a whole body, and enough to stop a wrong path (a disk
+// image, a log) from being read whole into memory.
+const maxFile = 64 << 20
+
+// Source is where the input is read from.
+type Source struct {
+	// Dir is the working directory, where a relative path starts. "" is
+	// the process's own.
+	Dir string
+	// Stdin is what a path of - reads.
+	Stdin io.Reader
+}
+
+// Options is what the flags say, over any shape of input. What is unset
+// leaves that part of the input as it is.
+type Options struct {
+	// As says what INPUT is when its name does not: "html" for a
+	// document, "request" for a whole request, "" to go by the name.
+	As string
+	// Data and CSS are files, or - for stdin.
+	Data, CSS string
+	// Files is each --file: PATH, or NAME=PATH to say the name the
+	// document loads it by. A directory is taken whole.
+	Files []string
+	// Locale, TimeZone and CreatedAt are sent as they were typed.
+	Locale, TimeZone, CreatedAt *string
+	Strict                      *bool
+}
+
+// Places is the file each part of the body was read from, as its path was
+// given, so that a line and column the server counts in a part can be
+// printed with the file they are in. For a whole request they are the
+// names of its fields: html, css, data.
+type Places struct {
+	HTML, CSS, Data string
+}
+
+// Body is a request, ready to send.
+type Body struct {
+	// Shape is what INPUT was read as: Directory, Document or Whole.
+	Shape string
+	// Places is where each part came from.
+	Places Places
+
+	fields map[string]json.RawMessage
+}
+
+// order is the body's fields as they are written: the order the server
+// lists them in. A field of a whole request that is not one of these is
+// written after them, in name order, for the server to refuse by name.
+var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "page", "scale"}
+
+// JSON is the body as it is sent: one line, its fields in a fixed order.
+func (b *Body) JSON() []byte {
+	var out bytes.Buffer
+	out.WriteByte('{')
+	n := 0
+	write := func(key string) {
+		raw, ok := b.fields[key]
+		if !ok {
+			return
+		}
+		if n++; n > 1 {
+			out.WriteByte(',')
+		}
+		out.Write(quote(key))
+		out.WriteByte(':')
+		// Compact takes out the spaces between values and nothing else:
+		// a number keeps its digits and a string its bytes.
+		if err := json.Compact(&out, raw); err != nil {
+			out.Write(raw)
+		}
+	}
+	for _, key := range order {
+		write(key)
+	}
+	var rest []string
+	for key := range b.fields {
+		if !slices.Contains(order, key) {
+			rest = append(rest, key)
+		}
+	}
+	sort.Strings(rest)
+	for _, key := range rest {
+		write(key)
+	}
+	out.WriteByte('}')
+	return out.Bytes()
+}
+
+// Field is one field of the body as it will be sent, and whether it is
+// there.
+func (b *Body) Field(key string) (json.RawMessage, bool) {
+	raw, ok := b.fields[key]
+	return raw, ok
+}
+
+// Set puts a field in the body, in place of the one it has. raw is the
+// value as JSON.
+func (b *Body) Set(key string, raw json.RawMessage) { b.fields[key] = raw }
+
+// SetString puts a field that is text in the body.
+func (b *Body) SetString(key, value string) { b.fields[key] = quote(value) }
+
+// quote is a string as JSON, with < > and & left as they are: nothing here
+// is HTML to a browser, and a document is mostly those.
+func quote(s string) json.RawMessage {
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return bytes.TrimRight(out.Bytes(), "\n")
+}
+
+// Error is an input that could not be made into a body. Nothing was sent.
+type Error struct {
+	// Exit is the status the command ends with.
+	Exit exitcode.Code
+	// Code, Title, Detail and Hint are the report's error.
+	Code, Title, Detail, Hint string
+	// File, Line and Column are where in the input it is, when it has a
+	// place: the path as given, and the line and character from 1.
+	File         string
+	Line, Column *int
+}
+
+func (e *Error) Error() string { return e.Title + ": " + e.Detail }
+
+// nothingSent ends every hint of a failure found here.
+const nothingSent = "nothing was sent to the server"
+
+// Build reads input as opt says and returns the body it makes.
+func Build(src Source, input string, opt Options) (*Body, error) {
+	b := &builder{src: src, body: &Body{fields: map[string]json.RawMessage{}}}
+	shape, err := b.shape(input, opt.As)
+	if err != nil {
+		return nil, err
+	}
+	b.body.Shape = shape
+	switch shape {
+	case Directory:
+		err = b.directory(input)
+	case Document:
+		err = b.document(input)
+	default:
+		err = b.whole(input)
+	}
+	if err == nil {
+		err = b.flags(opt)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if b.files != nil {
+		b.body.fields["files"] = filesJSON(b.files)
+	}
+	return b.body, nil
+}
+
+// builder is one Build under way.
+type builder struct {
+	src  Source
+	body *Body
+	// stdin is what read stdin ("INPUT", "--data"), "" while nothing has.
+	stdin string
+	// base is the directory a --file's name is counted from: the template
+	// directory, or the one the document or the request is in.
+	base, baseShown string
+	// files is the body's files by name, once anything has set them: a
+	// template directory, or a --file. nil leaves a whole request's own
+	// `files` as it came.
+	files map[string]File
+}
+
+// File is one of a request's files.
+type File struct {
+	// Name is what the document loads it by: a relative path with
+	// forward slashes.
+	Name string `json:"name"`
+	// Data is its bytes in base64.
+	Data string `json:"data"`
+	// ContentType is only what a whole request said; a file read here
+	// has none, and the server goes by the name.
+	ContentType string `json:"content_type,omitempty"`
+}
+
+// filesJSON is the files as the body carries them, sorted by name.
+func filesJSON(files map[string]File) json.RawMessage {
+	list := make([]File, 0, len(files))
+	for _, f := range files {
+		list = append(list, f)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(list)
+	return bytes.TrimRight(out.Bytes(), "\n")
+}
+
+// resolve is where a path as it was given is on disk.
+func (b *builder) resolve(name string) string {
+	if b.src.Dir == "" || filepath.IsAbs(name) {
+		return name
+	}
+	return filepath.Join(b.src.Dir, name)
+}
+
+// shape is what INPUT is read as.
+func (b *builder) shape(input, as string) (string, error) {
+	switch as {
+	case "", "html", "request":
+	default:
+		return "", usage(fmt.Sprintf("--as takes html or request, and was given %q", as))
+	}
+	if input == "-" {
+		if as == "html" {
+			return Document, nil
+		}
+		return Whole, nil
+	}
+	st, err := os.Stat(b.resolve(input))
+	if err != nil {
+		return "", unreadable(input, err)
+	}
+	switch {
+	case st.IsDir() && as != "":
+		return "", usage(fmt.Sprintf("--as says what a file or stdin is, and %s is a directory", input))
+	case st.IsDir():
+		return Directory, nil
+	case as == "html":
+		return Document, nil
+	case as == "request" || strings.EqualFold(filepath.Ext(input), ".json"):
+		return Whole, nil
+	default:
+		return Document, nil
+	}
+}
+
+// read is a file's bytes, or stdin's for a name of -, and the name to
+// print for it. what is who asks, for the error when stdin is asked for
+// twice.
+func (b *builder) read(name, what string) (data []byte, shown string, err error) {
+	if name == "-" {
+		if b.stdin != "" {
+			return nil, "", usage(fmt.Sprintf("stdin can be read once, and both %s and %s ask for it", b.stdin, what))
+		}
+		b.stdin = what
+		if b.src.Stdin == nil {
+			return nil, "stdin", nil
+		}
+		data, err = io.ReadAll(io.LimitReader(b.src.Stdin, maxFile+1))
+		if err != nil {
+			return nil, "", unreadable("stdin", err)
+		}
+		return data, "stdin", tooLarge("stdin", data)
+	}
+	data, err = readFile(b.resolve(name), maxFile)
+	if err != nil {
+		return nil, "", unreadable(name, err)
+	}
+	return data, name, tooLarge(name, data)
+}
+
+func tooLarge(shown string, data []byte) error {
+	if len(data) <= maxFile {
+		return nil
+	}
+	return &Error{
+		Exit: exitcode.File, Code: report.CodeUnreadableInput, Title: "The input could not be read",
+		Detail: fmt.Sprintf("%s is larger than %d MB, which is more than platen reads", shown, maxFile>>20),
+		Hint:   nothingSent,
+	}
+}
+
+// document reads INPUT as the document: its bytes are the body's html.
+func (b *builder) document(input string) error {
+	data, shown, err := b.read(input, "INPUT")
+	if err != nil {
+		return err
+	}
+	if err := notUTF8(data, shown, "The document is not UTF-8"); err != nil {
+		return err
+	}
+	b.body.SetString("html", string(data))
+	b.body.Places.HTML = shown
+	b.setBase(input)
+	return nil
+}
+
+// setBase names the directory a --file's name is counted from: the one a
+// file INPUT is in, and the working directory for stdin.
+func (b *builder) setBase(input string) {
+	if input == "-" {
+		b.base, b.baseShown = b.resolve("."), "the working directory"
+		return
+	}
+	b.base = filepath.Dir(b.resolve(input))
+	b.baseShown = filepath.ToSlash(filepath.Dir(input))
+	if b.baseShown == "." {
+		b.baseShown = "the working directory"
+	}
+}
+
+// whole reads INPUT as a whole request: a JSON object, each field kept as
+// it was written.
+func (b *builder) whole(input string) error {
+	data, shown, err := b.read(input, "INPUT")
+	if err != nil {
+		return err
+	}
+	fields, err := object(data, shown, "The request")
+	if err != nil {
+		return err
+	}
+	b.body.fields = fields
+	b.body.Places = Places{HTML: "html", CSS: "css", Data: "data"}
+	b.setBase(input)
+	return nil
+}
+
+// flags lays what the options say over the body.
+func (b *builder) flags(opt Options) error {
+	if opt.Data != "" {
+		data, shown, err := b.read(opt.Data, "--data")
+		if err != nil {
+			return err
+		}
+		raw, err := dataObject(data, shown)
+		if err != nil {
+			return err
+		}
+		b.body.fields["data"], b.body.Places.Data = raw, shown
+	}
+	if opt.CSS != "" {
+		data, shown, err := b.read(opt.CSS, "--css")
+		if err != nil {
+			return err
+		}
+		if err := notUTF8(data, shown, "The style sheet is not UTF-8"); err != nil {
+			return err
+		}
+		b.body.SetString("css", string(data))
+		b.body.Places.CSS = shown
+	}
+	for _, spec := range opt.Files {
+		if err := b.file(spec); err != nil {
+			return err
+		}
+	}
+	if opt.Locale != nil {
+		b.body.SetString("locale", *opt.Locale)
+	}
+	if opt.TimeZone != nil {
+		b.body.SetString("time_zone", *opt.TimeZone)
+	}
+	if opt.Strict != nil {
+		b.body.fields["strict"] = json.RawMessage(fmt.Sprint(*opt.Strict))
+	}
+	if opt.CreatedAt != nil {
+		return b.createdAt(*opt.CreatedAt)
+	}
+	return nil
+}
+
+// createdAt sets document.created_at, and leaves whatever else the
+// document object holds.
+func (b *builder) createdAt(at string) error {
+	doc := map[string]json.RawMessage{}
+	if raw, ok := b.body.fields["document"]; ok {
+		if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+			return &Error{
+				Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The request's document is not an object",
+				Detail: "--created-at sets document.created_at, and the input's `document` is not a JSON object",
+				Hint:   nothingSent,
+			}
+		}
+	}
+	doc["created_at"] = quote(at)
+	keys := make([]string, 0, len(doc))
+	for k := range doc {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out bytes.Buffer
+	out.WriteByte('{')
+	for i, k := range keys {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		out.Write(quote(k))
+		out.WriteByte(':')
+		out.Write(doc[k])
+	}
+	out.WriteByte('}')
+	b.body.fields["document"] = out.Bytes()
+	return nil
+}
+
+// file adds one --file to the body's files: PATH, or NAME=PATH.
+func (b *builder) file(spec string) error {
+	name, given, named := strings.Cut(spec, "=")
+	if !named {
+		name, given = "", spec
+	}
+	if given == "" || (named && name == "") {
+		return usage(fmt.Sprintf("--file takes PATH or NAME=PATH, and was given %q", spec))
+	}
+	if named {
+		if err := validName(name); err != nil {
+			return usage(fmt.Sprintf("--file %s: %s", spec, err))
+		}
+	}
+	onDisk := b.resolve(given)
+	st, err := os.Stat(onDisk)
+	if err != nil {
+		return unreadable(given, err)
+	}
+	if !named {
+		// The name the document loads it by is its path from the
+		// document's directory.
+		if name, err = b.nameFromBase(onDisk, given); err != nil {
+			return err
+		}
+	}
+	if err := b.ownFiles(); err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		data, err := readFile(onDisk, maxFile)
+		if err != nil {
+			return unreadable(given, err)
+		}
+		if err := tooLarge(given, data); err != nil {
+			return err
+		}
+		if name == "." {
+			return usage(fmt.Sprintf("--file %s names no file", spec))
+		}
+		b.files[name] = File{Name: name, Data: base64.StdEncoding.EncodeToString(data)}
+		return nil
+	}
+	found, err := walk(onDisk, filepath.ToSlash(given), false)
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		f.Name = path.Join(name, f.Name)
+		b.files[f.Name] = f
+	}
+	return nil
+}
+
+// nameFromBase is a path's name as the document loads it: its path from
+// the document's directory, with forward slashes. A path outside that
+// directory has no such name, and must be given one.
+func (b *builder) nameFromBase(onDisk, given string) (string, error) {
+	absBase, err1 := filepath.Abs(b.base)
+	abs, err2 := filepath.Abs(onDisk)
+	rel, err3 := filepath.Rel(absBase, abs)
+	if err := errors.Join(err1, err2, err3); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", usage(fmt.Sprintf(
+			"--file %s is outside %s, so the document has no name to load it by; say the name: --file %s=%s",
+			given, b.baseShown, filepath.Base(given), given))
+	}
+	return filepath.ToSlash(rel), nil
+}
+
+// ownFiles makes the body's files ones this build may add to. A whole
+// request's own are read out of it first, so a --file joins them.
+func (b *builder) ownFiles() error {
+	if b.files != nil {
+		return nil
+	}
+	b.files = map[string]File{}
+	raw, ok := b.body.fields["files"]
+	if !ok {
+		return nil
+	}
+	var list []File
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return &Error{
+			Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The request's files are not a list",
+			Detail: "--file adds to the input's `files`, which is not a list of objects with a `name` and `data`",
+			Hint:   nothingSent,
+		}
+	}
+	for _, f := range list {
+		b.files[f.Name] = f
+	}
+	return nil
+}
+
+// validName checks a file's name as the document loads it: a relative
+// path with forward slashes on every system, so that a directory made on
+// one machine draws the same on another.
+func validName(name string) error {
+	switch {
+	case name == "":
+		return errors.New("a file's name is empty")
+	case strings.Contains(name, `\`):
+		return fmt.Errorf("a file's name is written with forward slashes, as %s", strings.ReplaceAll(name, `\`, "/"))
+	case strings.HasPrefix(name, "/"), driveLetter(name):
+		return errors.New("a file's name is a path from the document, not from the disk's root")
+	}
+	for _, part := range strings.Split(name, "/") {
+		switch part {
+		case "..":
+			return errors.New("a file's name cannot leave the directory with `..`")
+		case "", ".":
+			return errors.New("a file's name has an empty part")
+		}
+	}
+	return nil
+}
+
+// usage is a failure in how the flags were given.
+func usage(detail string) *Error {
+	return &Error{Exit: exitcode.Usage, Code: report.CodeUsage, Title: "The command was called wrongly", Detail: detail}
+}
+
+// unreadable is a file that could not be read, in the same words on every
+// system.
+func unreadable(shown string, err error) *Error {
+	var own *Error
+	if errors.As(err, &own) {
+		return own
+	}
+	return &Error{
+		Exit: exitcode.File, Code: report.CodeUnreadableInput, Title: "The input could not be read",
+		Detail: shown + ": " + PathReason(err),
+		Hint:   nothingSent,
+	}
+}
+
+// driveLetter reports whether a name opens as a Windows path from a
+// drive does: C:.
+func driveLetter(name string) bool {
+	if len(name) < 2 || name[1] != ':' {
+		return false
+	}
+	c := name[0] | 0x20
+	return 'a' <= c && c <= 'z'
+}

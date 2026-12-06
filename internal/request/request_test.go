@@ -1,0 +1,782 @@
+package request
+
+import (
+	"encoding/base64"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/report"
+)
+
+// tree writes files under a fresh directory and returns it. A name ends
+// in / for an empty directory.
+func tree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, content := range files {
+		full := filepath.Join(root, filepath.FromSlash(name))
+		if strings.HasSuffix(name, "/") {
+			if err := os.MkdirAll(full, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+func strp(s string) *string { return &s }
+func boolp(b bool) *bool    { return &b }
+
+// build is Build from a working directory, with stdin.
+func build(t *testing.T, dir, stdin, input string, opt Options) (*Body, *Error) {
+	t.Helper()
+	body, err := Build(Source{Dir: dir, Stdin: strings.NewReader(stdin)}, input, opt)
+	if err == nil {
+		return body, nil
+	}
+	var e *Error
+	if !errors.As(err, &e) {
+		t.Fatalf("Build(%q): an error that is not an *Error: %T %v", input, err, err)
+	}
+	if body != nil {
+		t.Errorf("Build(%q): a body came back with the error", input)
+	}
+	return nil, e
+}
+
+func mustBuild(t *testing.T, dir, stdin, input string, opt Options) *Body {
+	t.Helper()
+	body, e := build(t, dir, stdin, input, opt)
+	if e != nil {
+		t.Fatalf("Build(%q): %s (%s)", input, e, e.Code)
+	}
+	return body
+}
+
+// An invoice in each of the three shapes, the same but for where it is
+// written.
+const (
+	invoiceHTML = "<h1>Invoice {{ invoice.number }}</h1>\n<img src=\"logo.png\">\n<p>Tom & Jerry</p>\n"
+	invoiceCSS  = "h1 { color: #224; }\n"
+	// Written with spaces, a trailing zero and a 19-digit id: all of
+	// them reach the server as they are, but for the spaces.
+	invoiceData = "{\n  \"invoice\": { \"number\": 42, \"total\": 1250.50, \"id\": 9007199254740993123 }\n}\n"
+	logo        = "\x89PNG\r\n\x1a\nnot really"
+)
+
+// invoiceBody is the one body all three make: the fields in the server's
+// order, the files by name, the data's numbers as they were written.
+var invoiceBody = `{"html":"<h1>Invoice {{ invoice.number }}</h1>\n<img src=\"logo.png\">\n<p>Tom & Jerry</p>\n",` +
+	`"css":"h1 { color: #224; }\n",` +
+	`"data":{"invoice":{"number":42,"total":1250.50,"id":9007199254740993123}},` +
+	`"locale":"de-CH","time_zone":"Europe/Zurich",` +
+	`"files":[{"name":"fonts/brand.woff2","data":"` + b64("wOF2") + `"},{"name":"logo.png","data":"` + b64(logo) + `"}],` +
+	`"strict":true,"document":{"created_at":"2026-12-03T09:00:00Z"}}`
+
+func TestTheThreeShapesMakeOneBody(t *testing.T) {
+	root := tree(t, map[string]string{
+		// A template directory.
+		"invoice/template.html":     invoiceHTML,
+		"invoice/style.css":         invoiceCSS,
+		"invoice/data.json":         invoiceData,
+		"invoice/platen.json":       `{"locale": "de-CH", "time_zone": "Europe/Zurich", "strict": true, "document": {"created_at": "2026-12-03T09:00:00Z"}}`,
+		"invoice/logo.png":          logo,
+		"invoice/fonts/brand.woff2": "wOF2",
+		// A document, and what the flags name.
+		"loose/invoice.html":      invoiceHTML,
+		"loose/screen.css":        invoiceCSS,
+		"loose/march.json":        invoiceData,
+		"loose/logo.png":          logo,
+		"loose/fonts/brand.woff2": "wOF2",
+		// A whole request, its fields in another order and laid out.
+		"invoice.json": "{\n" +
+			`  "document": {"created_at": "2026-12-03T09:00:00Z"},` + "\n" +
+			`  "strict": true,` + "\n" +
+			`  "files": [{"name": "fonts/brand.woff2", "data": "` + b64("wOF2") + `"}, {"name": "logo.png", "data": "` + b64(logo) + `"}],` + "\n" +
+			`  "time_zone": "Europe/Zurich", "locale": "de-CH",` + "\n" +
+			`  "data": ` + invoiceData + `,` + "\n" +
+			`  "css": "h1 { color: #224; }\n",` + "\n" +
+			`  "html": "<h1>Invoice {{ invoice.number }}</h1>\n<img src=\"logo.png\">\n<p>Tom & Jerry</p>\n"` + "\n}\n",
+	})
+	flags := Options{
+		Data: "loose/march.json", CSS: "loose/screen.css",
+		Files:  []string{"loose/logo.png", "loose/fonts"},
+		Locale: strp("de-CH"), TimeZone: strp("Europe/Zurich"), CreatedAt: strp("2026-12-03T09:00:00Z"), Strict: boolp(true),
+	}
+	whole, _ := os.ReadFile(filepath.Join(root, "invoice.json"))
+	cases := []struct {
+		name, input, stdin string
+		opt                Options
+		shape              string
+		places             Places
+	}{
+		{"a directory", "invoice", "", Options{}, Directory, Places{"invoice/template.html", "invoice/style.css", "invoice/data.json"}},
+		{"a directory, with a slash", "invoice/", "", Options{}, Directory, Places{"invoice/template.html", "invoice/style.css", "invoice/data.json"}},
+		{"a document and flags", "loose/invoice.html", "", flags, Document, Places{"loose/invoice.html", "loose/screen.css", "loose/march.json"}},
+		{"a request", "invoice.json", "", Options{}, Whole, Places{"html", "css", "data"}},
+		{"a request on stdin", "-", string(whole), Options{}, Whole, Places{"html", "css", "data"}},
+	}
+	for _, c := range cases {
+		body := mustBuild(t, root, c.stdin, c.input, c.opt)
+		if got := string(body.JSON()); got != invoiceBody {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, invoiceBody)
+		}
+		if body.Shape != c.shape || body.Places != c.places {
+			t.Errorf("%s: shape %s, places %+v; want %s, %+v", c.name, body.Shape, body.Places, c.shape, c.places)
+		}
+	}
+}
+
+func TestADocumentAloneIsItsHTML(t *testing.T) {
+	root := tree(t, map[string]string{"hello.html": "<h1>Hello</h1>"})
+	body := mustBuild(t, root, "", "hello.html", Options{})
+	if got := string(body.JSON()); got != `{"html":"<h1>Hello</h1>"}` {
+		t.Errorf("got %s", got)
+	}
+	// With no data it is no template, and nothing says it has files.
+	for _, key := range []string{"css", "data", "files", "strict"} {
+		if _, ok := body.Field(key); ok {
+			t.Errorf("the body has %q, which nothing gave it", key)
+		}
+	}
+}
+
+func TestWhatINPUTIsDecidesHowItIsRead(t *testing.T) {
+	root := tree(t, map[string]string{
+		"a.html":                 "<p>a</p>",
+		"a.htm":                  "<p>a</p>",
+		"a.liquid":               "<p>a</p>",
+		"noext":                  "<p>a</p>",
+		"a.json":                 `{"html":"<p>a</p>"}`,
+		"A.JSON":                 `{"html":"<p>a</p>"}`,
+		"request.txt":            `{"html":"<p>a</p>"}`,
+		"page.json.html":         "<p>a</p>",
+		"dir.json/template.html": "<p>a</p>",
+	})
+	const doc, req = `{"html":"<p>a</p>"}`, `{"html":"<p>a</p>"}`
+	cases := []struct {
+		input, as, stdin string
+		shape, want      string
+	}{
+		{"a.html", "", "", Document, doc},
+		{"a.htm", "", "", Document, doc},
+		{"a.liquid", "", "", Document, doc},
+		{"noext", "", "", Document, doc},
+		{"page.json.html", "", "", Document, doc},
+		{"a.json", "", "", Whole, req},
+		{"A.JSON", "", "", Whole, req},
+		// A directory is one whatever it is called.
+		{"dir.json", "", "", Directory, doc},
+		// --as says what an odd name does not.
+		{"request.txt", "request", "", Whole, req},
+		{"request.txt", "", "", Document, `{"html":"{\"html\":\"<p>a</p>\"}"}`},
+		{"a.json", "html", "", Document, `{"html":"{\"html\":\"<p>a</p>\"}"}`},
+		// stdin is a request unless --as html says it is the document.
+		{"-", "", `{"html":"<p>a</p>"}`, Whole, req},
+		{"-", "request", `{"html":"<p>a</p>"}`, Whole, req},
+		{"-", "html", "<p>a</p>", Document, doc},
+	}
+	for _, c := range cases {
+		body := mustBuild(t, root, c.stdin, c.input, Options{As: c.as})
+		if got := string(body.JSON()); got != c.want || body.Shape != c.shape {
+			t.Errorf("%s --as %q: %s %s; want %s %s", c.input, c.as, body.Shape, got, c.shape, c.want)
+		}
+	}
+	if body := mustBuild(t, root, "<p>a</p>", "-", Options{As: "html"}); body.Places.HTML != "stdin" {
+		t.Errorf("a document on stdin is placed at %q, want stdin", body.Places.HTML)
+	}
+}
+
+// What a directory passes over: dot names, PDFs, its samples, and the four
+// files that are parts of the request.
+func TestADirectorySendsEveryOtherFile(t *testing.T) {
+	root := tree(t, map[string]string{
+		"invoice/template.html":        "<p>x</p>",
+		"invoice/row.liquid":           "<tr></tr>",
+		"invoice/img/a b.png":          "ab",
+		"invoice/img/deep/c.svg":       "<svg/>",
+		"invoice/notes.txt":            "kept: the server decides what a file is for",
+		"invoice/.DS_Store":            "x",
+		"invoice/.git/config":          "x",
+		"invoice/img/.hidden.png":      "x",
+		"invoice/invoice.pdf":          "%PDF an earlier run's",
+		"invoice/img/OLD.PDF":          "%PDF",
+		"invoice/samples/march.json":   "{}",
+		"invoice/img/samples/keep.txt": "only the top one is the samples",
+		"invoice/img/template.html":    "only the top one is the document",
+		"invoice/empty/":               "",
+	})
+	body := mustBuild(t, root, "", "invoice", Options{})
+	want := `{"html":"<p>x</p>","files":[` +
+		`{"name":"img/a b.png","data":"` + b64("ab") + `"},` +
+		`{"name":"img/deep/c.svg","data":"` + b64("<svg/>") + `"},` +
+		`{"name":"img/samples/keep.txt","data":"` + b64("only the top one is the samples") + `"},` +
+		`{"name":"img/template.html","data":"` + b64("only the top one is the document") + `"},` +
+		`{"name":"notes.txt","data":"` + b64("kept: the server decides what a file is for") + `"},` +
+		`{"name":"row.liquid","data":"` + b64("<tr></tr>") + `"}]}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+
+	// With nothing else in it, there is no `files` at all.
+	alone := tree(t, map[string]string{"t/template.html": "<p>x</p>", "t/out.pdf": "%PDF", "t/data.json": "{}"})
+	if got := string(mustBuild(t, alone, "", "t", Options{}).JSON()); got != `{"html":"<p>x</p>","data":{}}` {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestPlatenJSONListsWhichFilesTravel(t *testing.T) {
+	files := map[string]string{
+		"t/template.html":     "<p>x</p>",
+		"t/logo.png":          "L",
+		"t/draft.png":         "D",
+		"t/fonts/a.woff2":     "A",
+		"t/fonts/b.woff2":     "B",
+		"t/fonts/readme.txt":  "R",
+		"t/img/x/y.png":       "Y",
+		"t/terms.pdf":         "%PDF",
+		"t/samples/one.json":  "{}",
+		"t/.well-known/a.txt": "W",
+	}
+	cases := []struct {
+		list string
+		want []string // the names that travel
+	}{
+		{`["logo.png"]`, []string{"logo.png"}},
+		{`["*.png"]`, []string{"draft.png", "logo.png"}},
+		{`["fonts/*.woff2", "logo.png"]`, []string{"fonts/a.woff2", "fonts/b.woff2", "logo.png"}},
+		// A directory is taken whole, with or without its slash.
+		{`["fonts"]`, []string{"fonts/a.woff2", "fonts/b.woff2", "fonts/readme.txt"}},
+		{`["img/", "logo.png", "logo.png"]`, []string{"img/x/y.png", "logo.png"}},
+		// A star does not cross a slash.
+		{`["img/*/*.png", "fonts/?.woff2"]`, []string{"fonts/a.woff2", "fonts/b.woff2", "img/x/y.png"}},
+		// Named outright, a file of a kind that is passed over travels.
+		{`["terms.pdf", "samples", ".well-known/a.txt"]`, []string{".well-known/a.txt", "samples/one.json", "terms.pdf"}},
+		// And none is none.
+		{`[]`, nil},
+	}
+	for _, c := range cases {
+		files["t/platen.json"] = `{"files": ` + c.list + `}`
+		body := mustBuild(t, tree(t, files), "", "t", Options{})
+		raw, _ := body.Field("files")
+		var got []string
+		for _, part := range strings.Split(string(raw), `"name":"`)[1:] {
+			got = append(got, part[:strings.Index(part, `"`)])
+		}
+		if strings.Join(got, " ") != strings.Join(c.want, " ") {
+			t.Errorf("files %s: %v travel, want %v", c.list, got, c.want)
+		}
+	}
+}
+
+func TestPlatenJSONTakesOnlyWhatItKnows(t *testing.T) {
+	cases := []struct {
+		config string
+		code   string
+		detail string
+	}{
+		{`{"time_zon": "Europe/Zurich"}`, report.CodeMalformedInput, "t/platen.json: `time_zon` is not a key of platen.json; did you mean `time_zone`?; its keys are locale, time_zone, document, strict and files"},
+		{`{"html": "<p>"}`, report.CodeMalformedInput, "t/platen.json: `html` is not a key of platen.json; its keys are locale, time_zone, document, strict and files"},
+		{`{"locale": 7}`, report.CodeMalformedInput, "t/platen.json: `locale` is a string"},
+		{`{"time_zone": null}`, report.CodeMalformedInput, "t/platen.json: `time_zone` is a string"},
+		{`{"document": "2026"}`, report.CodeMalformedInput, "t/platen.json: `document` is an object"},
+		{`{"strict": "yes"}`, report.CodeMalformedInput, "t/platen.json: `strict` is true or false"},
+		{`{"files": "logo.png"}`, report.CodeMalformedInput, "t/platen.json: `files` is a list of names, each a file, a directory or a pattern such as fonts/*.woff2"},
+		{`{"files": null}`, report.CodeMalformedInput, "t/platen.json: `files` is a list of names, each a file, a directory or a pattern such as fonts/*.woff2"},
+		{`{"files": ["nope.png"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"nope.png\", which is no file in t"},
+		{`{"files": ["*.gif"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"*.gif\", which is no file in t"},
+		// A star does not cross a slash.
+		{`{"files": ["*.woff2"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"*.woff2\", which is no file in t"},
+		{`{"files": ["[a"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"[a\", which is not a pattern: syntax error in pattern"},
+		{`{"files": ["../secret.txt"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"../secret.txt\", and a file's name cannot leave the directory with `..`"},
+		{`{"files": ["fonts\\a.woff2"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"fonts\\\\a.woff2\", and a file's name is written with forward slashes, as fonts/a.woff2"},
+		{`{"files": ["C:\\Users\\k\\logo.png"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"C:\\\\Users\\\\k\\\\logo.png\", and a file's name is written with forward slashes, as C:/Users/k/logo.png"},
+		{`{"files": ["/etc/passwd"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"/etc/passwd\", and a file's name is a path from the document, not from the disk's root"},
+		{`{"locale": "de-CH",}`, report.CodeInvalidJSON, "t/platen.json, line 1, column 20: invalid character '}' looking for beginning of object key string"},
+		{`["locale"]`, report.CodeMalformedInput, "t/platen.json holds a list, and must hold an object: { ... }"},
+	}
+	for _, c := range cases {
+		root := tree(t, map[string]string{"t/template.html": "<p>x</p>", "t/logo.png": "L", "t/fonts/a.woff2": "A", "t/platen.json": c.config, "secret.txt": "s"})
+		_, e := build(t, root, "", "t", Options{})
+		if e == nil {
+			t.Errorf("%s: no error", c.config)
+			continue
+		}
+		if e.Exit != exitcode.MalformedInput || e.Code != c.code || e.Detail != c.detail || e.File != "t/platen.json" {
+			t.Errorf("%s:\n got exit %d, %s, %q\nwant exit 3, %s, %q", c.config, e.Exit, e.Code, e.Detail, c.code, c.detail)
+		}
+		if !strings.Contains(e.Hint, "nothing was sent") {
+			t.Errorf("%s: the hint does not say nothing was sent: %q", c.config, e.Hint)
+		}
+	}
+}
+
+func TestADirectoryWithNoTemplateSaysWhatOneHolds(t *testing.T) {
+	root := tree(t, map[string]string{"t/index.html": "<p>x</p>", "t/data.json": "{}"})
+	_, e := build(t, root, "", "t/", Options{})
+	if e == nil || e.Exit != exitcode.File || e.Code != report.CodeUnreadableInput {
+		t.Fatalf("got %+v", e)
+	}
+	if e.Detail != "t has no template.html, which is the document of a template directory" ||
+		!strings.Contains(e.Hint, "template.html, and beside it may hold style.css, data.json, platen.json") {
+		t.Errorf("detail %q, hint %q", e.Detail, e.Hint)
+	}
+}
+
+// A link that leads out of the directory is refused before anything is
+// read, whichever file it stands for; one that stays inside is a file.
+func TestALinkOutOfTheDirectoryIsRefused(t *testing.T) {
+	link := func(t *testing.T, target, at string) {
+		t.Helper()
+		if err := os.Symlink(target, at); err != nil {
+			t.Skipf("no links here: %v", err)
+		}
+	}
+	for _, name := range []string{"logo.png", "template.html", "style.css", "data.json", "platen.json", "img/deep.png"} {
+		root := tree(t, map[string]string{"t/template.html": "<p>x</p>", "t/img/": "", "secret.txt": "{}"})
+		at := filepath.Join(root, "t", filepath.FromSlash(name))
+		_ = os.Remove(at)
+		link(t, filepath.Join(root, "secret.txt"), at)
+		_, e := build(t, root, "", "t", Options{})
+		if e == nil || e.Exit != exitcode.File || e.Code != report.CodeFileOutside {
+			t.Errorf("%s: got %+v, want file_outside", name, e)
+			continue
+		}
+		if want := "t/" + name + " is a link to somewhere outside t; nothing of it was read"; e.Detail != want {
+			t.Errorf("%s: detail %q, want %q", name, e.Detail, want)
+		}
+	}
+
+	// A directory that is a link out is refused too, and nothing under
+	// it is walked.
+	root := tree(t, map[string]string{"t/template.html": "<p>x</p>", "elsewhere/a.png": "A"})
+	link(t, filepath.Join(root, "elsewhere"), filepath.Join(root, "t", "img"))
+	if _, e := build(t, root, "", "t", Options{}); e == nil || e.Code != report.CodeFileOutside {
+		t.Errorf("a linked directory: got %+v", e)
+	}
+
+	// A link that stays inside is the file it points at.
+	root = tree(t, map[string]string{"t/template.html": "<p>x</p>", "t/real/logo.png": "L"})
+	link(t, filepath.Join("real", "logo.png"), filepath.Join(root, "t", "logo.png"))
+	link(t, "real", filepath.Join(root, "t", "also"))
+	body := mustBuild(t, root, "", "t", Options{})
+	want := `{"html":"<p>x</p>","files":[{"name":"also/logo.png","data":"TA=="},{"name":"logo.png","data":"TA=="},{"name":"real/logo.png","data":"TA=="}]}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+
+	// A link back into its own parents has an end.
+	root = tree(t, map[string]string{"t/template.html": "<p>x</p>", "t/a/x.png": "X"})
+	link(t, "..", filepath.Join(root, "t", "a", "up"))
+	if _, e := build(t, root, "", "t", Options{}); e == nil || !strings.Contains(e.Detail, "directories deep") {
+		t.Errorf("a loop: got %+v", e)
+	}
+
+	// The directory itself may be reached through a link: it was named.
+	root = tree(t, map[string]string{"real/template.html": "<p>x</p>", "real/logo.png": "L"})
+	link(t, "real", filepath.Join(root, "t"))
+	if got := string(mustBuild(t, root, "", "t", Options{}).JSON()); got != `{"html":"<p>x</p>","files":[{"name":"logo.png","data":"TA=="}]}` {
+		t.Errorf("a linked root: got %s", got)
+	}
+}
+
+func TestTextThatIsNotUTF8IsPlaced(t *testing.T) {
+	latin1 := "<h1>Facture</h1>\n<p>n\xb0 42 pay\xe9e</p>\n"
+	utf16 := "\xff\xfe<\x00p\x00>\x00"
+	cases := []struct {
+		name   string
+		files  map[string]string
+		input  string
+		opt    Options
+		title  string
+		detail string
+		file   string
+		line   int
+		col    int
+	}{
+		{"a document", map[string]string{"a.html": latin1}, "a.html", Options{},
+			"The document is not UTF-8", "a.html, line 2, column 5: the byte 0xb0 is not UTF-8", "a.html", 2, 5},
+		{"a directory's document", map[string]string{"t/template.html": latin1}, "t", Options{},
+			"The document is not UTF-8", "t/template.html, line 2, column 5: the byte 0xb0 is not UTF-8", "t/template.html", 2, 5},
+		{"a directory's style sheet", map[string]string{"t/template.html": "<p>", "t/style.css": "p{}\n/* caf\xe9 */"}, "t", Options{},
+			"The style sheet is not UTF-8", "t/style.css, line 2, column 7: the byte 0xe9 is not UTF-8", "t/style.css", 2, 7},
+		{"--css", map[string]string{"a.html": "<p>", "s.css": "\xe9"}, "a.html", Options{CSS: "s.css"},
+			"The style sheet is not UTF-8", "s.css, line 1, column 1: the byte 0xe9 is not UTF-8", "s.css", 1, 1},
+		{"--data", map[string]string{"a.html": "<p>", "d.json": "{\"name\": \"Zo\xeb\"}"}, "a.html", Options{Data: "d.json"},
+			"The data is not UTF-8", "d.json, line 1, column 13: the byte 0xeb is not UTF-8", "d.json", 1, 13},
+		{"a request", map[string]string{"r.json": "{\"html\": \"caf\xe9\"}"}, "r.json", Options{},
+			"The request is not UTF-8", "r.json, line 1, column 14: the byte 0xe9 is not UTF-8", "r.json", 1, 14},
+		// A character before the bad byte counts as one, not as its bytes.
+		{"after a wide character", map[string]string{"a.html": "日本\xff"}, "a.html", Options{},
+			"The document is not UTF-8", "a.html, line 1, column 3: the byte 0xff is not UTF-8", "a.html", 1, 3},
+		{"UTF-16", map[string]string{"a.html": utf16}, "a.html", Options{},
+			"The document is not UTF-8", "a.html is UTF-16 text", "a.html", 0, 0},
+	}
+	for _, c := range cases {
+		_, e := build(t, tree(t, c.files), "", c.input, c.opt)
+		if e == nil {
+			t.Errorf("%s: no error", c.name)
+			continue
+		}
+		if e.Exit != exitcode.MalformedInput || e.Code != report.CodeNotUTF8 || e.Title != c.title || e.Detail != c.detail || e.File != c.file {
+			t.Errorf("%s: exit %d, %s, %q, %q, file %q", c.name, e.Exit, e.Code, e.Title, e.Detail, e.File)
+		}
+		if c.line == 0 {
+			if e.Line != nil || e.Column != nil {
+				t.Errorf("%s: a place where there is none", c.name)
+			}
+		} else if e.Line == nil || e.Column == nil || *e.Line != c.line || *e.Column != c.col {
+			t.Errorf("%s: placed wrongly, want %d:%d", c.name, c.line, c.col)
+		}
+		if e.Hint != "save it as UTF-8; nothing was sent to the server" {
+			t.Errorf("%s: hint %q", c.name, e.Hint)
+		}
+	}
+}
+
+func TestDataIsOneJSONObjectAsItWasWritten(t *testing.T) {
+	good := map[string]string{
+		"{}":                                 "{}",
+		" {\"a\":1}\n\n":                     `{"a":1}`,
+		"\xef\xbb\xbf{\"a\": 1.0}":           `{"a":1.0}`,
+		`{"n": 1e400, "z": -0.0}`:            `{"n":1e400,"z":-0.0}`,
+		`{"s": "<b> & \u00e9 \ud83d\ude00"}`: `{"s":"<b> & \u00e9 \ud83d\ude00"}`,
+		"{\"a\": {\"a\": 1, \"a\": 2}}":      `{"a":{"a":1,"a":2}}`,
+	}
+	for written, sent := range good {
+		root := tree(t, map[string]string{"a.html": "<p>", "d.json": written})
+		body := mustBuild(t, root, "", "a.html", Options{Data: "d.json"})
+		if got := string(body.JSON()); got != `{"html":"<p>","data":`+sent+`}` {
+			t.Errorf("data %q was sent as %s, want %s", written, got, sent)
+		}
+	}
+	bad := []struct {
+		written, code, title, detail string
+		line, col                    int
+	}{
+		{`[1, 2]`, report.CodeMalformedInput, "The data is not a JSON object", "d.json holds a list, and must hold an object: { ... }", 0, 0},
+		{`"text"`, report.CodeMalformedInput, "The data is not a JSON object", "d.json holds a string, and must hold an object: { ... }", 0, 0},
+		{`null`, report.CodeMalformedInput, "The data is not a JSON object", "d.json holds null, and must hold an object: { ... }", 0, 0},
+		{`42`, report.CodeMalformedInput, "The data is not a JSON object", "d.json holds a number, and must hold an object: { ... }", 0, 0},
+		{`true`, report.CodeMalformedInput, "The data is not a JSON object", "d.json holds true or false, and must hold an object: { ... }", 0, 0},
+		{"", report.CodeInvalidJSON, "The data is not valid JSON", "d.json is empty", 0, 0},
+		{" \n", report.CodeInvalidJSON, "The data is not valid JSON", "d.json is empty", 0, 0},
+		{"{\n  \"a\": 1,\n  \"b\": oops\n}", report.CodeInvalidJSON, "The data is not valid JSON", "d.json, line 3, column 8: invalid character 'o' looking for beginning of value", 3, 8},
+		{`{"a": 1`, report.CodeInvalidJSON, "The data is not valid JSON", "d.json, line 1, column 8: unexpected end of JSON input", 1, 8},
+		{"{\"名前\": é}", report.CodeInvalidJSON, "The data is not valid JSON", "d.json, line 1, column 8: invalid character 'Ã' looking for beginning of value", 1, 8},
+	}
+	for _, c := range bad {
+		root := tree(t, map[string]string{"a.html": "<p>", "d.json": c.written, "t/template.html": "<p>", "t/data.json": c.written})
+		_, e := build(t, root, "", "a.html", Options{Data: "d.json"})
+		if e == nil {
+			t.Errorf("%q: no error", c.written)
+			continue
+		}
+		// Go 1.27 names the whole character where 1.26 names its first
+		// byte; the place is the same.
+		detail := strings.Replace(e.Detail, "'é'", "'Ã'", 1)
+		if e.Exit != exitcode.MalformedInput || e.Code != c.code || e.Title != c.title || detail != c.detail || e.File != "d.json" {
+			t.Errorf("%q: exit %d, %s, %q, %q", c.written, e.Exit, e.Code, e.Title, e.Detail)
+		}
+		if (c.line == 0) != (e.Line == nil) || (e.Line != nil && (*e.Line != c.line || *e.Column != c.col)) {
+			t.Errorf("%q: placed wrongly, want %d:%d", c.written, c.line, c.col)
+		}
+		// The same file as a directory's data.json fails the same way.
+		if _, e2 := build(t, root, "", "t", Options{}); e2 == nil || e2.Code != c.code || e2.File != "t/data.json" {
+			t.Errorf("%q as t/data.json: %+v", c.written, e2)
+		}
+	}
+}
+
+func TestARequestIsSentFieldForFieldAsItWasWritten(t *testing.T) {
+	cases := []struct{ written, sent string }{
+		// Its fields go in the server's order, whatever theirs was.
+		{`{"scale": 0.25, "page": 2, "format": "png", "html": "<p>"}`, `{"html":"<p>","format":"png","page":2,"scale":0.25}`},
+		// A field the server does not have is the server's to refuse, by
+		// name: it goes after the ones it has, in name order.
+		{`{"tempalte_id": "t_1", "html": "<p>", "also": [1, 2]}`, `{"html":"<p>","also":[1,2],"tempalte_id":"t_1"}`},
+		// What it holds is not looked into: a wrong type is the server's too.
+		{`{"html": 7, "data": [1], "files": "no"}`, `{"html":7,"data":[1],"files":"no"}`},
+		// An escape stays the escape it was.
+		{`{"html": "\u003cp\u003e caf\u00e9 \n"}`, `{"html":"\u003cp\u003e caf\u00e9 \n"}`},
+		{"\xef\xbb\xbf{}", `{}`},
+	}
+	for _, c := range cases {
+		body := mustBuild(t, "", c.written, "-", Options{})
+		if got := string(body.JSON()); got != c.sent {
+			t.Errorf("%s was sent as %s, want %s", c.written, got, c.sent)
+		}
+	}
+	for written, want := range map[string]string{
+		`[{"html": "<p>"}]`: "stdin holds a list, and must hold an object: { ... }",
+		`{"html": "<p>",}`:  "stdin, line 1, column 16: invalid character '}' looking for beginning of object key string",
+		``:                  "stdin is empty",
+	} {
+		_, e := build(t, "", written, "-", Options{})
+		if e == nil || e.Exit != exitcode.MalformedInput || e.Detail != want || e.File != "stdin" || !strings.HasPrefix(e.Title, "The request is not ") {
+			t.Errorf("%q: got %+v, want %q", written, e, want)
+		}
+	}
+}
+
+func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
+	root := tree(t, map[string]string{
+		"t/template.html": "<p>{{ a }}</p>",
+		"t/style.css":     "p{}",
+		"t/data.json":     `{"a": 1}`,
+		"t/platen.json":   `{"locale": "en-GB", "time_zone": "Europe/London", "strict": true, "document": {"created_at": "2026-01-01T00:00:00Z"}}`,
+		"t/logo.png":      "old",
+		"march.json":      `{"a": 3}`,
+		"print.css":       "p{color:red}",
+		"new/logo.png":    "new",
+		"r.json":          `{"html": "<p>", "css": "p{}", "data": {"a": 1}, "locale": "en-GB", "strict": true, "document": {"created_at": "2026-01-01T00:00:00Z", "title": "kept"}, "files": [{"name": "logo.png", "data": "b2xk", "content_type": "image/png"}, {"name": "seal.svg", "data": "PHN2Zy8+"}]}`,
+	})
+	opt := Options{
+		Data: "march.json", CSS: "print.css", Files: []string{"logo.png=new/logo.png"},
+		Locale: strp("fr"), TimeZone: strp("Europe/Paris"), CreatedAt: strp("2026-03-01T00:00:00Z"), Strict: boolp(false),
+	}
+	body := mustBuild(t, root, "", "t", opt)
+	want := `{"html":"<p>{{ a }}</p>","css":"p{color:red}","data":{"a": 3},"locale":"fr","time_zone":"Europe/Paris",` +
+		`"files":[{"name":"logo.png","data":"` + b64("new") + `"}],"strict":false,"document":{"created_at":"2026-03-01T00:00:00Z"}}`
+	want = strings.Replace(want, `{"a": 3}`, `{"a":3}`, 1)
+	if got := string(body.JSON()); got != want {
+		t.Errorf("over a directory:\n got %s\nwant %s", got, want)
+	}
+	if body.Places != (Places{"t/template.html", "print.css", "march.json"}) {
+		t.Errorf("places %+v", body.Places)
+	}
+
+	// Over a request: its own files stay, the one of the same name is
+	// replaced, and what else its document says is kept.
+	body = mustBuild(t, root, "", "r.json", opt)
+	want = `{"html":"<p>","css":"p{color:red}","data":{"a":3},"locale":"fr","time_zone":"Europe/Paris",` +
+		`"files":[{"name":"logo.png","data":"` + b64("new") + `"},{"name":"seal.svg","data":"PHN2Zy8+"}],` +
+		`"strict":false,"document":{"created_at":"2026-03-01T00:00:00Z","title":"kept"}}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("over a request:\n got %s\nwant %s", got, want)
+	}
+	if body.Places != (Places{"html", "print.css", "march.json"}) {
+		t.Errorf("places %+v", body.Places)
+	}
+
+	// Untouched, a request's files keep what they said of themselves.
+	body = mustBuild(t, root, "", "r.json", Options{})
+	if raw, _ := body.Field("files"); !strings.Contains(string(raw), `"content_type": "image/png"`) {
+		t.Errorf("files: %s", raw)
+	}
+	// And one flag alone changes one thing.
+	body = mustBuild(t, root, "", "t", Options{Data: "march.json"})
+	if got := string(body.JSON()); !strings.Contains(got, `"data":{"a":3},"locale":"en-GB"`) || !strings.Contains(got, b64("old")) {
+		t.Errorf("--data alone: %s", got)
+	}
+}
+
+// The name a --file is sent under is its path from the document's
+// directory, or the one NAME= says.
+func TestAFileIsNamedFromTheDocumentsDirectory(t *testing.T) {
+	root := tree(t, map[string]string{
+		"docs/invoice.html":      "<p>",
+		"docs/logo.png":          "L",
+		"docs/fonts/a.woff2":     "A",
+		"docs/fonts/sub/b.woff2": "B",
+		"docs/fonts/.DS_Store":   "x",
+		"docs/fonts/proof.pdf":   "%PDF",
+		"shared/seal.svg":        "S",
+		"shared/template.html":   "a file like any other here",
+		"t/template.html":        "<p>",
+	})
+	names := func(body *Body) string {
+		raw, _ := body.Field("files")
+		var got []string
+		for _, part := range strings.Split(string(raw), `"name":"`)[1:] {
+			got = append(got, part[:strings.Index(part, `"`)])
+		}
+		return strings.Join(got, " ")
+	}
+	cases := []struct {
+		input string
+		files []string
+		want  string
+	}{
+		{"docs/invoice.html", []string{"docs/logo.png"}, "logo.png"},
+		{"docs/invoice.html", []string{"docs/fonts/a.woff2"}, "fonts/a.woff2"},
+		{"docs/invoice.html", []string{"docs/fonts"}, "fonts/a.woff2 fonts/sub/b.woff2"},
+		{"docs/invoice.html", []string{"docs/fonts/"}, "fonts/a.woff2 fonts/sub/b.woff2"},
+		{"docs/invoice.html", []string{"seal.svg=shared/seal.svg"}, "seal.svg"},
+		{"docs/invoice.html", []string{"img/seal.svg=shared/seal.svg", "docs/logo.png"}, "img/seal.svg logo.png"},
+		// A directory under a name: each file under that name.
+		{"docs/invoice.html", []string{"assets=shared"}, "assets/seal.svg assets/template.html"},
+		{"docs/invoice.html", []string{"type=docs/fonts/sub"}, "type/b.woff2"},
+		// Over a directory, from the directory.
+		{"t", []string{"t/../docs/logo.png"}, ""},
+		{"t", []string{"logo.png=docs/logo.png"}, "logo.png"},
+	}
+	for _, c := range cases {
+		body, e := build(t, root, "", c.input, Options{Files: c.files})
+		if c.want == "" {
+			if e == nil || e.Exit != exitcode.Usage || !strings.Contains(e.Detail, "is outside t, so the document has no name to load it by; say the name: --file logo.png=t/../docs/logo.png") {
+				t.Errorf("%s --file %v: got %+v", c.input, c.files, e)
+			}
+			continue
+		}
+		if e != nil {
+			t.Errorf("%s --file %v: %s", c.input, c.files, e)
+			continue
+		}
+		if got := names(body); got != c.want {
+			t.Errorf("%s --file %v: sent as %q, want %q", c.input, c.files, got, c.want)
+		}
+	}
+	// From stdin, the document's directory is the working one.
+	body := mustBuild(t, root, "<p>", "-", Options{As: "html", Files: []string{"docs/logo.png"}})
+	if got := names(body); got != "docs/logo.png" {
+		t.Errorf("from stdin: %q", got)
+	}
+
+	bad := map[string]string{
+		"../outside.png=docs/logo.png": "--file ../outside.png=docs/logo.png: a file's name cannot leave the directory with `..`",
+		`img\logo.png=docs/logo.png`:   `--file img\logo.png=docs/logo.png: a file's name is written with forward slashes, as img/logo.png`,
+		`C:\logo.png=docs/logo.png`:    `--file C:\logo.png=docs/logo.png: a file's name is written with forward slashes, as C:/logo.png`,
+		"C:/logo.png=docs/logo.png":    "--file C:/logo.png=docs/logo.png: a file's name is a path from the document, not from the disk's root",
+		"/logo.png=docs/logo.png":      "--file /logo.png=docs/logo.png: a file's name is a path from the document, not from the disk's root",
+		"a//b.png=docs/logo.png":       "--file a//b.png=docs/logo.png: a file's name has an empty part",
+		"=docs/logo.png":               `--file takes PATH or NAME=PATH, and was given "=docs/logo.png"`,
+		"logo.png=":                    `--file takes PATH or NAME=PATH, and was given "logo.png="`,
+		"shared/seal.svg":              "--file shared/seal.svg is outside docs, so the document has no name to load it by; say the name: --file seal.svg=shared/seal.svg",
+	}
+	for spec, want := range bad {
+		_, e := build(t, root, "", "docs/invoice.html", Options{Files: []string{spec}})
+		if e == nil || e.Exit != exitcode.Usage || e.Code != report.CodeUsage || e.Detail != want {
+			t.Errorf("--file %s:\n got %+v\nwant %q", spec, e, want)
+		}
+	}
+	_, e := build(t, root, "", "docs/invoice.html", Options{Files: []string{"docs/nope.png"}})
+	if e == nil || e.Exit != exitcode.File || e.Detail != "docs/nope.png: no such file or directory" {
+		t.Errorf("a --file that is not there: %+v", e)
+	}
+	// A request whose files are not a list cannot be added to.
+	_, e = build(t, root, `{"html":"<p>","files":"logo.png"}`, "-", Options{Files: []string{"docs/logo.png"}})
+	if e == nil || e.Exit != exitcode.MalformedInput || e.Code != report.CodeMalformedInput {
+		t.Errorf("--file over files that are no list: %+v", e)
+	}
+}
+
+func TestWhatCannotBeReadIsSaidInOneText(t *testing.T) {
+	root := tree(t, map[string]string{"a.html": "<p>", "t/template.html": "<p>", "t/style.css/x": "a directory where a file should be"})
+	cases := []struct {
+		input string
+		opt   Options
+		want  string
+	}{
+		{"nope.html", Options{}, "nope.html: no such file or directory"},
+		{"nope/", Options{}, "nope/: no such file or directory"},
+		{"a.html", Options{Data: "nope.json"}, "nope.json: no such file or directory"},
+		{"a.html", Options{CSS: "t"}, "t: is a directory"},
+		{"a.html", Options{Data: "t"}, "t: is a directory"},
+		{"t", Options{}, "t/style.css: is a directory"},
+	}
+	for _, c := range cases {
+		_, e := build(t, root, "", c.input, c.opt)
+		if e == nil || e.Exit != exitcode.File || e.Code != report.CodeUnreadableInput || e.Detail != c.want || e.Title != "The input could not be read" {
+			t.Errorf("%s %+v:\n got %+v\nwant %q", c.input, c.opt, e, c.want)
+		}
+	}
+}
+
+func TestMistakesInTheFlagsAreUsage(t *testing.T) {
+	root := tree(t, map[string]string{"a.html": "<p>", "d.json": "{}", "t/template.html": "<p>"})
+	cases := []struct {
+		input, stdin string
+		opt          Options
+		want         string
+	}{
+		{"a.html", "", Options{As: "pdf"}, `--as takes html or request, and was given "pdf"`},
+		{"t", "", Options{As: "html"}, "--as says what a file or stdin is, and t is a directory"},
+		{"-", "{}", Options{Data: "-"}, "stdin can be read once, and both INPUT and --data ask for it"},
+		{"a.html", "{}", Options{Data: "-", CSS: "-"}, "stdin can be read once, and both --data and --css ask for it"},
+	}
+	for _, c := range cases {
+		_, e := build(t, root, c.stdin, c.input, c.opt)
+		if e == nil || e.Exit != exitcode.Usage || e.Code != report.CodeUsage || e.Detail != c.want {
+			t.Errorf("%s %+v:\n got %+v\nwant %q", c.input, c.opt, e, c.want)
+		}
+	}
+	// Either may come from stdin when INPUT does not.
+	body := mustBuild(t, root, `{"a": 1}`, "a.html", Options{Data: "-"})
+	if got := string(body.JSON()); got != `{"html":"<p>","data":{"a":1}}` || body.Places.Data != "stdin" {
+		t.Errorf("--data -: %s, placed %q", got, body.Places.Data)
+	}
+	body = mustBuild(t, root, `p{}`, "a.html", Options{CSS: "-"})
+	if got := string(body.JSON()); got != `{"html":"<p>","css":"p{}"}` {
+		t.Errorf("--css -: %s", got)
+	}
+}
+
+func TestCreatedAtOverADocumentThatIsNotAnObject(t *testing.T) {
+	_, e := build(t, "", `{"html":"<p>","document":"2026"}`, "-", Options{CreatedAt: strp("2026-03-01T00:00:00Z")})
+	if e == nil || e.Exit != exitcode.MalformedInput || e.Code != report.CodeMalformedInput {
+		t.Errorf("got %+v", e)
+	}
+}
+
+func TestSetPutsARendersOwnFieldsInTheirPlace(t *testing.T) {
+	body := mustBuild(t, "", `{"html":"<p>","document":{"created_at":"2026-03-01T00:00:00Z"}}`, "-", Options{})
+	body.Set("scale", []byte("0.25"))
+	body.Set("page", []byte("2"))
+	body.SetString("format", "png")
+	want := `{"html":"<p>","document":{"created_at":"2026-03-01T00:00:00Z"},"format":"png","page":2,"scale":0.25}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+}
+
+func TestPlaceOfABadEscapeIsWhereEachGoSaysItIs(t *testing.T) {
+	const wide = "\"\\u0\U00093bd1\""
+	cases := []struct {
+		data string
+		at   int
+		msg  string
+		col  int
+	}{
+		{`"\u0x"`, 5, `invalid character 'x' in \u hexadecimal character escape`, 5},
+		{`"\u0x"`, 6, "invalid escape sequence `\\u0x\"` in string", 2},
+		{`{"a": "\u12G4"}`, 12, `invalid character 'G' in \u hexadecimal character escape`, 12},
+		{`{"a": "\u12G4"}`, 13, "invalid escape sequence `\\u12G4` in string", 8},
+		{`"\é"`, 3, `invalid escape sequence "\\\xc3" in string`, 2},
+		{wide, 5, `invalid character 'ò' in \u hexadecimal character escape`, 5},
+		{wide, 7, `invalid escape sequence "\\u0\xf2\x93\xaf" in string`, 2},
+		// A message neither Go writes: the place is still a character's.
+		{wide, 7, "something else", 5},
+	}
+	for _, c := range cases {
+		if line, col := placeAt([]byte(c.data), c.at, c.msg); line != 1 || col != c.col {
+			t.Errorf("placeAt(%q, %d, %q): line %d, column %d, want 1, %d", c.data, c.at, c.msg, line, col, c.col)
+		}
+	}
+}
+
+func TestValidName(t *testing.T) {
+	for _, name := range []string{"logo.png", "fonts/brand.woff2", "a b/c d.png", "日本/ロゴ.png", "a..b/c", "..a", "ab:c.png", "1:2.png"} {
+		if err := validName(name); err != nil {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	for _, name := range []string{"", "/a", "../a", "a/../b", "a/..", "a//b", "./a", "a/./b", "a/", `a\b`, `C:\a`, "C:/a", "c:", "x:y.png"} {
+		if err := validName(name); err == nil {
+			t.Errorf("%q passed as a name", name)
+		}
+	}
+}
