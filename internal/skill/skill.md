@@ -1,0 +1,521 @@
+---
+name: platen
+description: Make a PDF from HTML and CSS, or from a Liquid template and the JSON data that fills it, with the platen command. Use it whenever a PDF is wanted from HTML or from data (an invoice, a receipt, a statement, a report, a certificate, a ticket, a label, a contract, a letter); to check a template for mistakes before a document is made; or when a PDF needs page numbers, running headers, footnotes or other CSS for print that browsers do not draw. No account is needed.
+---
+
+# platen: HTML and CSS in, or a template and its data, and a PDF out
+
+platen is the command line for pdf.littleguy.dev. It sends a document,
+or a Liquid template and the JSON that fills it, to the server, which
+draws the PDF. It never draws offline, so it needs the network.
+
+## The loop
+
+Start from an example that draws, change its files, check it, then make
+the document once:
+
+```console
+$ platen examples invoice -d invoice
+invoice
+$ platen validate invoice
+valid, 2 pages
+$ platen render invoice
+invoice.pdf
+```
+
+1. `platen examples` lists the examples, one a line. `platen examples
+   NAME -d DIR` writes one as a template directory: `template.html`,
+   `data.json` and what goes with them. Start from the nearest one
+   rather than from memory: print CSS has parts no browser draws, and
+   the examples show each.
+2. Edit the files in the directory with your file-writing tool.
+   `template.html` is the document, `data.json` the data that fills it,
+   `style.css` a style sheet, and any other file (a logo, a font) is
+   sent with it and loaded by its path from the directory. Keep the
+   directory beside the PDF it makes, so the document can be made again
+   when the data changes. Do not work in `/tmp`.
+3. `platen validate DIR` until it prints `valid` with no warnings. A
+   validate makes nothing and spends none of the day's documents.
+4. `platen render DIR` once. It writes `DIR.pdf` in the working
+   directory, or the file `-o` names, and prints the path.
+5. To see what was made, `platen render DIR --png -o page.png` draws
+   one page as a picture you can open and read (`--page 2` for another).
+   A picture is a document spent, as a PDF is, so look once, not after
+   every edit.
+
+A single HTML file works without a directory:
+`platen render letter.html --data letter.json --file logo.png`.
+
+## Warnings
+
+The server draws the whole document and says what it found, one warning
+a line on stderr:
+
+    warning CODE FILE:LINE:COLUMN: MESSAGE
+    warning CODE SUBJECT: MESSAGE
+
+The first form is a place in a file: open it at that line and column.
+The second names what the trouble is with: a file the document asked
+for, a font, a URL.
+
+```console
+$ platen validate docs/invoice.html --data docs/order.json
+valid, 1 page, 2 warnings
+warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
+warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it
+hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`
+$ echo $?
+4
+```
+
+A warning never stops a document: it is made, with a gap where the
+warning points. Fix each one, since a missing field is a blank on an
+invoice. A `hint:` line says what to do when the message does not.
+`--strict` makes any warning a failure: nothing is made, nothing is
+counted, exit 5.
+
+## Exit status
+
+Each status has one meaning, and none changes. 0 and 4 mean a document
+was written (or, for validate, that one would be).
+
+| Exit | Name | When |
+|---|---|---|
+| 0 | ok | done, nothing to report |
+| 1 | usage | a command, option or argument platen does not have; the near misses are named |
+| 2 | file | a file could not be read, or the output could not be written |
+| 3 | malformed_input | JSON that does not parse, text that is not UTF-8, a template that is not valid Liquid; the file, line and column are given |
+| 4 | warnings | done, with warnings on stderr; the document was written |
+| 5 | strict_refusal | `--strict` and there were warnings; nothing made, nothing counted |
+| 6 | refused | the server will not draw it as asked: a wrong field, too large, too many pages |
+| 7 | limit | too many requests too fast, or no documents left today; the error says how long to wait |
+| 8 | auth | a key is needed and missing, or was refused |
+| 9 | unavailable | the server could not be reached, or failed; the same call may work later |
+| 10 | changed | kept for `platen test`, which is not in this version |
+
+An error is a line on stderr, `platen COMMAND: what: detail (code)`,
+then a line each for where it is (`at FILE:LINE:COLUMN`), the wait,
+what to do next, the page that explains the code, and the request's
+id. `platen skill errors` says what each code means and what to change.
+
+## Limits
+
+Without an account an address makes 20 documents a day and 10 requests
+a minute, each from a body of up to 1 MB, of up to 5 pages, drawn
+within 3 seconds. Only a document made counts toward the day: a
+validate, a refusal and a failure count nothing of it. So validate as
+often as needed, and render once. When a limit is reached the error
+says how long to wait (exit 7); a wait of up to 10 seconds platen sits
+through itself, twice at most. `platen capabilities plans` gives every
+plan's limits as the server has them now. There is no key to give yet.
+
+Nothing outside the request is fetched: an image or a font at an
+`https:` URL is not loaded. Download it and send it as a file.
+
+## Every command
+
+Every command takes `--json`, for one JSON object on stdout and nothing
+on stderr (`platen skill json`). Options may stand before or after the
+input. `platen help COMMAND` lists a command's options.
+
+- `platen render INPUT`: make the PDF; `--png` for one page as a picture.
+- `platen validate INPUT`: what a render would be, nothing made.
+- `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
+- `platen pack INPUT`: the JSON request an input makes, for curl.
+- `platen unpack REQUEST -d DIR`: a JSON request as files to edit.
+- `platen capabilities [SECTION]`: what the server draws, and its limits.
+- `platen skill [TOPIC]`: this guide; `--install DIR` makes it a skill.
+- `platen version`, `platen help [COMMAND]`.
+
+Each has a part of this guide, to read before going beyond the calls
+above:
+
+- `platen skill render`: outputs, formats, pictures, the same bytes twice.
+- `platen skill validate`: the verdict, and what its exit means.
+- `platen skill examples`: the starters and the print-CSS examples.
+- `platen skill pack`: the template directory's layout, pack and unpack.
+- `platen skill template`: fields, loops, money and dates, codes, charts.
+- `platen skill print`: page numbers, running headers, breaks, footnotes.
+- `platen skill files`: images and fonts, and why nothing is fetched.
+- `platen skill errors`: each error and warning code, and what to change.
+- `platen skill json`: the `--json` object, field by field.
+- `platen skill skill`: this guide, and installing it.
+
+`platen skill --all` prints the whole guide.
+
+## Make a document: platen render
+
+`platen render INPUT` sends the input and writes the document.
+
+INPUT is one of three things:
+
+- a directory: a template directory (`platen skill pack` has its layout);
+- a `.json` file: a whole request, as the API takes it;
+- any other file: the document, as HTML.
+
+`-` reads a request from stdin; with `--as html` it is the document.
+
+Where it goes:
+
+```console
+$ platen render invoice -o march.pdf
+march.pdf
+$ platen render invoice --png --page 2 --scale 0.5 -o page-2.png
+page-2.png
+```
+
+- With no `-o` the file is named after the input, in the working
+  directory: `invoice/`, `invoice.html` and `invoice.json` each write
+  `invoice.pdf`, or `invoice.png` with `--png`.
+- `-o`'s extension is the format, `.pdf` or `.png`. Its directory must
+  exist.
+- `-o -` writes the bytes to stdout, for a pipe. Input from stdin needs
+  `-o`.
+- The file is written whole or not at all. A refusal or a failure
+  leaves a file that was there untouched, and an output that cannot be
+  written is found before the server is asked, so it costs no document.
+
+One page as a picture: `--png`, with `--page N` (from 1; the first
+without it) and `--scale S` (the picture's pixels to a CSS pixel, 0.1
+to 4; 1 is 96 dpi, 0.25 a thumbnail). `--page` and `--scale` without a
+PNG are a usage error.
+
+The options that go over any input and replace that part of it:
+
+- `--data FILE`: the template's data, a JSON object. `--data march.json`
+  draws the same template with other data.
+- `--css FILE`: a style sheet.
+- `--file PATH`: a file the document loads, named by its path from the
+  document; `--file NAME=PATH` says the name; a directory is sent
+  whole. May be given again.
+- `--locale TAG`, `--time-zone ZONE`: how numbers, money and dates are
+  written (`platen skill template`).
+- `--created-at TIME`: the date the PDF says it was made, as
+  `2026-12-03T09:00:00Z`. Set it, and the same input gives the same
+  bytes every time, so the `sha256` in the `--json` report can be
+  compared between runs. Without it the date is now, and the bytes
+  differ.
+- `--strict`: a warning makes nothing (exit 5).
+
+```console
+$ platen render docs/invoice.html --data docs/order.json --strict
+warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
+platen render: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)
+nothing was made and nothing counted; fix each warning, or draw it without --strict
+...
+$ echo $?
+5
+```
+
+What the input gets wrong that needs no server (JSON that does not
+parse, a file that is not UTF-8, a path that leaves the directory) is
+said with its file, line and column, and nothing is sent.
+
+## Check a template: platen validate
+
+`platen validate INPUT` takes what render takes, `--png`, `--page` and
+`--scale` too, and says what a render would be. The server draws the
+document to know, returns nothing, and spends none of the day: only
+the minute's rate.
+
+stdout is one line:
+
+    valid, 2 pages
+    valid, 2 pages, 3 warnings
+    not valid: The template is not valid Liquid (template_invalid)
+
+The exit is the one render would give: 0, 4 with warnings, and
+otherwise that of what is wrong. The reason is on stderr with its
+place:
+
+```console
+$ platen validate broken
+not valid: The template is not valid Liquid (template_invalid)
+platen validate: The template is not valid Liquid: html, line 2, column 10: if is never closed: endif is missing (template_invalid)
+at broken/template.html:2:10
+see https://pdf.littleguy.dev/docs/errors#template_invalid
+$ echo $?
+3
+```
+
+The page count is worth reading: a plan has a limit of pages, and
+`--page N` past the last is refused. With `--strict`, a document with
+a warning is `not valid` (exit 5).
+
+## Start from an example: platen examples
+
+`platen examples` lists them: the name, the group, the pages it draws,
+and what it shows. There are two groups.
+
+- A starter is a whole document of a kind, a template and its data:
+  `invoice`, `receipt`, `statement`, `certificate`, `ticket`, `label`,
+  `contract`, `report`.
+- A docs example is a small document that shows one thing print CSS
+  does: `docs/page-numbers`, `docs/running-header`, `docs/first-page`,
+  `docs/page-breaks`, `docs/table-header`, `docs/footnotes`,
+  `docs/named-page`, and `docs/codes` for QR codes and barcodes. The
+  bare name finds one when no starter has it, so `page-numbers` is
+  enough, and `invoice` is the starter.
+
+```console
+$ platen examples page-numbers -d page-numbers
+page-numbers
+$ platen validate page-numbers
+valid, 3 pages
+$ platen examples invoice > invoice.json
+$ platen examples invoice | platen render - -o piped.pdf
+piped.pdf
+```
+
+`platen examples NAME` prints the request as JSON; `-d DIR` writes it
+as files to edit, which is the form to work in. A directory that is not
+empty is refused unless `--force`. Each example validates with nothing
+to warn about. They come from the server, kept for an hour, and count
+toward no limit; with no network the copy built into platen stands in,
+and stderr says so.
+
+## A template as files: platen pack
+
+A template directory is how a template is kept and edited:
+
+    invoice/
+      template.html    the document; a Liquid template when there is data
+      style.css        a style sheet, optional
+      data.json        the data, a JSON object, optional
+      platen.json      locale, time_zone, document, strict, files; optional
+      logo.png         any other file is sent, and loaded by this name
+      fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
+
+Every other file in the directory travels with the request, except dot
+files, PDFs and a top-level `samples/`. `platen.json` holds what is not
+a file:
+
+    {"locale": "de-CH", "time_zone": "Europe/Zurich",
+     "document": {"created_at": "2026-12-03T09:00:00Z"}}
+
+Its `files`, when given, lists which files travel: names, directories,
+or patterns such as `fonts/*.woff2`. A key it does not have is refused
+by name. A link that leads out of the directory is refused.
+
+`platen pack INPUT` prints the one JSON request an input makes, what
+render would send, for curl or another language's tests. It asks no
+server. `platen unpack REQUEST -d DIR` is the other way: a request
+written as a template directory.
+
+```console
+$ platen unpack invoice.json -d from-json
+from-json
+$ platen pack from-json --compact > request.json
+```
+
+`format`, `page` and `scale` are how a document is asked for, not part
+of a template: unpack leaves them out and says so. A file name in a
+request that would leave the directory writes nothing at all.
+
+## Write the template: platen template
+
+When the input has data, the document is a Liquid template.
+
+- `{{ invoice.number }}` prints a field, escaped for HTML.
+  `{{ body_html | raw }}` prints HTML as it is.
+- `{% for line in invoice.lines %} ... {% endfor %}` repeats;
+  `{% if invoice.paid %} ... {% endif %}` chooses.
+- A filter after a bar changes a value: `{{ name | upcase }}`.
+- `{{ line.price | money: "EUR" }}` writes an amount as the locale
+  does, and `number` the same without a currency.
+  `{{ invoice.date | date: format: "long" }}` writes a date the
+  locale's way, in the time zone. `--locale de-CH` and
+  `--time-zone Europe/Zurich` (or `platen.json`) set them; without
+  them, `en`, and each time as it was written.
+- `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
+  millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
+  `{{ report.sales | chart: width: 640, height: 360 }}` draws a chart
+  from an option in the data: `series`, `xAxis`, `yAxis`, `legend`,
+  `title`. Each is vector in the PDF. `platen examples codes -d codes`
+  has the codes working.
+- A field the data does not have prints nothing and is a
+  `field_missing` warning, with its line and column in
+  `template.html`.
+- Start the document with `<!doctype html>`, or it is laid out in
+  quirks mode. No script runs: what a page would compute, the template
+  computes from the data.
+
+The lists age, so ask the server for them:
+`platen capabilities template` prints the tags, the filters, the
+locales and the kinds of barcode it has today.
+
+## CSS for print: platen print
+
+This is the part to read first, because browsers never had it and
+memory of web CSS does not cover it. Each item has an example that
+draws: `platen examples NAME -d DIR`.
+
+- The sheet: `@page { size: A4; margin: 20mm }`. A size is a name (`A5`,
+  `A4`, `A3`, `B5`, `B4`, `letter`, `legal`, `ledger`), a name and
+  `landscape`, or two lengths. With no `@page` rule the sheet is
+  letter. `platen capabilities page` lists the names.
+- Page numbers (`page-numbers`): a margin box inside `@page` holds
+  them. `@bottom-center { content: "Page " counter(page) " of "
+  counter(pages) }`. There are sixteen boxes around a page, named by
+  where they sit: `@top-left`, `@top-center`, `@top-right`,
+  `@bottom-left`, `@left-middle`, `@right-middle` and the rest.
+- Running headers (`running-header`), two ways. `h2 { string-set:
+  section content() }` copies a heading's text, and `@top-right {
+  content: string(section) }` prints the one the page is under.
+  `.brand { position: running(brand) }` lifts a whole element out of
+  the page, and `@top-left { content: element(brand) }` puts it in
+  every header.
+- A different first page (`first-page`): `@page :first { margin-top:
+  50mm }` is the first sheet alone, with its own margin boxes
+  (`@top-left { content: none }`). `:left`, `:right` and `:blank` pick
+  pages the same way.
+- Breaks (`page-breaks`): `break-inside: avoid` keeps a block whole,
+  `break-before: page` starts a page, `break-after: avoid` keeps a
+  heading with what follows. `orphans` and `widows` say how few lines
+  of a paragraph may stand alone.
+- A table across pages (`table-header`): its `thead` is drawn again at
+  the top of every page it reaches, and its `tfoot` at the foot. Rows
+  are not cut in two.
+- Footnotes (`footnotes`): `.note { float: footnote }` moves a note to
+  the foot of the page its citation is on and numbers both.
+  `@footnote` styles the area they share.
+- One page turned (`named-page`): `@page wide { size: A4 landscape }`
+  and `.wide { page: wide }` give some content a sheet of its own, on
+  its side, between upright ones.
+
+A field in a margin box works: `@top-center { content:
+"{{ customer.name }}" }` inside a `<style>` element is escaped for a
+CSS string. `platen capabilities css` says how much of CSS the server
+is held to, section by section, and `--open` what is not yet.
+
+## Images and fonts: platen files
+
+Images (PNG, JPEG, GIF, WebP, SVG), fonts (TrueType, OpenType, WOFF,
+WOFF2) and style sheets travel with the request, and the document asks
+for each by its name: `<img src="logo.png">`,
+`src: url("fonts/brand.woff2")`. A `data:` URL works too.
+
+- In a template directory, put the file in the directory.
+- With a single HTML file, name each: `--file logo.png`, or
+  `--file fonts` for a whole directory. The name it is sent under is
+  its path from the document; `--file NAME=PATH` says another.
+- Nothing outside the request is fetched or read. An `https:` URL, a
+  `file:` URL and an absolute path are each a `resource_refused`
+  warning and draw nothing: download the file and send it.
+- A file the document asks for that was not sent is a
+  `resource_not_found` warning, and the hint names the `--file` to add
+  when the file is there on disk.
+
+The server has a few font families of its own (Inter, and metric
+matches for Arial, Times and Courier among them), so `font-family:
+sans-serif` or `Arial` draws without sending anything.
+`platen capabilities fonts` lists them, with the names each answers
+to. A script none of them covers (Hindi, Thai) needs a font sent with
+the request, in a `@font-face` rule; a letter no font has is a
+`glyph_not_found` warning.
+
+## When it fails: platen errors
+
+An error has a `code`, which is what to branch on. The server's:
+
+| Code | Exit | What it means, and what to change |
+|---|---|---|
+| invalid_json | 3 | the request is not JSON; the line and column are given |
+| not_utf8 | 3 | the document is not UTF-8; save it as UTF-8 |
+| template_invalid | 3 | the template is not valid Liquid (a tag never closed, a filter that is not one); fix it at the line and column |
+| template_failed | 6 | the template stopped before it finished; the detail says where and why |
+| invalid_request | 6 | a field is wrong or not one the server has; the detail names it |
+| body_too_large | 6 | the request is past the plan's size; the hint names its largest parts. Send smaller images |
+| too_many_files | 6 | more files than the plan takes |
+| too_many_pages | 6 | more pages than the plan makes; `validate` says how many it has |
+| render_too_large | 6 | the document needs too much memory to draw; fewer or smaller images |
+| render_timeout | 6 | the document took too long to draw; make it shorter or simpler |
+| document_refused | 6 | the server could not draw this document |
+| page_not_found | 6 | `--page` is past the last page; it counts from 1 |
+| png_too_large | 6 | the picture has too many pixels; a lower `--scale` |
+| strict_failed | 5 | `--strict` and the document has warnings; they are listed |
+| rate_limited | 7 | too many requests too fast; wait the seconds the error says |
+| quota_exhausted | 7 | no documents left for now; the error says when. `validate` still works |
+| overloaded | 9 | the server is busy; try again in a moment |
+| render_failed | 9 | the server failed to draw; the same call may work later |
+
+platen's own, for what it finds before or without the server:
+
+| Code | Exit | What it means |
+|---|---|---|
+| usage | 1 | the command was called wrongly; the near misses are named |
+| unreadable_input | 2 | a file could not be read, or a directory has no `template.html` |
+| unwritable_output | 2 | the output could not be written; nothing was asked of the server |
+| file_outside | 2 | a path leaves the directory it was named under, by `..` or a link |
+| malformed_input | 3 | text that is not the shape it must be: data that is a list, a key `platen.json` does not have |
+| network | 9 | the server could not be reached |
+| bad_answer | 9 | what came back was not the server's answer (a proxy's page) |
+
+A warning never stops a document. Each code, and what to change:
+
+| Warning | What to change |
+|---|---|
+| field_missing | the template prints a field the data does not have; fix the name, or the data |
+| filter_failed | a filter could not work on its value (`money` of a word); nothing was printed |
+| filter_note | a filter has something to say of its value; the message says what |
+| resource_not_found | the document asks for a file that was not sent; add it |
+| resource_refused | a URL outside the request, never fetched; send the file |
+| font_not_found | a `font-family` the server does not have and no file gives; send the font, or name one it has |
+| font_unusable | a font file that could not be read as a font |
+| glyph_not_found | a letter no font in use has; send a font that covers the script |
+| image_not_decoded | an image file that is not an image the server reads |
+| image_too_large | an image past the plan's size; send it smaller |
+| stylesheet_not_utf8 | a style sheet that is not UTF-8 |
+| import_too_deep | style sheets that import each other too many levels down; put them in one |
+| link_refused | a link in the document that was not kept; the message says why |
+
+## The JSON report: platen json
+
+With `--json`, stdout is one JSON object and stderr is empty, whether
+the command worked or not. The exit status is the same as without it.
+
+```json
+{"platen": 1, "command": "render", "exit": 4,
+ "outputs": [{"path": "invoice.pdf", "format": "pdf", "bytes": 12108,
+              "pages": 2, "sha256": "f8bc...", "page": null,
+              "width": null, "height": null}],
+ "warnings": [{"code": "field_missing", "message": "the data has no invoice.numbr; nothing was printed for it",
+               "subject": "invoice.numbr", "file": "invoice/template.html",
+               "line": 1, "column": 16}],
+ "warnings_dropped": 0, "render_ms": 25, "renderer": "...",
+ "limits": {"day": {"left": 7, "resets_in": 25735},
+            "minute": {"left": 4, "resets_in": 6}},
+ "error": null,
+ "hints": ["..."]}
+```
+
+- `platen` is the object's version, 1. `exit` is the exit status.
+- `outputs`: each file written. `page`, `width` and `height` are set
+  for a PNG. `sha256` is the hash of the bytes.
+- `warnings`: `file`, `line` and `column` say where; `line` is null
+  for one with no place, and `subject` says what it is about.
+  `warnings_dropped` is how many more there were than the server
+  listed.
+- `limits`: what is left of each limit, and the seconds until it
+  resets; null when the server said nothing.
+- `error`: null, or `code`, `title`, `detail`, `hint`, `status`,
+  `retry_after`, `docs`, `request_id`, and `file`, `line`, `column`
+  when it has a place.
+- `hints`: present only when there is one.
+- validate adds `valid` and `pages`. examples adds `examples` and, for
+  one, `request`. pack adds `request`. capabilities adds
+  `capabilities`, the server's whole answer.
+
+Branch on `exit` and on `error.code`; show `error.detail`.
+
+## This guide: platen skill
+
+`platen skill` prints the short guide, `platen skill TOPIC...` each
+topic whole, and `platen skill --all` everything. It is built into
+platen, so it is the guide to the version installed.
+
+`platen skill --install DIR` writes `DIR/platen/SKILL.md`, for an
+agent's skills directory (`~/.claude/skills`). The file has the agent
+run `platen skill`, and is never a copy of the guide, so an upgrade
+leaves nothing stale. It refuses `DIR/platen` when that is a link,
+rather than write into what the link points to.

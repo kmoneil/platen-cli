@@ -70,6 +70,11 @@ type Report struct {
 	// Capabilities is `capabilities`': the server's answer as it came.
 	Capabilities json.RawMessage `json:"capabilities,omitempty"`
 
+	// Guide is `skill`'s: the part of the guide that was asked for.
+	Guide string `json:"guide,omitempty"`
+	// Installed is where `skill --install` wrote the skill.
+	Installed string `json:"installed,omitempty"`
+
 	// Build is `version`'s answer.
 	Build *Build `json:"build,omitempty"`
 	// Commands and Exits are `help`'s: the command table, and with no
