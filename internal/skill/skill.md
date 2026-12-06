@@ -299,8 +299,10 @@ a file:
      "document": {"created_at": "2026-12-03T09:00:00Z"}}
 
 Its `files`, when given, lists which files travel: names, directories,
-or patterns such as `fonts/*.woff2`. A key it does not have is refused
-by name. A link that leads out of the directory is refused.
+or patterns such as `fonts/*.woff2`. An entry is a name first: one that
+names a file, as `a[1].png` may, is that file, and a pattern only when it
+names none. A key it does not have is refused by name. A link that leads
+out of the directory is refused.
 
 `platen pack INPUT` prints the one JSON request an input makes, what
 render would send, for curl or another language's tests. It asks no
@@ -315,7 +317,8 @@ $ platen pack from-json --compact > request.json
 
 `format`, `page` and `scale` are how a document is asked for, not part
 of a template: unpack leaves them out and says so. A file name in a
-request that would leave the directory writes nothing at all.
+request that would leave the directory writes nothing at all, and so do
+two names a disk that ignores case takes for one (`a.png`, `A.png`).
 
 ## Hold a document in CI: platen test
 

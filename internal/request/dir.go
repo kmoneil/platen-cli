@@ -363,22 +363,11 @@ func (d dir) badEntry(entry, why string) error {
 }
 
 // entry is the files one entry of the list names, among all the
-// directory's that travel: those a pattern matches, or the file of that
-// name, or every file under the directory of that name.
+// directory's that travel: the file of that name, or every file under the
+// directory of that name, or else those it matches as a pattern. A name
+// is taken as it is first, so a file named a[1].png is listed by its name.
 func (d dir) entry(all []File, entry string) ([]File, error) {
 	var found []File
-	if strings.ContainsAny(entry, "*?[") {
-		for _, f := range all {
-			ok, err := path.Match(entry, f.Name)
-			if err != nil {
-				return nil, d.badEntry(entry, "which is not a pattern: "+err.Error())
-			}
-			if ok {
-				found = append(found, f)
-			}
-		}
-		return found, nil
-	}
 	for _, f := range all {
 		if f.Name == entry || strings.HasPrefix(f.Name, entry+"/") {
 			found = append(found, f)
@@ -389,7 +378,19 @@ func (d dir) entry(all []File, entry string) ([]File, error) {
 	}
 	// Named outright, so it travels even where a file of its kind is
 	// passed over.
-	return d.named(entry)
+	if found, err := d.named(entry); err != nil || len(found) > 0 || !strings.ContainsAny(entry, "*?[") {
+		return found, err
+	}
+	for _, f := range all {
+		ok, err := path.Match(entry, f.Name)
+		if err != nil {
+			return nil, d.badEntry(entry, "which is no file, and not a pattern: "+err.Error())
+		}
+		if ok {
+			found = append(found, f)
+		}
+	}
+	return found, nil
 }
 
 // named is a file or a directory of the template directory that the list

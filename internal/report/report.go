@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 )
@@ -434,9 +435,10 @@ func eachLine(s string) string {
 // name, and a message may quote the document, so either can hold a
 // newline, which would break the one-line-each shape, or an escape
 // sequence, which a terminal would obey. Each control character is written
-// out as Go would quote it.
+// out as Go would quote it, and so is a byte that is not UTF-8: a file's
+// name need not be, and a lone 0x9b is a control to some terminals.
 func oneLine(s string) string {
-	clean := true
+	clean := utf8.ValidString(s)
 	for _, r := range s {
 		if isControl(r) {
 			clean = false
@@ -447,8 +449,11 @@ func oneLine(s string) string {
 		return s
 	}
 	var b strings.Builder
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
 		switch {
+		case r == utf8.RuneError && size == 1:
+			fmt.Fprintf(&b, `\x%02x`, s[i])
 		case r == '\n':
 			b.WriteString(`\n`)
 		case r == '\r':
@@ -460,6 +465,7 @@ func oneLine(s string) string {
 		default:
 			b.WriteRune(r)
 		}
+		i += size
 	}
 	return b.String()
 }

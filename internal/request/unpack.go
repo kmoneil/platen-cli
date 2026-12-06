@@ -141,16 +141,8 @@ func (u *unpacker) files() (parts []Part, listed bool, err error) {
 			return nil, false, u.bad("file %d of `files` must have a `name` and its `data` in base64", i+1)
 		}
 		name := *f.Name
-		if err := validName(name); err != nil {
-			return nil, false, &Error{
-				Exit: exitcode.File, Code: report.CodeFileOutside, Title: "A file's name leaves the directory",
-				Detail: fmt.Sprintf("%s: `files` has %q, and %s", u.shown, name, err),
-				Hint:   nothingWritten, File: u.shown,
-			}
-		}
-		switch name {
-		case templateFile, styleFile, dataFile, configFile:
-			return nil, false, u.bad("it has a file named %s, which in a template directory is a part of the request and not a file of it", name)
+		if err := u.fileName(name); err != nil {
+			return nil, false, err
 		}
 		if seen[name] {
 			return nil, false, u.bad("it has two files named %s", name)
@@ -167,16 +159,73 @@ func (u *unpacker) files() (parts []Part, listed bool, err error) {
 		parts = append(parts, Part{name, data})
 	}
 	sort.Slice(parts, func(i, j int) bool { return parts[i].Name < parts[j].Name })
+	if err := u.clash(parts); err != nil {
+		return nil, false, err
+	}
+	return parts, listed, nil
+}
+
+// fileName checks one file's name: that it stays in the directory, and
+// is not, or is not under, a part of the request, as a disk that ignores
+// case reads it too.
+func (u *unpacker) fileName(name string) error {
+	if err := validName(name); err != nil {
+		return &Error{
+			Exit: exitcode.File, Code: report.CodeFileOutside, Title: "A file's name leaves the directory",
+			Detail: fmt.Sprintf("%s: `files` has %q, and %s", u.shown, name, err),
+			Hint:   nothingWritten, File: u.shown,
+		}
+	}
+	top, _, _ := strings.Cut(name, "/")
+	for _, part := range []string{templateFile, styleFile, dataFile, configFile} {
+		switch {
+		case name == part:
+			return u.bad("it has a file named %s, which in a template directory is a part of the request and not a file of it", name)
+		case strings.EqualFold(name, part):
+			return u.bad("it has a file named %s, which a disk that ignores case, as macOS's and Windows's do, takes for %s, a part of the request", name, part)
+		case strings.EqualFold(top, part):
+			return u.bad("it has a file named %s, under %s, which in a template directory is a part of the request and not a directory", name, top)
+		}
+	}
+	return nil
+}
+
+// clash is the error for two of the files, sorted by name, that cannot
+// both be written: one under the other, or one file to a disk that ignores
+// case. Sorted, a directory's name comes before what is under it, though
+// not always right before (a.b sorts between a and a/c), and with case
+// ignored, anywhere.
+func (u *unpacker) clash(parts []Part) error {
 	for i := 1; i < len(parts); i++ {
-		// Sorted, a directory's name comes before what is under it,
-		// though not always right before: a.b sorts between a and a/c.
 		for j := 0; j < i; j++ {
-			if strings.HasPrefix(parts[i].Name, parts[j].Name+"/") {
-				return nil, false, u.bad("%s is a file, and %s is under it", parts[j].Name, parts[i].Name)
+			a, b := parts[j].Name, parts[i].Name
+			switch same, under := onDisk(a, b); {
+			case same:
+				return u.bad("it has files named %s and %s, which a disk that ignores case, as macOS's and Windows's do, holds as one", a, b)
+			case under:
+				return u.bad("%s is a file, and %s is under it", a, b)
+			}
+			if _, under := onDisk(b, a); under {
+				return u.bad("%s is a file, and %s is under it", b, a)
 			}
 		}
 	}
-	return parts, listed, nil
+	return nil
+}
+
+// onDisk is how two names of files meet on a disk that ignores case: the
+// same file, or b under a file a, which cannot both be written.
+func onDisk(a, b string) (same, under bool) {
+	as, bs := strings.Split(a, "/"), strings.Split(b, "/")
+	if len(as) > len(bs) {
+		return false, false
+	}
+	for i := range as {
+		if !strings.EqualFold(as[i], bs[i]) {
+			return false, false
+		}
+	}
+	return len(as) == len(bs), len(as) < len(bs)
 }
 
 // passedOver is whether a template directory's walk leaves a file of this

@@ -250,13 +250,20 @@ func TestPlatenJSONListsWhichFilesTravel(t *testing.T) {
 		"t/terms.pdf":         "%PDF",
 		"t/samples/one.json":  "{}",
 		"t/.well-known/a.txt": "W",
+		"t/a[1].png":          "1",
+		"t/a1.png":            "2",
+		"t/.b[2].png":         "3",
 	}
 	cases := []struct {
 		list string
 		want []string // the names that travel
 	}{
 		{`["logo.png"]`, []string{"logo.png"}},
-		{`["*.png"]`, []string{"draft.png", "logo.png"}},
+		{`["*.png"]`, []string{"a1.png", "a[1].png", "draft.png", "logo.png"}},
+		// A name is taken as it is when a file has it, and as a pattern
+		// when none does (t21: unpack lists a[1].png by its name).
+		{`["a[1].png"]`, []string{"a[1].png"}},
+		{`[".b[2].png", "a[12].png"]`, []string{".b[2].png", "a1.png"}},
 		{`["fonts/*.woff2", "logo.png"]`, []string{"fonts/a.woff2", "fonts/b.woff2", "logo.png"}},
 		// A directory is taken whole, with or without its slash.
 		{`["fonts"]`, []string{"fonts/a.woff2", "fonts/b.woff2", "fonts/readme.txt"}},
@@ -300,7 +307,7 @@ func TestPlatenJSONTakesOnlyWhatItKnows(t *testing.T) {
 		{`{"files": ["*.gif"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"*.gif\", which is no file in t"},
 		// A star does not cross a slash.
 		{`{"files": ["*.woff2"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"*.woff2\", which is no file in t"},
-		{`{"files": ["[a"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"[a\", which is not a pattern: syntax error in pattern"},
+		{`{"files": ["[a"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"[a\", which is no file, and not a pattern: syntax error in pattern"},
 		{`{"files": ["../secret.txt"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"../secret.txt\", and a file's name cannot leave the directory with `..`"},
 		{`{"files": ["fonts\\a.woff2"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"fonts\\\\a.woff2\", and a file's name is written with forward slashes, as fonts/a.woff2"},
 		{`{"files": ["C:\\Users\\k\\logo.png"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"C:\\\\Users\\\\k\\\\logo.png\", and a file's name is written with forward slashes, as C:/Users/k/logo.png"},

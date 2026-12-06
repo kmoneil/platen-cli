@@ -188,6 +188,12 @@ func TestUnpackOfAHostileRequestWritesNothing(t *testing.T) {
 		`{"html":"<p>","files":[{"name":"style.css","data":"TA=="}]}`: "it has a file named style.css, which in a template directory is a part of the request and not a file of it",
 		`{"html":"<p>","files":[{"name":"a","data":"TA=="},{"name":"a","data":"TA=="}]}`:                            "it has two files named a",
 		`{"html":"<p>","files":[{"name":"a/b","data":"TA=="},{"name":"a.b","data":""},{"name":"a","data":"TA=="}]}`: "a is a file, and a/b is under it",
+		// Found writing the fuzz targets (t21): each of these wrote a file
+		// or two and then failed, or wrote one file over another.
+		`{"html":"<p>","files":[{"name":"template.html/x","data":""}]}`:                    "it has a file named template.html/x, under template.html, which in a template directory is a part of the request and not a directory",
+		`{"html":"<p>","files":[{"name":"Style.CSS","data":""}]}`:                          "it has a file named Style.CSS, which a disk that ignores case, as macOS's and Windows's do, takes for style.css, a part of the request",
+		`{"html":"<p>","files":[{"name":"a.png","data":""},{"name":"A.png","data":""}]}`:   "it has files named A.png and a.png, which a disk that ignores case, as macOS's and Windows's do, holds as one",
+		`{"html":"<p>","files":[{"name":"IMG","data":""},{"name":"img/a.png","data":""}]}`: "IMG is a file, and img/a.png is under it",
 	} {
 		dir := files(t, map[string]string{"r.json": req})
 		r := offline(dir).run(table, "unpack", "r.json", "-d", "t")

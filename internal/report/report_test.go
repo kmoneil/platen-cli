@@ -384,7 +384,8 @@ func TestOneLine(t *testing.T) {
 		"\x00\x7f":         `\x00\x7f`,
 		"csi \u009b0m":     `csi \x9b0m`,
 		"":                 "",
-		"not\xffutf8\x1b!": "not�utf8\\x1b!",
+		"not\xffutf8\x1b!": "not\\xffutf8\\x1b!",
+		"not\xffutf8":      "not\\xffutf8",
 	}
 	for in, want := range cases {
 		if got := oneLine(in); got != want {

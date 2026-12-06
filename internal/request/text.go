@@ -33,10 +33,12 @@ func notUTF8(data []byte, shown, title string) error {
 		e.Detail = shown + " is UTF-16 text"
 		return e
 	}
-	at := firstInvalid(data)
-	line, col := lineColumn(data, at)
+	// Counted as an editor counts, which shows no mark at the start.
+	text := bytes.TrimPrefix(data, bom)
+	at := firstInvalid(text)
+	line, col := lineColumn(text, at)
 	e.Line, e.Column = &line, &col
-	e.Detail = fmt.Sprintf("%s, line %d, column %d: the byte 0x%02x is not UTF-8", shown, line, col, data[at])
+	e.Detail = fmt.Sprintf("%s, line %d, column %d: the byte 0x%02x is not UTF-8", shown, line, col, text[at])
 	return e
 }
 

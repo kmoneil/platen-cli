@@ -15,6 +15,10 @@
 #   make examples
 #                rewrite internal/examples/data from the server (by hand: it
 #                validates each, which spends none of the day)
+#   make fuzz [FUZZTIME=30s]
+#                each fuzz target in turn for FUZZTIME (their seeds run in
+#                make test); a campaign of them runs on puffball (the fuzz
+#                doc on the board)
 
 INFO := github.com/kmoneil/platen-cli/internal/buildinfo
 
@@ -37,7 +41,7 @@ TOOLS := \
 	golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) \
 	github.com/uudashr/gocognit/cmd/gocognit@$(GOCOGNIT_VERSION)
 
-.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean record examples
+.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean record examples fuzz
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/platen ./cmd/platen
@@ -104,3 +108,14 @@ record:
 # same bytes.
 examples:
 	go run ./tools/genexamples
+
+# Each fuzz target in turn, FUZZTIME each. An input that fails is kept in
+# the package's testdata/fuzz/FuzzX/, where make test runs it from then on.
+FUZZTIME ?= 30s
+fuzz:
+	@set -e; for pkg in $$(go list ./...); do \
+		for target in $$(go test -list '^Fuzz' $$pkg | grep '^Fuzz' || true); do \
+			echo "== $$pkg $$target"; \
+			go test $$pkg -run '^$$' -fuzz "^$$target\$$" -fuzztime $(FUZZTIME); \
+		done; \
+	done
