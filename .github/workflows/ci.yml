@@ -1,0 +1,76 @@
+# The gate on every push and pull request: all of `make ci` on Linux, the
+# tests under the next Go minor there too (`make test-next`), and the
+# tests on macOS and Windows, where paths, the config directory, file
+# modes, replacing a file and links differ. Nothing here calls the live
+# API: the tests answer with recordings from a fake server, and `make
+# record` and `make examples` are run by hand.
+#
+# The module has no dependencies and so no go.sum: the cache is keyed on
+# go.mod, for the Go version, and the Makefile, for the tools' versions.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: make ci (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            Makefile
+      # staticcheck, govulncheck and gocognit at the versions the Makefile pins.
+      - run: make tools
+      - run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: make ci
+
+  test:
+    name: tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - run: go test -race ./...
+
+  next:
+    name: tests (linux, next Go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            Makefile
+      # The Makefile names the next Go minor (GO_NEXT), and GOTOOLCHAIN
+      # fetches it: a newer standard library may change what platen does
+      # when built with it, and `go install` builds with whatever Go is
+      # installed.
+      - run: make test-next
