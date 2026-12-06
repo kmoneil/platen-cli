@@ -19,9 +19,10 @@ func offline(dir string) *world {
 // pack of unpack of a request is the request, after the one normalisation
 // pack makes: for every example built in, byte for byte.
 func TestPackOfUnpackIsTheRequest(t *testing.T) {
-	for _, e := range examples.All() {
+	for _, e := range examples.Builtin() {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "request.json"), examples.Request(e), 0o644); err != nil {
+		raw, _ := examples.Request(e.Slug)
+		if err := os.WriteFile(filepath.Join(dir, "request.json"), raw, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		w := offline(dir)
@@ -286,19 +287,19 @@ func TestExamplesIntoADirectoryThenValidate(t *testing.T) {
 	dir := t.TempDir()
 	w := offline(dir)
 	r := w.run(table, "examples", "page-numbers", "-d", "pn/", "--no-retry")
-	if r.code != exitOK || r.stdout != "pn\n" || !strings.Contains(r.stderr, "so this is the one built into platen") {
+	if r.code != exitOK || r.stdout != "pn\n" || !strings.Contains(r.stderr, "so these are the ones built into platen") {
 		t.Fatalf("%+v", r)
 	}
 	if got := listing(t, dir); got != "pn/platen.json pn/template.html" {
 		t.Errorf("written: %s", got)
 	}
 	s := serveRecordings(t, "validate_clean")
-	e, _ := examples.Find("page-numbers")
+	pageNumbers, _ := examples.Request("page-numbers")
 	if r := in(s, dir).run(table, "validate", "pn"); r.code != exitOK || r.stdout != "valid, 1 page\n" {
 		t.Errorf("validate: %+v", r)
 	}
 	// What validate sent is the example, as pack normalises it.
-	if err := os.WriteFile(filepath.Join(dir, "e.json"), examples.Request(e), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "e.json"), pageNumbers, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if want := w.run(table, "pack", "e.json", "--compact"); s.sent[0].body+"\n" != want.stdout {

@@ -57,7 +57,7 @@ failure, with nothing made and nothing counted.
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png` |
 | `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted |
-| `platen examples` | the starters and the print CSS examples to start from; `-d DIR` writes one as files |
+| `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
 | `platen capabilities` | what the server draws, and each plan's limits, a section at a time |

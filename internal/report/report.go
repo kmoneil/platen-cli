@@ -191,6 +191,7 @@ const (
 type Example struct {
 	Slug  string `json:"slug"`
 	Group string `json:"group"`
+	Name  string `json:"name"`
 	About string `json:"about"`
 	Pages int    `json:"pages"`
 }

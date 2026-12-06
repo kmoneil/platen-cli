@@ -245,17 +245,20 @@ a warning is `not valid` (exit 5).
 ## Start from an example: platen examples
 
 `platen examples` lists them: the name, the group, the pages it draws,
-and what it shows. There are two groups.
+and what it shows. The list is the server's, so an example it adds is
+there with no new platen. There are three groups, and each name is one
+example's, whatever its group.
 
 - A starter is a whole document of a kind, a template and its data:
   `invoice`, `receipt`, `statement`, `certificate`, `ticket`, `label`,
   `contract`, `report`.
-- A docs example is a small document that shows one thing print CSS
-  does: `docs/page-numbers`, `docs/running-header`, `docs/first-page`,
-  `docs/page-breaks`, `docs/table-header`, `docs/footnotes`,
-  `docs/named-page`, and `docs/codes` for QR codes and barcodes. The
-  bare name finds one when no starter has it, so `page-numbers` is
-  enough, and `invoice` is the starter.
+- A template example is a small document that shows the template
+  language at work: `invoice-de`, amounts written for a German reader
+  because the request says `de`, and `codes`, a QR code, a barcode and
+  a chart, each drawn by a filter.
+- A print example is a small document that shows one thing CSS for
+  print does: `page-numbers`, `running-header`, `first-page`,
+  `page-breaks`, `table-header`, `footnotes`, `named-page`.
 
 ```console
 $ platen examples page-numbers -d page-numbers
@@ -270,9 +273,9 @@ piped.pdf
 `platen examples NAME` prints the request as JSON; `-d DIR` writes it
 as files to edit, which is the form to work in. A directory that is not
 empty is refused unless `--force`. Each example validates with nothing
-to warn about. They come from the server, kept for an hour, and count
-toward no limit; with no network the copy built into platen stands in,
-and stderr says so.
+to warn about. The list and each request come from the server, kept for
+an hour, and count toward no limit; with no network the copy built into
+platen stands in, and stderr says so.
 
 ## A template as files: platen pack
 

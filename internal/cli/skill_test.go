@@ -186,11 +186,12 @@ func serveTheGuide(t *testing.T) string {
 			HTML string `json:"html"`
 		}
 		_ = json.Unmarshal(body, &sent)
-		for _, e := range examples.All() {
+		for _, e := range examples.Builtin() {
 			var own struct {
 				HTML string `json:"html"`
 			}
-			if json.Unmarshal(examples.Request(e), &own) == nil && own.HTML == sent.HTML {
+			raw, _ := examples.Request(e.Slug)
+			if json.Unmarshal(raw, &own) == nil && own.HTML == sent.HTML {
 				return e.Pages
 			}
 		}
@@ -205,19 +206,21 @@ func serveTheGuide(t *testing.T) string {
 		switch {
 		case r.URL.Path == "/v1/capabilities":
 			name = "capabilities"
+		case r.URL.Path == "/v1/examples":
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			_, _ = w.Write(examples.BuiltinList())
+			return
 		case strings.HasPrefix(r.URL.Path, "/templates/"), strings.HasPrefix(r.URL.Path, "/docs/examples/"):
-			slug := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/templates/"), "/docs/examples/"), ".json")
-			if strings.HasPrefix(r.URL.Path, "/docs/") {
-				slug = "docs/" + slug
-			}
-			e, ok := examples.Find(slug)
-			if !ok {
+			i := slices.IndexFunc(examples.Builtin(), func(e examples.Example) bool { return e.Request == r.URL.Path })
+			if i < 0 {
 				http.NotFound(w, r)
 				return
 			}
+			raw, _ := examples.Request(examples.Builtin()[i].Slug)
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "public, max-age=3600")
-			_, _ = w.Write(examples.Request(e))
+			_, _ = w.Write(raw)
 			return
 		case validate && bytes.Contains(body, []byte("{% if invoice.paid %}Paid</p>")):
 			name = "validate_invalid"
@@ -455,13 +458,13 @@ func TestEveryCodeTheGuideNamesExistsWithItsExit(t *testing.T) {
 func TestEveryExampleTheGuideNamesExists(t *testing.T) {
 	topic, _ := skill.Topic("print")
 	for _, m := range regexp.MustCompile("\\(`([a-z-]+)`\\)").FindAllStringSubmatch(topic, -1) {
-		if _, ok := examples.Find(m[1]); !ok {
-			t.Errorf("the print topic points at the example %s, which is not one", m[1])
+		if e, ok := examples.Builtin().Find(m[1]); !ok || e.Group != "print" {
+			t.Errorf("the print topic points at the example %s, which is not one of the print group", m[1])
 		}
 	}
 	list, _ := skill.Topic("examples")
-	for _, e := range examples.All() {
-		if e.Slug != "docs/invoice" && !strings.Contains(list, "`"+e.Slug+"`") {
+	for _, e := range examples.Builtin() {
+		if !strings.Contains(list, "`"+e.Slug+"`") {
 			t.Errorf("the examples topic does not name %s", e.Slug)
 		}
 	}
