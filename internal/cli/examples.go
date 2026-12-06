@@ -36,10 +36,21 @@ var examplesCommand = Command{
 		"kept in the user's cache directory for as long as it says (an hour), and\n" +
 		"asking for one counts toward no limit. When the server cannot be asked,\n" +
 		"the copy built into platen stands in, and stderr says so: it needs no\n" +
-		"network, and may be older.",
+		"network, and may be older.\n" +
+		"\n" +
+		"-d DIR writes the example as files to edit, a template directory, as\n" +
+		"`platen unpack` does; `platen validate DIR` then checks it.",
 	Bind: func(fs *flag.FlagSet) Run {
+		dir := fs.String("d", "", "write the example into `dir` as a template directory, as `platen unpack` does")
+		force := fs.Bool("force", false, "with -d, write into a directory that is not empty")
 		net := bindNet(fs)
 		return func(ctx context.Context, inv *Invocation) report.Report {
+			if len(inv.Args) == 0 && (*dir != "" || *force) {
+				return inv.usagef("-d writes one example as files: name it, as in `platen examples invoice -d invoice/`")
+			}
+			if *force && *dir == "" {
+				return inv.usagef("--force goes with -d")
+			}
 			switch len(inv.Args) {
 			case 0:
 				return listExamples()
@@ -59,8 +70,15 @@ var examplesCommand = Command{
 			}
 			raw, note := exampleRequest(ctx, inv, c, e)
 			out := report.Report{Examples: []report.Example{report.Example(e)}, Request: raw, Text: string(raw)}
-			if note != "" {
-				out.Aside = "platen examples: " + note + "\n"
+			if *dir != "" {
+				out = unpackInto(inv, raw, e.Slug, *dir, *force)
+				if out.Error == nil {
+					out.Examples = []report.Example{report.Example(e)}
+				}
+			}
+			if note != "" && out.Error == nil {
+				// An error's own lines are what stderr carries.
+				out.Aside = "platen examples: " + note + "\n" + out.Aside
 			}
 			return out
 		}

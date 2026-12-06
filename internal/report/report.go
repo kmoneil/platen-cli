@@ -64,7 +64,7 @@ type Report struct {
 	// Examples is `examples`': the list, or the one that was named.
 	Examples []Example `json:"examples,omitempty"`
 	// Request is a request as it would be sent: an example's, from
-	// `examples NAME`.
+	// `examples NAME`, or the one `pack` made.
 	Request json.RawMessage `json:"request,omitempty"`
 
 	// Build is `version`'s answer.
@@ -85,7 +85,8 @@ type Report struct {
 type Output struct {
 	// Path is where it was written, as the path was given; "-" for stdout.
 	Path string `json:"path"`
-	// Format is "pdf" or "png".
+	// Format is "pdf" or "png"; "" for a file of a template directory
+	// that `unpack` wrote.
 	Format string `json:"format"`
 	Bytes  int64  `json:"bytes"`
 	// Pages is how many pages the document has, whichever was written.

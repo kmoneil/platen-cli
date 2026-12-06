@@ -130,6 +130,8 @@ var table = []Command{
 	renderCommand,
 	validateCommand,
 	examplesCommand,
+	packCommand,
+	unpackCommand,
 	versionCommand,
 	helpCommand,
 }

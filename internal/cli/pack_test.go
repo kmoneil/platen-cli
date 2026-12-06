@@ -1,0 +1,325 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kmoneil/platen-cli/internal/api"
+	"github.com/kmoneil/platen-cli/internal/examples"
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+)
+
+// offline is a world with no server to ask, working in dir.
+func offline(dir string) *world {
+	return &world{env: map[string]string{api.EnvBaseURL: "http://127.0.0.1:9"}, dir: dir}
+}
+
+// pack of unpack of a request is the request, after the one normalisation
+// pack makes: for every example built in, byte for byte.
+func TestPackOfUnpackIsTheRequest(t *testing.T) {
+	for _, e := range examples.All() {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "request.json"), examples.Request(e), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		w := offline(dir)
+		if r := w.run(table, "unpack", "request.json", "-d", "t"); r.code != exitOK || r.stdout != "t\n" || r.stderr != "" {
+			t.Errorf("%s: unpack: %+v", e.Slug, r)
+			continue
+		}
+		want := w.run(table, "pack", "request.json")
+		got := w.run(table, "pack", "t")
+		if got.code != exitOK || got.stdout != want.stdout || got.stdout == "" {
+			t.Errorf("%s: pack of the directory is not the request:\n%s\nwant:\n%s", e.Slug, got.stdout, want.stdout)
+		}
+		// And a second trip changes nothing.
+		if err := os.WriteFile(filepath.Join(dir, "again.json"), []byte(got.stdout), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		w.run(table, "unpack", "again.json", "-d", "t2")
+		if again := w.run(table, "pack", "t2"); again.stdout != got.stdout {
+			t.Errorf("%s: a second trip changed it", e.Slug)
+		}
+	}
+}
+
+func TestPackPrintsWhatRenderWouldSend(t *testing.T) {
+	dir := files(t, invoiceTree)
+	w := offline(dir)
+	r := w.run(table, "pack", "invoice", "--compact")
+	if r.code != exitOK || r.stdout != invoiceRequest+"\n" || r.stderr != "" {
+		t.Errorf("--compact: %+v", r)
+	}
+	r = w.run(table, "pack", "invoice/")
+	want := "{\n" +
+		"  \"html\": \"<h1>Invoice {{ invoice.number }}</h1>\\n\",\n" +
+		"  \"data\": {\n    \"invoice\": {\n      \"number\": 42\n    }\n  },\n" +
+		"  \"files\": [\n    {\n      \"name\": \"logo.png\",\n      \"data\": \"TA==\"\n    }\n  ],\n" +
+		"  \"document\": {\n    \"created_at\": \"2026-12-03T09:00:00Z\"\n  }\n}\n"
+	if r.stdout != want {
+		t.Errorf("got:\n%s\nwant:\n%s", r.stdout, want)
+	}
+	// Any input shape, any of the input's options; < > and & as written.
+	loose := files(t, map[string]string{"a.html": "<p>Tom & Jerry</p>", "d.json": `{"n": 1.50}`})
+	r = offline(loose).run(table, "pack", "a.html", "--data", "d.json", "--locale", "de-CH", "--strict", "--compact")
+	if r.stdout != `{"html":"<p>Tom & Jerry</p>","data":{"n":1.50},"locale":"de-CH","strict":true}`+"\n" {
+		t.Errorf("a document with options: %s", r.stdout)
+	}
+	r = w.run(table, "pack", "invoice", "--json")
+	if !strings.HasSuffix(r.stdout, `"error":null,"request":`+invoiceRequest+"}\n") {
+		t.Errorf("--json: %s", r.stdout)
+	}
+	// What is wrong with the input is said as render says it.
+	bad := files(t, map[string]string{"t/template.html": "<p>", "t/data.json": "[1]"})
+	r = offline(bad).run(table, "pack", "t")
+	if r.code != exitcode.MalformedInput.Int() || r.stdout != "" || !strings.Contains(r.stderr, "platen pack: The data is not a JSON object: t/data.json holds a list") {
+		t.Errorf("bad data: %+v", r)
+	}
+	if r := w.run(table, "pack"); r.code != exitUsage || !strings.Contains(r.stderr, "needs the template to pack") {
+		t.Errorf("no input: %+v", r)
+	}
+}
+
+func TestUnpackWritesEachPartAsAFile(t *testing.T) {
+	const req = `{
+  "scale": 0.5, "format": "png", "page": 2, "tempalte_id": "t_1",
+  "html": "<h1>{{ a }}</h1>\n<p>caf\u00e9 & co</p>\n",
+  "css": "h1 { color: red }\n",
+  "data": {"a": 1.50, "id": 9007199254740993123, "s": "\u00e9"},
+  "locale": "de-CH", "time_zone": "Europe/Zurich", "strict": true,
+  "document": {"created_at": "2026-12-03T09:00:00Z"},
+  "files": [
+    {"name": "logo.png", "data": "TA==", "content_type": "image/png"},
+    {"name": "fonts/brand.woff2", "data": "d09GMg=="}
+  ]
+}`
+	dir := files(t, map[string]string{"quote.json": req})
+	w := offline(dir)
+	r := w.run(table, "unpack", "quote.json")
+	wantErr := "platen unpack: left out format, page, scale, tempalte_id, the content_type of logo.png: a template directory has no place for them\n"
+	if r.code != exitOK || r.stdout != "quote\n" || r.stderr != wantErr {
+		t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	for name, want := range map[string]string{
+		"template.html":     "<h1>{{ a }}</h1>\n<p>café & co</p>\n",
+		"style.css":         "h1 { color: red }\n",
+		"data.json":         "{\n  \"a\": 1.50,\n  \"id\": 9007199254740993123,\n  \"s\": \"\\u00e9\"\n}\n",
+		"platen.json":       "{\n  \"locale\": \"de-CH\",\n  \"time_zone\": \"Europe/Zurich\",\n  \"document\": {\n    \"created_at\": \"2026-12-03T09:00:00Z\"\n  },\n  \"strict\": true\n}\n",
+		"logo.png":          "L",
+		"fonts/brand.woff2": "wOF2",
+	} {
+		got, err := os.ReadFile(filepath.Join(dir, "quote", filepath.FromSlash(name)))
+		if err != nil || string(got) != want {
+			t.Errorf("%s: %q, %v\nwant %q", name, got, err, want)
+		}
+	}
+	if got := listing(t, filepath.Join(dir, "quote")); got != "data.json fonts/brand.woff2 logo.png platen.json style.css template.html" {
+		t.Errorf("written: %s", got)
+	}
+	// What pack makes of it is the request without what was left out.
+	r = w.run(table, "pack", "quote", "--compact")
+	want := `{"html":"<h1>{{ a }}</h1>\n<p>café & co</p>\n","css":"h1 { color: red }\n","data":{"a":1.50,"id":9007199254740993123,"s":"\u00e9"},` +
+		`"locale":"de-CH","time_zone":"Europe/Zurich","files":[{"name":"fonts/brand.woff2","data":"d09GMg=="},{"name":"logo.png","data":"TA=="}],` +
+		`"strict":true,"document":{"created_at":"2026-12-03T09:00:00Z"}}` + "\n"
+	if r.stdout != want {
+		t.Errorf("packed again:\n%s\nwant:\n%s", r.stdout, want)
+	}
+
+	// From stdin, into -d; --json lists each file written.
+	w.stdin = `{"html":"<p>"}`
+	r = w.run(table, "unpack", "-", "-d", "deep/er/t/", "--json")
+	if r.code != exitOK || !strings.Contains(r.stdout, `"outputs":[{"path":"deep/er/t/template.html","format":"","bytes":3,`) {
+		t.Errorf("stdin: %+v", r)
+	}
+	if got := listing(t, filepath.Join(dir, "deep")); got != "er/t/template.html" {
+		t.Errorf("only what the request has is written: %s", got)
+	}
+}
+
+// A file the directory's walk would pass over is listed in platen.json,
+// so it still travels.
+func TestUnpackListsFilesThatWouldBePassedOver(t *testing.T) {
+	const req = `{"html":"<p>","files":[{"name":"terms.pdf","data":"JVBERg=="},{"name":"logo.png","data":"TA=="},{"name":"samples/x.json","data":"e30="},{"name":".well-known/a","data":"YQ=="}]}`
+	dir := files(t, map[string]string{"r.json": req})
+	w := offline(dir)
+	if r := w.run(table, "unpack", "r.json", "-d", "t"); r.code != exitOK {
+		t.Fatalf("%+v", r)
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "t", "platen.json"))
+	if want := "{\n  \"files\": [\n    \".well-known/a\",\n    \"logo.png\",\n    \"samples/x.json\",\n    \"terms.pdf\"\n  ]\n}\n"; string(got) != want {
+		t.Errorf("platen.json:\n%s", got)
+	}
+	r := w.run(table, "pack", "t", "--compact")
+	want := `{"html":"<p>","files":[{"name":".well-known/a","data":"YQ=="},{"name":"logo.png","data":"TA=="},{"name":"samples/x.json","data":"e30="},{"name":"terms.pdf","data":"JVBERg=="}]}` + "\n"
+	if r.stdout != want {
+		t.Errorf("packed again:\n%s\nwant:\n%s", r.stdout, want)
+	}
+}
+
+// A request from a stranger writes nothing outside the directory, and
+// nothing at all when any name would.
+func TestUnpackOfAHostileRequestWritesNothing(t *testing.T) {
+	for _, name := range []string{"../evil.txt", "a/../../evil.txt", "/tmp/evil.txt", `C:\evil.txt`, "C:/evil.txt", `a\b.txt`, "", "a//b", "./a", "a/"} {
+		quoted := strings.ReplaceAll(name, `\`, `\\`)
+		req := `{"html":"<p>","css":"p{}","files":[{"name":"ok.png","data":"TA=="},{"name":"` + quoted + `","data":"TA=="}]}`
+		dir := files(t, map[string]string{"in/r.json": req})
+		r := offline(filepath.Join(dir, "in")).run(table, "unpack", "r.json", "-d", "t")
+		if r.code != exitcode.File.Int() || r.stdout != "" || !strings.Contains(r.stderr, "(file_outside)\nat r.json\nnothing was written\n") ||
+			!strings.HasPrefix(r.stderr, "platen unpack: A file's name leaves the directory: r.json: `files` has ") {
+			t.Errorf("%q: %+v", name, r)
+		}
+		if got := listing(t, dir); got != "in/r.json" {
+			t.Errorf("%q: written: %s", name, got)
+		}
+	}
+	// Others that cannot be a directory, each with nothing written.
+	for req, want := range map[string]string{
+		`{"css":"p{}"}`:                                               "it has no `html`, and a template directory is a document and what goes with it",
+		`{"html":7}`:                                                  "`html` is a number, and must be a string",
+		`{"html":"<p>","data":[1]}`:                                   "`data` is a list, and must be an object",
+		`{"html":"<p>","strict":1}`:                                   "`strict` is a number, and must be true or false",
+		`{"html":"<p>","locale":[]}`:                                  "`locale` is a list, and must be a string",
+		`{"html":"<p>","files":{}}`:                                   "`files` must be a list of files, each a `name` and its `data` in base64",
+		`{"html":"<p>","files":[{"name":"a.png"}]}`:                   "file 1 of `files` must have a `name` and its `data` in base64",
+		`{"html":"<p>","files":[{"name":"a.png","data":"***"}]}`:      "the `data` of a.png is not base64",
+		`{"html":"<p>","files":[{"name":"style.css","data":"TA=="}]}`: "it has a file named style.css, which in a template directory is a part of the request and not a file of it",
+		`{"html":"<p>","files":[{"name":"a","data":"TA=="},{"name":"a","data":"TA=="}]}`:                            "it has two files named a",
+		`{"html":"<p>","files":[{"name":"a/b","data":"TA=="},{"name":"a.b","data":""},{"name":"a","data":"TA=="}]}`: "a is a file, and a/b is under it",
+	} {
+		dir := files(t, map[string]string{"r.json": req})
+		r := offline(dir).run(table, "unpack", "r.json", "-d", "t")
+		if r.code != exitcode.MalformedInput.Int() || r.stderr != "platen unpack: The request cannot be unpacked: r.json: "+want+" (malformed_input)\nat r.json\nnothing was written\n" {
+			t.Errorf("%s: exit %d, stderr:\n%s", req, r.code, r.stderr)
+		}
+		if got := listing(t, dir); got != "r.json" {
+			t.Errorf("%s: written: %s", req, got)
+		}
+	}
+	dir := files(t, map[string]string{"r.json": "{\n  \"html\": \"<p>\",\n}"})
+	r := offline(dir).run(table, "unpack", "r.json", "-d", "t")
+	if r.code != exitcode.MalformedInput.Int() || !strings.Contains(r.stderr, "r.json, line 3, column 1:") || !strings.HasSuffix(r.stderr, "at r.json:3:1\nnothing was written\n") {
+		t.Errorf("bad JSON: %+v", r)
+	}
+}
+
+func TestUnpackRefusesADirectoryThatIsNotEmpty(t *testing.T) {
+	const req = `{"html":"<p>new</p>","files":[{"name":"img/logo.png","data":"TA=="}]}`
+	dir := files(t, map[string]string{"r.json": req, "t/template.html": "<p>old</p>", "t/notes.txt": "mine"})
+	w := offline(dir)
+	r := w.run(table, "unpack", "r.json", "-d", "t")
+	want := "platen unpack: The directory is not empty: t holds 2 files already, and nothing was written (unwritable_output)\n" +
+		"name a new directory with -d, or add --force to write into this one, replacing files of the same names\n"
+	if r.code != exitcode.File.Int() || r.stdout != "" || r.stderr != want {
+		t.Errorf("exit %d, stderr:\n%s", r.code, r.stderr)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "t", "template.html")); string(got) != "<p>old</p>" {
+		t.Errorf("the file that was there is now %q", got)
+	}
+	// --force writes, says what it replaced, and leaves the rest.
+	r = w.run(table, "unpack", "r.json", "-d", "t", "--force")
+	if r.code != exitOK || r.stdout != "t\n" || r.stderr != "platen unpack: replaced t/template.html\n" {
+		t.Errorf("--force: %+v", r)
+	}
+	if got := listing(t, filepath.Join(dir, "t")); got != "img/logo.png notes.txt template.html" {
+		t.Errorf("after --force: %s", got)
+	}
+	// An empty directory needs no --force; a file where the directory
+	// should be is said.
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := w.run(table, "unpack", "r.json", "-d", "empty"); r.code != exitOK {
+		t.Errorf("an empty directory: %+v", r)
+	}
+	r = w.run(table, "unpack", "r.json", "-d", "r.json")
+	if r.code != exitcode.File.Int() || !strings.Contains(r.stderr, "r.json: it is a file, and a directory is wanted (unwritable_output)") {
+		t.Errorf("a file for -d: %+v", r)
+	}
+}
+
+// With --force a link in the directory is not written through.
+func TestUnpackDoesNotWriteThroughALink(t *testing.T) {
+	const req = `{"html":"<p>","files":[{"name":"img/logo.png","data":"TA=="}]}`
+	dir := files(t, map[string]string{"r.json": req, "t/keep.txt": "x", "elsewhere/keep.txt": "x"})
+	if err := os.Symlink(filepath.Join(dir, "elsewhere"), filepath.Join(dir, "t", "img")); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	r := offline(dir).run(table, "unpack", "r.json", "-d", "t", "--force")
+	if r.code != exitcode.File.Int() || !strings.Contains(r.stderr, "t/img is a link, and t/img/logo.png would be written through it; nothing was written (file_outside)") {
+		t.Errorf("%+v", r)
+	}
+	if got := listing(t, dir); got != "elsewhere/keep.txt r.json t/img t/keep.txt" {
+		t.Errorf("written: %s", got)
+	}
+}
+
+func TestUnpackUsage(t *testing.T) {
+	dir := files(t, map[string]string{"noext": `{"html":"<p>"}`})
+	w := offline(dir)
+	w.stdin = `{"html":"<p>"}`
+	for _, c := range []struct {
+		argv []string
+		want string
+	}{
+		{nil, "takes one REQUEST, a JSON file or - for stdin, and was given 0"},
+		{[]string{"-"}, "a request read from stdin has no name to call the directory: give `-d DIR`"},
+		{[]string{"noext"}, "noext has no extension to take off for the directory's name: give `-d DIR`"},
+	} {
+		r := w.run(table, append([]string{"unpack"}, c.argv...)...)
+		if r.code != exitUsage || !strings.HasPrefix(r.stderr, "platen unpack: "+c.want+"\n") {
+			t.Errorf("unpack %v: %+v", c.argv, r)
+		}
+	}
+	r := w.run(table, "unpack", "nope.json", "-d", "t")
+	if r.code != exitcode.File.Int() || !strings.Contains(r.stderr, "nope.json: no such file or directory (unreadable_input)") {
+		t.Errorf("a request that is not there: %+v", r)
+	}
+	if got := listing(t, dir); got != "noext" {
+		t.Errorf("a mistake wrote something: %s", got)
+	}
+}
+
+// The loop the guide teaches: an example as files, then validate.
+func TestExamplesIntoADirectoryThenValidate(t *testing.T) {
+	dir := t.TempDir()
+	w := offline(dir)
+	r := w.run(table, "examples", "page-numbers", "-d", "pn/", "--no-retry")
+	if r.code != exitOK || r.stdout != "pn\n" || !strings.Contains(r.stderr, "so this is the one built into platen") {
+		t.Fatalf("%+v", r)
+	}
+	if got := listing(t, dir); got != "pn/platen.json pn/template.html" {
+		t.Errorf("written: %s", got)
+	}
+	s := serveRecordings(t, "validate_clean")
+	e, _ := examples.Find("page-numbers")
+	if r := in(s, dir).run(table, "validate", "pn"); r.code != exitOK || r.stdout != "valid, 1 page\n" {
+		t.Errorf("validate: %+v", r)
+	}
+	// What validate sent is the example, as pack normalises it.
+	if err := os.WriteFile(filepath.Join(dir, "e.json"), examples.Request(e), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if want := w.run(table, "pack", "e.json", "--compact"); s.sent[0].body+"\n" != want.stdout {
+		t.Errorf("sent:\n%s\nwant:\n%s", s.sent[0].body, want.stdout)
+	}
+
+	for _, c := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"-d", "x"}, "-d writes one example as files: name it, as in `platen examples invoice -d invoice/`"},
+		{[]string{"invoice", "--force"}, "--force goes with -d"},
+	} {
+		r := w.run(table, append([]string{"examples"}, c.argv...)...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, c.want) {
+			t.Errorf("examples %v: %+v", c.argv, r)
+		}
+	}
+	// A directory that is not empty is refused here as unpack refuses it.
+	r = w.run(table, "examples", "page-numbers", "-d", "pn", "--no-retry")
+	if r.code != exitcode.File.Int() || !strings.Contains(r.stderr, "platen examples: The directory is not empty: pn holds 2 files already") {
+		t.Errorf("a second time: %+v", r)
+	}
+}
