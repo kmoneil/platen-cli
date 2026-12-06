@@ -132,6 +132,7 @@ var table = []Command{
 	examplesCommand,
 	packCommand,
 	unpackCommand,
+	capabilitiesCommand,
 	versionCommand,
 	helpCommand,
 }

@@ -67,6 +67,9 @@ type Report struct {
 	// `examples NAME`, or the one `pack` made.
 	Request json.RawMessage `json:"request,omitempty"`
 
+	// Capabilities is `capabilities`': the server's answer as it came.
+	Capabilities json.RawMessage `json:"capabilities,omitempty"`
+
 	// Build is `version`'s answer.
 	Build *Build `json:"build,omitempty"`
 	// Commands and Exits are `help`'s: the command table, and with no

@@ -354,3 +354,12 @@ func TestLimitsAreKeyedByTheirNames(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// serveBody is a server that gives one answer to everything, and its
+// address.
+func serveBody(t *testing.T, rec apitest.Recording) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { rec.Write(w) }))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
