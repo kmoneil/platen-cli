@@ -3,12 +3,20 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/kmoneil/platen-cli/internal/buildinfo"
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/report"
+)
+
+var (
+	exitOK    = exitcode.OK.Int()
+	exitUsage = exitcode.Usage.Int()
 )
 
 // result is what one run left behind.
@@ -148,13 +156,13 @@ func TestTheTableIsWellFormed(t *testing.T) {
 		if c.Bind == nil {
 			t.Fatalf("%s: no Bind", c.Name)
 		}
-		fs := newFlagSet(c.Name)
+		fs := flag.NewFlagSet(c.Name, flag.ContinueOnError)
 		if c.Bind(fs) == nil {
 			t.Errorf("%s: Bind returned no Run", c.Name)
 		}
 		fs.VisitAll(func(f *flag.Flag) {
-			if f.Name == "help" {
-				t.Errorf("%s declares --help, which every command has already", c.Name)
+			if f.Name == "help" || f.Name == "json" {
+				t.Errorf("%s declares --%s, which every command has already", c.Name, f.Name)
 			}
 			if f.Usage == "" {
 				t.Errorf("%s: option %s says nothing in the help", c.Name, dashed(f.Name))
@@ -178,9 +186,9 @@ func drawTable(got *string) []Command {
 			h := fs.Int("h", 400, "the height in `pixels`")
 			png := fs.Bool("png", false, "draw one page as a PNG")
 			locale := fs.String("locale", "en", "the `name` of a locale")
-			return func(_ context.Context, inv *Invocation) int {
+			return func(_ context.Context, inv *Invocation) report.Report {
 				*got = fmt.Sprintf("o=%s w=%d h=%d png=%t locale=%s args=%q", *out, *w, *h, *png, *locale, inv.Args)
-				return exitOK
+				return report.Report{Text: "drawn\n"}
 			}
 		},
 	}, helpCommand}
@@ -255,6 +263,7 @@ func TestHelpOfACommandListsItsOptions(t *testing.T) {
 		"  -o FILE        write the document to file\n" +
 		"  --png          draw one page as a PNG\n" +
 		"  -w PIXELS      the width in pixels\n" +
+		"  --json         print one JSON object on stdout, and nothing on stderr\n" +
 		"  --help         print this\n"
 	if r.stdout != want {
 		t.Errorf("draw --help:\n got:\n%s\nwant:\n%s", r.stdout, want)
@@ -289,5 +298,213 @@ func TestNearest(t *testing.T) {
 	}
 	if got := didYouMean([]string{"a", "b", "c"}); got != "; did you mean `a`, `b` or `c`?" {
 		t.Errorf("didYouMean of three = %q", got)
+	}
+}
+
+// object is the --json object as a caller would read it.
+type object struct {
+	Platen   int               `json:"platen"`
+	Command  string            `json:"command"`
+	Exit     int               `json:"exit"`
+	Outputs  []json.RawMessage `json:"outputs"`
+	Warnings []json.RawMessage `json:"warnings"`
+	Error    *report.Error     `json:"error"`
+	Build    *report.Build     `json:"build"`
+	Commands []report.Command  `json:"commands"`
+	Exits    []report.Exit     `json:"exits"`
+}
+
+// parseObject checks that a run under --json left one line of JSON on
+// stdout, nothing on stderr, and an exit status that agrees with the
+// object's own.
+func parseObject(t *testing.T, name string, r result) object {
+	t.Helper()
+	if r.stderr != "" {
+		t.Errorf("%s: --json wrote to stderr: %q", name, r.stderr)
+	}
+	if strings.Count(r.stdout, "\n") != 1 || !strings.HasSuffix(r.stdout, "\n") {
+		t.Fatalf("%s: stdout is not one line: %q", name, r.stdout)
+	}
+	var o object
+	dec := json.NewDecoder(strings.NewReader(r.stdout))
+	if err := dec.Decode(&o); err != nil {
+		t.Fatalf("%s: stdout is not the object: %v\n%s", name, err, r.stdout)
+	}
+	if o.Platen != report.Schema {
+		t.Errorf("%s: \"platen\" is %d, want %d", name, o.Platen, report.Schema)
+	}
+	if o.Exit != r.code {
+		t.Errorf("%s: the object says exit %d and the process exited %d", name, o.Exit, r.code)
+	}
+	if o.Outputs == nil || o.Warnings == nil {
+		t.Errorf("%s: outputs or warnings is null, want an array: %s", name, r.stdout)
+	}
+	return o
+}
+
+func TestEveryCommandTakesJSON(t *testing.T) {
+	for _, c := range table {
+		d := describe(&c)
+		n := len(d.Options)
+		if n < 2 || d.Options[n-2].Name != "--json" || d.Options[n-1].Name != "--help" {
+			t.Errorf("%s: its options do not end with --json and --help: %+v", c.Name, d.Options)
+		}
+		o := parseObject(t, c.Name+" --help --json", platen(c.Name, "--help", "--json"))
+		if o.Command != c.Name || len(o.Commands) != 1 || o.Commands[0].Name != c.Name {
+			t.Errorf("%s --help --json does not describe %s: %+v", c.Name, c.Name, o)
+		}
+	}
+}
+
+func TestHelpJSONIsTheCommandTable(t *testing.T) {
+	o := parseObject(t, "help --json", platen("help", "--json"))
+	if o.Command != "help" || o.Exit != exitOK || o.Error != nil {
+		t.Errorf("help --json: %+v", o)
+	}
+	if len(o.Commands) != len(table) {
+		t.Fatalf("help --json lists %d commands and the table has %d", len(o.Commands), len(table))
+	}
+	for i, c := range table {
+		got := o.Commands[i]
+		if got.Name != c.Name || got.Summary != c.Summary || got.Help != c.Help || !strings.HasPrefix(got.Usage, "platen "+c.Name) {
+			t.Errorf("help --json: command %d is %+v, want %s as the table has it", i, got, c.Name)
+		}
+		for _, opt := range got.Options {
+			if !strings.HasPrefix(opt.Name, "-") || opt.Help == "" {
+				t.Errorf("help --json: %s: an option with no dash or no help: %+v", c.Name, opt)
+			}
+		}
+	}
+	all := exitcode.All()
+	if len(o.Exits) != len(all) {
+		t.Fatalf("help --json lists %d exit statuses and there are %d", len(o.Exits), len(all))
+	}
+	for i, c := range all {
+		if o.Exits[i] != (report.Exit{Exit: c.Int(), Name: c.Name(), Description: c.Description()}) {
+			t.Errorf("help --json: exit %d is %+v", i, o.Exits[i])
+		}
+	}
+	one := parseObject(t, "help version --json", platen("help", "version", "--json"))
+	if len(one.Commands) != 1 || one.Commands[0].Name != "version" || one.Exits != nil {
+		t.Errorf("help version --json: %+v", one)
+	}
+}
+
+func TestHelpTextListsEveryExitStatus(t *testing.T) {
+	help := platen("help").stdout
+	for _, c := range exitcode.All() {
+		line := fmt.Sprintf("  %-2d  %-*s  %s\n", c.Int(), len("malformed_input"), c.Name(), c.Description())
+		if !strings.Contains(help, line) {
+			t.Errorf("help lacks the line for exit %d:\n%q\nin:\n%s", c.Int(), line, help)
+		}
+	}
+}
+
+func TestVersionJSON(t *testing.T) {
+	want := parseObject(t, "version --json", platen("version", "--json"))
+	version, commit, modified := buildinfo.Info()
+	if want.Command != "version" || want.Exit != exitOK || want.Build == nil {
+		t.Fatalf("version --json: %+v", want)
+	}
+	b := *want.Build
+	if b.Version != version || b.Commit != commit || b.Modified != modified || b.Go == "" || b.OS == "" || b.Arch == "" {
+		t.Errorf("version --json: build is %+v", b)
+	}
+	// --json may come first, and may be spelled with one dash or a value.
+	for _, argv := range [][]string{{"--json", "version"}, {"-json", "version"}, {"version", "--json=true"}, {"--json", "--version"}} {
+		r := platen(argv...)
+		if got := parseObject(t, strings.Join(argv, " "), r); got.Build == nil || *got.Build != b {
+			t.Errorf("platen %s: %s", strings.Join(argv, " "), r.stdout)
+		}
+	}
+	if r := platen("version", "--json=false"); r.stdout != buildinfo.Line()+"\n" {
+		t.Errorf("version --json=false is not the text: %q", r.stdout)
+	}
+}
+
+func TestMistakesUnderJSONAreTheObject(t *testing.T) {
+	cases := []struct {
+		argv    []string
+		command string
+		detail  string
+		hint    string
+	}{
+		{[]string{"verion", "--json"}, "", "unknown command `verion`; did you mean `version`?", "run `platen help` for the commands"},
+		{[]string{"--json", "verion"}, "", "unknown command `verion`; did you mean `version`?", "run `platen help` for the commands"},
+		{[]string{"--json"}, "", "no command given", "run `platen help` for the commands"},
+		{[]string{"--jsn", "--json"}, "", "unknown option `--jsn`; did you mean `--json`?", "run `platen help` for the commands"},
+		{[]string{"version", "--json", "--hlep"}, "version", "unknown option `--hlep`; did you mean `--help`?", "run `platen help version` for how it is called"},
+		{[]string{"version", "now", "--json"}, "version", "takes no arguments, and was given: now", "run `platen help version` for how it is called"},
+		{[]string{"help", "nope", "--json"}, "help", "unknown command `nope`", "run `platen help` for the commands"},
+	}
+	for _, c := range cases {
+		name := "platen " + strings.Join(c.argv, " ")
+		o := parseObject(t, name, platen(c.argv...))
+		if o.Exit != exitUsage || o.Command != c.command {
+			t.Errorf("%s: exit %d, command %q; want %d, %q", name, o.Exit, o.Command, exitUsage, c.command)
+		}
+		if o.Error == nil {
+			t.Errorf("%s: no error in the object", name)
+			continue
+		}
+		if o.Error.Code != report.CodeUsage || o.Error.Detail != c.detail || o.Error.Hint != c.hint || o.Error.Title == "" {
+			t.Errorf("%s: error is %+v", name, *o.Error)
+		}
+	}
+}
+
+func TestJSONIsDecidedByTheOptionsOnceTheyAreRead(t *testing.T) {
+	var got string
+	tbl := drawTable(&got)
+	// Here --json is the value of -o, a file name, and not the option.
+	r := runWith(tbl, "draw", "a.json", "-o", "--json")
+	if r.code != exitOK || r.stdout != "drawn\n" || r.stderr != "" {
+		t.Errorf("draw a.json -o --json: %+v", r)
+	}
+	if !strings.Contains(got, "o=--json") {
+		t.Errorf("-o did not take --json as its value: %s", got)
+	}
+	// After --, --json is an argument.
+	r = runWith(tbl, "draw", "--", "--json")
+	if r.stdout != "drawn\n" || !strings.Contains(got, `args=["--json"]`) {
+		t.Errorf("draw -- --json: %+v, ran %s", r, got)
+	}
+	// And where it is the option, the text is not written.
+	r = runWith(tbl, "draw", "a.json", "--json")
+	o := parseObject(t, "draw a.json --json", r)
+	if o.Command != "draw" || o.Exit != exitOK || o.Error != nil {
+		t.Errorf("draw a.json --json: %+v", o)
+	}
+}
+
+// The ten fields every object has, from every command and from a mistake,
+// in this order, whether or not the run had anything to put in them.
+func TestEveryObjectHasTheSameTenFieldsFirst(t *testing.T) {
+	const head = `{"platen":1,"command":%q,"exit":%d,"outputs":[],"warnings":[],"warnings_dropped":0,"render_ms":null,"renderer":null,"limits":null,"error":`
+	cases := []struct {
+		argv    []string
+		command string
+		exit    int
+	}{
+		{[]string{"help", "--json"}, "help", exitOK},
+		{[]string{"version", "--json"}, "version", exitOK},
+		{[]string{"version", "--help", "--json"}, "version", exitOK},
+		{[]string{"--json"}, "", exitUsage},
+		{[]string{"rendr", "--json"}, "", exitUsage},
+		{[]string{"version", "--nope", "--json"}, "version", exitUsage},
+	}
+	for _, c := range cases {
+		r := platen(c.argv...)
+		want := fmt.Sprintf(head, c.command, c.exit)
+		if !strings.HasPrefix(r.stdout, want) {
+			t.Errorf("platen %s:\n got %s\nwant it to open %s", strings.Join(c.argv, " "), r.stdout, want)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(r.stdout), &fields); err != nil {
+			t.Fatalf("platen %s: %v", strings.Join(c.argv, " "), err)
+		}
+		if e := string(fields["error"]); (e == "null") != (c.exit == exitOK) {
+			t.Errorf("platen %s: exit %d and error %s", strings.Join(c.argv, " "), c.exit, e)
+		}
 	}
 }

@@ -8,7 +8,9 @@ the limits and the plans live in one place.
 It is being built. Today it has two commands:
 
     platen version    the version and the build
-    platen help       the commands, or what one does
+    platen help       the commands and the exit statuses, or what one does
+
+Every command takes `--json`, for one JSON object on stdout in place of text.
 
 Coming: `render`, `validate`, `examples`, `pack`, `unpack`, `capabilities`,
 and `skill`, the guide for AI agents that is compiled into the binary.

@@ -3,7 +3,10 @@
 //
 // The table is the only list of commands there is. The help is printed from
 // it and a mistyped name is matched against it, so a command cannot exist
-// without being listed.
+// without being listed. A command does not print: it returns a report, and
+// the report is written here, once, as text or as the --json object. So no
+// command can be without --json, or say one thing in text and another in
+// JSON.
 package cli
 
 import (
@@ -12,15 +15,11 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
-)
 
-// The two exit statuses this package needs so far. The full table, each
-// status with its one meaning, belongs to internal/exitcode.
-const (
-	exitOK    = 0
-	exitUsage = 1
+	"github.com/kmoneil/platen-cli/internal/report"
 )
 
 // Env is the world a command may touch. Tests give it buffers, a
@@ -86,12 +85,14 @@ type Command struct {
 	Help string
 	// Bind declares the command's options on fs and returns what runs the
 	// command once they are read. It is called afresh for each run, so a
-	// command keeps no state between runs.
+	// command keeps no state between runs. --json and --help are every
+	// command's and are not declared here.
 	Bind func(fs *flag.FlagSet) Run
 }
 
-// Run does a command's work and returns its exit status.
-type Run func(ctx context.Context, inv *Invocation) int
+// Run does a command's work and returns what it has to say. What a command
+// writes for itself is only what is not text: a document's bytes to stdout.
+type Run func(ctx context.Context, inv *Invocation) report.Report
 
 // Invocation is one run of one command.
 type Invocation struct {
@@ -100,19 +101,24 @@ type Invocation struct {
 	Command *Command
 	// Args are the arguments that are not options, in the order given.
 	Args []string
+	// JSON is whether --json was given.
+	JSON bool
 	// Table is every command, for `help`.
 	Table []Command
 }
 
-// usagef reports a mistake in how the command was called, and returns the
-// status for one.
-func (inv *Invocation) usagef(format string, a ...any) int {
-	return usageError(inv.Stderr, inv.Command.Name, fmt.Sprintf(format, a...))
+// usagef is the report of a mistake in how the command was called.
+func (inv *Invocation) usagef(format string, a ...any) report.Report {
+	return usage(inv.Command.Name, fmt.Sprintf(format, a...))
 }
 
-func usageError(w io.Writer, command, message string) int {
-	fmt.Fprintf(w, "platen %s: %s\nrun `platen help %s` for how it is called\n", command, message, command)
-	return exitUsage
+// usage is the report of a command called wrongly, pointing at the help
+// that says how: the command's, or with no command, the list.
+func usage(command, detail string) report.Report {
+	if command == "" {
+		return report.Usage(detail, "run `platen help` for the commands")
+	}
+	return report.Usage(detail, "run `platen help "+command+"` for how it is called")
 }
 
 // table is every command, in the order `platen help` lists them.
@@ -128,10 +134,33 @@ func Main(ctx context.Context, argv []string, env Env) int {
 }
 
 func run(ctx context.Context, argv []string, env Env, table []Command) int {
+	rep, asJSON := dispatch(ctx, argv, env, table)
+	report.Write(env.Stdout, env.Stderr, asJSON, rep)
+	return rep.Exit.Int()
+}
+
+// dispatch finds the command, reads its options, runs it, and returns its
+// report and whether the report is wanted as JSON.
+func dispatch(ctx context.Context, argv []string, env Env, table []Command) (rep report.Report, asJSON bool) {
+	// Until the options are read, --json anywhere among the arguments is
+	// taken at its word, so a mistake made before then is still reported
+	// in the form that was asked for.
+	asJSON = scanJSON(argv)
+	// `platen --json render ...` is read as `platen render ... --json`.
+	leading := false
+	for len(argv) > 0 {
+		v, ok := jsonOption(argv[0])
+		if !ok {
+			break
+		}
+		leading, argv = v, argv[1:]
+	}
 	if len(argv) == 0 {
-		// Nothing was asked for, so nothing goes to stdout.
-		writeHelp(env.Stderr, table)
-		return exitUsage
+		// Nothing was asked for, so nothing goes to stdout as text: the
+		// commands are listed on stderr with the failure.
+		rep = usage("", "no command given")
+		rep.Aside = helpText(table)
+		return rep, asJSON
 	}
 	name, rest := argv[0], argv[1:]
 	switch name {
@@ -141,33 +170,76 @@ func run(ctx context.Context, argv []string, env Env, table []Command) int {
 		name = "version"
 	}
 	if strings.HasPrefix(name, "-") {
-		fmt.Fprintf(env.Stderr, "platen: unknown option `%s`%s\nrun `platen help` for the commands\n",
-			name, didYouMean(nearest(name, []string{"--help", "--version"})))
-		return exitUsage
+		near := nearest(name, []string{"--help", "--version", "--json"})
+		return usage("", fmt.Sprintf("unknown option `%s`%s", name, didYouMean(near))), asJSON
 	}
 	cmd := find(table, name)
 	if cmd == nil {
-		return unknownCommand(env.Stderr, name, table)
+		return unknownCommand(name, table), asJSON
 	}
-	fs := newFlagSet(cmd.Name)
-	do := cmd.Bind(fs)
-	args, help, err := parse(fs, rest)
-	if err != nil {
-		return usageError(env.Stderr, cmd.Name, err.Error())
+	b := bind(cmd)
+	args, help, err := parse(b.fs, rest)
+	switch {
+	case err != nil:
+		rep = usage(cmd.Name, err.Error())
+	case help:
+		asJSON = leading || *b.json
+		rep = commandHelp(cmd)
+	default:
+		asJSON = leading || *b.json
+		rep = b.run(ctx, &Invocation{Env: env, Command: cmd, Args: args, JSON: asJSON, Table: table})
 	}
-	if help {
-		writeCommandHelp(env.Stdout, cmd)
-		return exitOK
-	}
-	return do(ctx, &Invocation{Env: env, Command: cmd, Args: args, Table: table})
+	rep.Command = cmd.Name
+	return rep, asJSON
 }
 
-func newFlagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+// bound is a command with its options declared, ready to read arguments.
+type bound struct {
+	fs   *flag.FlagSet
+	run  Run
+	json *bool
+}
+
+// bind declares a command's options, and after them the one every command
+// has. Both the run and the help go through here, so the help cannot list
+// an option the run does not read.
+func bind(cmd *Command) bound {
+	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	// The flag package is used for what an option is and what value it
-	// takes. It never prints: every message is written here.
+	// takes. It never prints: every message is written by this package.
 	fs.SetOutput(io.Discard)
-	return fs
+	run := cmd.Bind(fs)
+	asJSON := fs.Bool("json", false, "print one JSON object on stdout, and nothing on stderr")
+	return bound{fs, run, asJSON}
+}
+
+// jsonOption reports whether an argument is --json in one of its
+// spellings, and what it sets.
+func jsonOption(arg string) (value, ok bool) {
+	name, v, hasValue := strings.Cut(arg, "=")
+	if name != "-json" && name != "--json" {
+		return false, false
+	}
+	if !hasValue {
+		return true, true
+	}
+	b, err := strconv.ParseBool(v)
+	return b, err == nil
+}
+
+// scanJSON is whether --json is among the arguments, as far as can be told
+// before a command has said which of them are options' values.
+func scanJSON(argv []string) bool {
+	asJSON := false
+	for _, arg := range argv {
+		if arg == "--" {
+			break
+		}
+		if v, ok := jsonOption(arg); ok {
+			asJSON = v
+		}
+	}
+	return asJSON
 }
 
 func find(table []Command, name string) *Command {
@@ -179,12 +251,10 @@ func find(table []Command, name string) *Command {
 	return nil
 }
 
-func unknownCommand(w io.Writer, name string, table []Command) int {
+func unknownCommand(name string, table []Command) report.Report {
 	names := make([]string, len(table))
 	for i := range table {
 		names[i] = table[i].Name
 	}
-	fmt.Fprintf(w, "platen: unknown command `%s`%s\nrun `platen help` for the commands\n",
-		name, didYouMean(nearest(name, names)))
-	return exitUsage
+	return usage("", fmt.Sprintf("unknown command `%s`%s", name, didYouMean(nearest(name, names))))
 }

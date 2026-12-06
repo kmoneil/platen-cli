@@ -1,0 +1,402 @@
+// Package report writes what a command has to say.
+//
+// A command builds one Report and returns it; Write puts it out, once, at
+// the end. With --json that is one JSON object on stdout and nothing on
+// stderr. Without it, the result goes to stdout (a path, a request, a
+// list) and each warning and the error go to stderr, a line each.
+//
+// The JSON object is a public interface. Its shape is versioned by its first
+// field, "platen": a field may be added under the same number, and none is
+// renamed, removed or given a new meaning without the number going up. Its
+// names are snake_case, as every field of the server's API is, since the
+// server's own objects (a warning, an error) are carried in it as they came.
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+)
+
+// Schema is the version of the --json object.
+const Schema = 1
+
+// Report is everything one run has to say.
+//
+// The fields down to Error are in every --json object, from every command.
+// The fields after them belong to one command each and are absent elsewhere.
+type Report struct {
+	Schema  int           `json:"platen"`
+	Command string        `json:"command"`
+	Exit    exitcode.Code `json:"exit"`
+	// Outputs is each file written: empty when none was, never null.
+	Outputs []Output `json:"outputs"`
+	// Warnings is what the server found in the document. Never null.
+	Warnings []Warning `json:"warnings"`
+	// WarningsDropped is how many more there were than the server listed.
+	WarningsDropped int `json:"warnings_dropped"`
+	// RenderMs is how long the server took to draw, null when nothing
+	// was drawn.
+	RenderMs *int64 `json:"render_ms"`
+	// Renderer is the server's word for the build that drew, null when
+	// it said none.
+	Renderer *string `json:"renderer"`
+	// Limits is what is left of each of the caller's limits, by the
+	// limit's name ("minute", "day"), as the answer's RateLimit header
+	// had it; null when the server said nothing of them.
+	Limits map[string]Limit `json:"limits"`
+	// Error is why the run failed, null when it did not.
+	Error *Error `json:"error"`
+
+	// Build is `version`'s answer.
+	Build *Build `json:"build,omitempty"`
+	// Commands and Exits are `help`'s: the command table, and with no
+	// command named, the exit statuses.
+	Commands []Command `json:"commands,omitempty"`
+	Exits    []Exit    `json:"exits,omitempty"`
+
+	// Text is what stdout carries without --json, written as it stands.
+	Text string `json:"-"`
+	// Aside is written to stderr without --json, in place of the error's
+	// own lines.
+	Aside string `json:"-"`
+}
+
+// Output is one file a command wrote.
+type Output struct {
+	// Path is where it was written, as the path was given; "-" for stdout.
+	Path string `json:"path"`
+	// Format is "pdf" or "png".
+	Format string `json:"format"`
+	Bytes  int64  `json:"bytes"`
+	// Pages is how many pages the document has, whichever was written.
+	Pages int `json:"pages"`
+	// SHA256 is the hash of the bytes, as the server gave it.
+	SHA256 string `json:"sha256"`
+	// Page is the page a PNG shows, and Width and Height its pixels;
+	// null for a PDF.
+	Page   *int `json:"page"`
+	Width  *int `json:"width"`
+	Height *int `json:"height"`
+}
+
+// Warning is one thing the server found in the document. Code, Message,
+// Subject, Line and Column are the server's own; File is added here.
+type Warning struct {
+	// Code is stable and is what to branch on (field_missing).
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Subject is what the warning is about: a field of the data, a file.
+	Subject string `json:"subject"`
+	// File is the file Line and Column count in, as its path was given;
+	// "html" for a request whose document is a string inside it; "" for
+	// a warning with no place.
+	File string `json:"file"`
+	// Line and Column are null for a warning from the draw, which has
+	// no place in the source.
+	Line   *int `json:"line"`
+	Column *int `json:"column"`
+}
+
+// Limit is one of the caller's limits as an answer left it.
+type Limit struct {
+	// Left is how many more the limit allows.
+	Left int64 `json:"left"`
+	// ResetsIn is the seconds until it is whole again.
+	ResetsIn int64 `json:"resets_in"`
+}
+
+// Error is why a run failed: the server's problem document, or the same
+// shape made here for what never reached the server. Every field is always
+// present.
+type Error struct {
+	// Code is stable and is what to branch on: the server's
+	// (invalid_request, rate_limited) or one of this program's own (the
+	// Code constants).
+	Code string `json:"code"`
+	// Title is the kind of failure in a few words.
+	Title string `json:"title"`
+	// Detail is this failure in a sentence.
+	Detail string `json:"detail"`
+	// Hint is what to do next, "" when there is nothing to add.
+	Hint string `json:"hint"`
+	// Status is the HTTP status, 0 when no answer came from the server.
+	Status int `json:"status"`
+	// RetryAfter is the seconds to wait before asking again, 0 for none.
+	RetryAfter int `json:"retry_after"`
+	// Docs is the page that explains the code, "" when there is none.
+	Docs string `json:"docs"`
+	// RequestID is the server's name for the request, to give with a bug.
+	RequestID string `json:"request_id"`
+	// File, Line and Column are where in the input the failure is, as a
+	// warning's are: "" and null when it has no place.
+	File   string `json:"file"`
+	Line   *int   `json:"line"`
+	Column *int   `json:"column"`
+}
+
+// The codes of errors made here, for what never reached the server. A local
+// check that finds what the server would have found uses the server's code
+// (invalid_json, not_utf8), so one code has one meaning.
+const (
+	CodeUsage            = "usage"
+	CodeUnreadableInput  = "unreadable_input"
+	CodeUnwritableOutput = "unwritable_output"
+	// CodeFileOutside: a path that leaves the directory it was named
+	// under, by .. or by a link. Nothing of it was read.
+	CodeFileOutside = "file_outside"
+	// CodeNetwork: nothing came back from the server.
+	CodeNetwork = "network"
+	// CodeBadAnswer: something came back, and it was not the server's
+	// answer (a proxy's error page, a redirect).
+	CodeBadAnswer = "bad_answer"
+	// The server's own, for what is found here before anything is sent.
+	CodeInvalidJSON = "invalid_json"
+	CodeNotUTF8     = "not_utf8"
+)
+
+// Build is which platen ran.
+type Build struct {
+	Version  string `json:"version"`
+	Commit   string `json:"commit"`
+	Modified bool   `json:"modified"`
+	Go       string `json:"go"`
+	OS       string `json:"os"`
+	Arch     string `json:"arch"`
+}
+
+// Command is one command as `help --json` gives it.
+type Command struct {
+	Name    string   `json:"name"`
+	Summary string   `json:"summary"`
+	Usage   string   `json:"usage"`
+	Help    string   `json:"help"`
+	Options []Option `json:"options"`
+}
+
+// Option is one option of a command. Value is what follows it ("FILE"), ""
+// for an option that stands alone.
+type Option struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	Help  string `json:"help"`
+}
+
+// Exit is one exit status as `help --json` gives it.
+type Exit struct {
+	Exit        int    `json:"exit"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// Usage is the report of a command called wrongly. hint says where the
+// right way is written.
+func Usage(detail, hint string) Report {
+	return Report{
+		Exit: exitcode.Usage,
+		Error: &Error{
+			Code:   CodeUsage,
+			Title:  "The command was called wrongly",
+			Detail: detail,
+			Hint:   hint,
+		},
+	}
+}
+
+// Write puts a report out: as one JSON object on stdout when asJSON, and
+// otherwise as text, the result on stdout and the rest on stderr.
+func Write(stdout, stderr io.Writer, asJSON bool, r Report) {
+	if asJSON {
+		writeJSON(stdout, r)
+		return
+	}
+	writeText(stdout, stderr, r)
+}
+
+func writeJSON(w io.Writer, r Report) {
+	r.Schema = Schema
+	if r.Outputs == nil {
+		r.Outputs = []Output{}
+	}
+	if r.Warnings == nil {
+		r.Warnings = []Warning{}
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	// A message quotes the document ("<img src=logo.png>"); leave < > &
+	// as they are instead of as <, since nothing here is HTML.
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(r); err != nil {
+		// Every field is a string, a number, a bool or a slice or map of
+		// them, so this cannot happen; if it ever does, say so in the
+		// same shape.
+		fmt.Fprintf(w, `{"platen":%d,"command":%q,"exit":%d,"outputs":[],"warnings":[],"warnings_dropped":0,"render_ms":null,"renderer":null,"limits":null,"error":{"code":"internal","title":"The report could not be written","detail":%q,"hint":"","status":0,"retry_after":0,"docs":"","request_id":"","file":"","line":null,"column":null}}`+"\n",
+			Schema, r.Command, r.Exit.Int(), err.Error())
+		return
+	}
+	_, _ = w.Write(buf.Bytes())
+}
+
+func writeText(stdout, stderr io.Writer, r Report) {
+	if r.Text != "" {
+		_, _ = io.WriteString(stdout, r.Text)
+	}
+	for _, w := range r.Warnings {
+		fmt.Fprintln(stderr, WarningLine(w))
+	}
+	if r.WarningsDropped > 0 {
+		fmt.Fprintf(stderr, "warning: %d more, which the server did not list\n", r.WarningsDropped)
+	}
+	switch {
+	case r.Aside != "":
+		_, _ = io.WriteString(stderr, eachLine(r.Aside))
+	case r.Error != nil:
+		_, _ = io.WriteString(stderr, errorLines(r.Command, r.Error))
+	}
+}
+
+// WarningLine is a warning as stderr carries it, as a compiler writes one:
+// `warning CODE FILE:LINE:COLUMN: MESSAGE` for one with a place, and
+// `warning CODE SUBJECT: MESSAGE` for one from the draw, which has none.
+// Always one line.
+func WarningLine(w Warning) string {
+	head := "warning"
+	if w.Code != "" {
+		head += " " + oneLine(w.Code)
+	}
+	where := place(w.File, w.Line, w.Column)
+	if where == "" {
+		where = oneLine(w.Subject)
+	}
+	if where != "" {
+		head += " " + where
+	}
+	return head + ": " + oneLine(w.Message)
+}
+
+// place is FILE:LINE:COLUMN, with as much of it as there is: the file
+// alone, or the line and column alone. "" when there is no line and no
+// file.
+func place(file string, line, column *int) string {
+	s := oneLine(file)
+	if line == nil {
+		return s
+	}
+	if s != "" {
+		s += ":"
+	}
+	s += fmt.Sprint(*line)
+	if column != nil {
+		s += ":" + fmt.Sprint(*column)
+	}
+	return s
+}
+
+// errorLines is an error as stderr carries it: what failed, then a line
+// each, where there is one, for the place, the wait, what to do next, the
+// page that explains it and the request's id.
+//
+//	platen render: The template is not valid Liquid: an {% if %} is never closed (template_invalid)
+//	at invoice/template.html:2:12
+//	see https://pdf.littleguy.dev/docs/errors#template_invalid
+//	request 6ZOI4tqRL-PIZOQq
+//
+// A usage error is its detail alone, since its title and code would say
+// only that it is one.
+func errorLines(command string, e *Error) string {
+	var b strings.Builder
+	b.WriteString("platen")
+	if command != "" {
+		b.WriteString(" " + command)
+	}
+	b.WriteString(": ")
+	switch {
+	case e.Code == CodeUsage:
+		b.WriteString(oneLine(e.Detail))
+	case e.Title != "" && e.Detail != "":
+		b.WriteString(oneLine(e.Title) + ": " + oneLine(e.Detail))
+	default:
+		b.WriteString(oneLine(e.Title + e.Detail))
+	}
+	if e.Code != CodeUsage && e.Code != "" {
+		b.WriteString(" (" + oneLine(e.Code) + ")")
+	}
+	b.WriteString("\n")
+	if where := place(e.File, e.Line, e.Column); where != "" {
+		b.WriteString("at " + where + "\n")
+	}
+	if e.RetryAfter > 0 {
+		fmt.Fprintf(&b, "try again in %d s\n", e.RetryAfter)
+	}
+	if e.Hint != "" {
+		// A hint may name what came from outside: a path, a field.
+		b.WriteString(oneLine(e.Hint) + "\n")
+	}
+	if e.Docs != "" {
+		b.WriteString("see " + oneLine(e.Docs) + "\n")
+	}
+	if e.RequestID != "" {
+		b.WriteString("request " + oneLine(e.RequestID) + "\n")
+	}
+	return b.String()
+}
+
+// eachLine is oneLine for text of several lines, an aside: each line is
+// made safe and the line ends are kept. An aside may name what came from
+// outside too.
+func eachLine(s string) string {
+	lines := strings.SplitAfter(s, "\n")
+	for i, line := range lines {
+		text, end := strings.CutSuffix(line, "\n")
+		lines[i] = oneLine(text)
+		if end {
+			lines[i] += "\n"
+		}
+	}
+	return strings.Join(lines, "")
+}
+
+// oneLine makes text from outside this program safe to put on one line of a
+// terminal. A warning's subject is a field of someone's data or a file's
+// name, and a message may quote the document, so either can hold a
+// newline, which would break the one-line-each shape, or an escape
+// sequence, which a terminal would obey. Each control character is written
+// out as Go would quote it.
+func oneLine(s string) string {
+	clean := true
+	for _, r := range s {
+		if isControl(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case isControl(r):
+			fmt.Fprintf(&b, `\x%02x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// isControl is the C0 controls, DEL and the C1 controls: what a terminal
+// acts on instead of showing.
+func isControl(r rune) bool {
+	return r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0)
+}
