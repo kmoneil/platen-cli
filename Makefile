@@ -1,0 +1,88 @@
+# platen: build, test and the gate every change passes.
+#
+#   make build   bin/platen, with the version and commit linked in
+#   make test    the tests, with the race detector
+#   make test-next
+#                the tests under the next Go minor (GO_NEXT, below)
+#   make ci      the gate: gofmt, go vet, staticcheck, the complexity check,
+#                govulncheck, the tests, the build
+#   make complexity
+#                no function over cognitive complexity 25 but the baseline's
+#                (scripts/complexity.sh)
+#   make tools   install the three tools the gate needs, at the versions below
+
+INFO := github.com/kmoneil/platen-cli/internal/buildinfo
+
+# The version is the nearest tag, as `git describe` puts it; the commit is
+# HEAD's. Outside a git checkout, or before the first commit, both are empty
+# and the binary says what the Go toolchain recorded instead (`platen dev`).
+# `make build VERSION=1.2.3` sets one by hand.
+VERSION ?= $(shell git describe --tags --match 'v*' --dirty 2>/dev/null)
+COMMIT  ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null)
+
+LDFLAGS := -s -w -X '$(INFO).version=$(VERSION)' -X '$(INFO).commit=$(COMMIT)'
+
+# Pinned, so the gate does not change under a commit that changed nothing.
+STATICCHECK_VERSION := v0.7.0
+GOVULNCHECK_VERSION := v1.6.0
+GOCOGNIT_VERSION    := v1.2.1
+
+TOOLS := \
+	honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) \
+	golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) \
+	github.com/uudashr/gocognit/cmd/gocognit@$(GOCOGNIT_VERSION)
+
+.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean
+
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/platen ./cmd/platen
+
+test:
+	go test -race ./...
+
+# The tests under the next Go minor too. go.mod's Go is the floor, and a
+# `go install` with a newer one builds with that, so what a newer standard
+# library changes is found here and not by whoever installed it.
+# GOTOOLCHAIN fetches it once, checksummed, into the module cache. Pinned
+# to a release, as the tools are: this line is the one to move when a
+# minor ships.
+GO_NEXT := go1.27.4
+
+test-next:
+	GOTOOLCHAIN=$(GO_NEXT) go test -race ./...
+
+ci: fmt-check vet lint complexity vuln test build
+
+fmt:
+	gofmt -w .
+
+# gofmt -l exits 0 whatever it finds, so the list itself is the check.
+fmt-check:
+	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then \
+		echo "not gofmt'd (run make fmt):"; echo "$$out"; exit 1; fi
+
+# Windows too: what differs there is compiled and checked here, though it
+# runs only on Windows.
+vet:
+	go vet ./...
+	GOOS=windows go vet ./...
+
+lint:
+	staticcheck ./...
+	GOOS=windows staticcheck ./...
+
+# Cognitive complexity (gocognit) over 25, outside the tests, fails it but
+# for the functions scripts/complexity.baseline names; the script says how.
+complexity:
+	sh scripts/complexity.sh
+
+vuln:
+	govulncheck ./...
+
+tools:
+	@set -e; for t in $(TOOLS); do echo "go install $$t"; go install "$$t"; done
+
+# Named outright, never through a variable: an empty one must not be able to
+# widen what this removes.
+clean:
+	rm -rf bin dist coverage.out coverage.html

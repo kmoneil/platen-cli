@@ -1,0 +1,4 @@
+# LF on every system. The recordings, the guide and the examples are read
+# byte for byte (and the guide is built into the binary), and a checkout
+# on Windows would otherwise give them CRLF line ends.
+* text=auto eol=lf
