@@ -198,6 +198,11 @@ func TestUnpackOfAHostileRequestWritesNothing(t *testing.T) {
 		`{"html":"<p>","files":[{"Name":"a.png","data":""}]}`:   "file 1 of `files` has `Name`, and a file's keys are name, data and content_type",
 		`{"html":"<p>","files":[{"name":7,"data":""}]}`:         "file 1 of `files` has a `name` that is not a string",
 		`{"html":"<p>","files":[{"name":"a.png","data":null}]}`: "file 1 of `files` has a `data` that is not a string",
+		// What the server refuses of a name, refused before anything is
+		// written: a name too long for a disk wrote template.html first.
+		`{"html":"<p>","files":[{"name":"` + strings.Repeat("0", 256) + `","data":""}]}`: "`files` has \"" + strings.Repeat("0", 256) + "\", and a file's name is 256 bytes, and the server takes 255 at most",
+		`{"html":"<p>","files":[{"name":"a?b.png","data":""}]}`:                          "`files` has \"a?b.png\", and a file's name has ? or #, which a document's link reads as where its query or its fragment starts",
+		`{"html":"<p>","files":[{"name":"ab:c/a.png","data":""}]}`:                       "`files` has \"ab:c/a.png\", and a file's name has a colon before its first slash, which a document's link reads as a scheme, as https is",
 	} {
 		dir := files(t, map[string]string{"r.json": req})
 		r := offline(dir).run(table, "unpack", "r.json", "-d", "t")

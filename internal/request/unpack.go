@@ -162,12 +162,15 @@ func (u *unpacker) files() (parts []Part, listed bool, err error) {
 // is not, or is not under, a part of the request, as a disk that ignores
 // case reads it too.
 func (u *unpacker) fileName(name string) error {
-	if err := validName(name); err != nil {
+	if err := localPath(name); err != nil {
 		return &Error{
 			Exit: exitcode.File, Code: report.CodeFileOutside, Title: "A file's name leaves the directory",
 			Detail: fmt.Sprintf("%s: `files` has %q, and %s", u.shown, name, err),
 			Hint:   nothingWritten, File: u.shown,
 		}
+	}
+	if err := validName(name); err != nil {
+		return u.bad("`files` has %q, and %s", name, err)
 	}
 	top, _, _ := strings.Cut(name, "/")
 	for _, part := range []string{templateFile, styleFile, dataFile, configFile} {

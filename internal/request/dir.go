@@ -100,6 +100,9 @@ func (b *builder) directory(input string) error {
 	}
 	b.files = map[string]File{}
 	for _, f := range files {
+		if err := travels(f.Name, d.name(f.Name)); err != nil {
+			return err
+		}
 		b.files[f.Name] = f
 	}
 	if len(b.files) == 0 {
@@ -330,7 +333,7 @@ func (d dir) only(all []File, listed []string) ([]File, error) {
 	keep := map[string]File{}
 	for _, entry := range listed {
 		entry = strings.TrimSuffix(entry, "/")
-		if err := validName(entry); err != nil {
+		if err := localPath(entry); err != nil {
 			return nil, d.badEntry(entry, "and "+err.Error())
 		}
 		found, err := d.entry(all, entry)

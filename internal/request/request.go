@@ -552,6 +552,9 @@ func (b *builder) file(spec string) error {
 		if name == "." {
 			return usage(fmt.Sprintf("--file %s names no file", spec))
 		}
+		if err := travels(name, given); err != nil {
+			return err
+		}
 		b.files[name] = File{Name: name, Data: base64.StdEncoding.EncodeToString(data)}
 		return nil
 	}
@@ -560,8 +563,26 @@ func (b *builder) file(spec string) error {
 		return err
 	}
 	for _, f := range found {
+		shown := filepath.ToSlash(given) + "/" + f.Name
 		f.Name = path.Join(name, f.Name)
+		if err := travels(f.Name, shown); err != nil {
+			return err
+		}
 		b.files[f.Name] = f
+	}
+	return nil
+}
+
+// travels checks the name a file read from the disk at shown goes by in
+// the request, as validName does: a file the server would refuse is
+// refused here, by its own name, before anything is sent.
+func travels(name, shown string) error {
+	if err := validName(name); err != nil {
+		return &Error{
+			Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "A file's name is not one the server takes",
+			Detail: fmt.Sprintf("%s goes as %q, and %s", shown, name, err),
+			Hint:   "rename it, or leave it out; " + nothingSent,
+		}
 	}
 	return nil
 }
@@ -606,10 +627,38 @@ func (b *builder) ownFiles() error {
 	return nil
 }
 
+// maxName is the longest name of a file the server takes, in bytes: what a
+// disk holds of one part of a path, too.
+const maxName = 255
+
 // validName checks a file's name as the document loads it: a relative
 // path with forward slashes on every system, so that a directory made on
-// one machine draws the same on another.
+// one machine draws the same on another. It refuses what the server
+// refuses of a name (its nameFits), before anything is written or sent.
 func validName(name string) error {
+	if err := localPath(name); err != nil {
+		return err
+	}
+	switch {
+	case len(name) > maxName:
+		return fmt.Errorf("a file's name is %d bytes, and the server takes %d at most", len(name), maxName)
+	case strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+		return errors.New("a file's name has a control character in it")
+	case strings.ContainsAny(name, "?#"):
+		return errors.New("a file's name has ? or #, which a document's link reads as where its query or its fragment starts")
+	}
+	if first, _, _ := strings.Cut(name, "/"); strings.Contains(first, ":") {
+		return errors.New("a file's name has a colon before its first slash, which a document's link reads as a scheme, as https is")
+	}
+	return nil
+}
+
+// localPath checks that a name is a path that stays where it starts: not
+// empty, written with forward slashes, not from a root or a drive, and with
+// no part that is empty, . or ... An entry of platen.json's `files`, which
+// may be a pattern, is held to this alone; the names it matches are held to
+// validName as they join the request.
+func localPath(name string) error {
 	switch {
 	case name == "":
 		return errors.New("a file's name is empty")
