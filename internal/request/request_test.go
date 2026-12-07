@@ -674,10 +674,15 @@ func TestAFileIsNamedFromTheDocumentsDirectory(t *testing.T) {
 	if e == nil || e.Exit != exitcode.File || e.Detail != "docs/nope.png: no such file or directory" {
 		t.Errorf("a --file that is not there: %+v", e)
 	}
-	// A request whose files are not a list cannot be added to.
+	// A request whose files are not a list cannot be added to, nor one
+	// whose files the server would refuse.
 	_, e = build(t, root, `{"html":"<p>","files":"logo.png"}`, "-", Options{Files: []string{"docs/logo.png"}})
 	if e == nil || e.Exit != exitcode.MalformedInput || e.Code != report.CodeMalformedInput {
 		t.Errorf("--file over files that are no list: %+v", e)
+	}
+	_, e = build(t, root, `{"html":"<p>","files":[{"Name":"a.png","Data":""}]}`, "-", Options{Files: []string{"docs/logo.png"}})
+	if e == nil || e.Detail != "--file adds to the input's `files`, and file 1 of `files` has `Data`, and a file's keys are name, data and content_type" {
+		t.Errorf("--file over files the server refuses: %+v", e)
 	}
 }
 

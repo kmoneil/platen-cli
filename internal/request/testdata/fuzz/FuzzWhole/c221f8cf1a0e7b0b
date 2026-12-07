@@ -1,0 +1,5 @@
+go test fuzz v1
+[]byte("{\"document\":{\"CreAteD_At\":0}}")
+bool(false)
+string("")
+bool(true)

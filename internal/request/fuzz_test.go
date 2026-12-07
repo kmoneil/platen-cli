@@ -249,10 +249,12 @@ func FuzzWhole(f *testing.F) {
 			}
 		}
 		if setCreated && utf8.ValidString(created) {
-			var doc struct {
-				CreatedAt *string `json:"created_at"`
-			}
-			if json.Unmarshal(fields["document"], &doc) != nil || doc.CreatedAt == nil || *doc.CreatedAt != created {
+			// A map, not a struct: Go matches a struct's fields with case
+			// ignored, and a document may hold CreAteD_At beside created_at
+			// (the first campaign, t36).
+			var doc map[string]json.RawMessage
+			var at string
+			if json.Unmarshal(fields["document"], &doc) != nil || json.Unmarshal(doc["created_at"], &at) != nil || at != created {
 				t.Errorf("--created-at %q, and the document is %s", created, fields["document"])
 			}
 		}
@@ -278,6 +280,7 @@ func FuzzUnpack(f *testing.F) {
 		`{"html": "x", "files": [{"name": "A.png", "data": "QQ=="}, {"name": "a.png", "data": "YQ=="}]}`,
 		`{"html": "x", "files": [{"name": "template.html/x", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "../x", "data": ""}]}`, `{"html": "x", "files": [{"name": "a", "data": ""}, {"name": "a/b", "data": ""}]}`,
+		`{"html": "x", "files": [{"Name": "a.png", "Data": "QQ=="}]}`,
 		`{"html": "\ud800 \u0000 é", "format": "png", "page": 2, "scale": 2, "zz": 1}`, `{"html": 1}`, `{"html": "x", "data": []}`, `{}`,
 	} {
 		f.Add([]byte(s))

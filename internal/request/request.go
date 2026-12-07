@@ -240,6 +240,65 @@ type File struct {
 	ContentType string `json:"content_type,omitempty"`
 }
 
+// listedFile is one entry of a whole request's `files`, and whether it
+// says a content_type.
+type listedFile struct {
+	File
+	typed bool
+}
+
+// readFiles reads a whole request's `files` as the server reads them: a
+// list of objects whose keys are name, data and content_type exactly, each
+// a string, and name and data always. Go's own decoding takes `Name` for
+// name, which made a request the server refuses into one it takes (t21).
+func readFiles(raw json.RawMessage) ([]listedFile, error) {
+	var list []map[string]json.RawMessage
+	if json.Unmarshal(raw, &list) != nil {
+		return nil, errors.New("`files` must be a list of files, each a `name` and its `data` in base64")
+	}
+	out := make([]listedFile, 0, len(list))
+	for i, entry := range list {
+		f, err := readEntry(entry)
+		if err != nil {
+			return nil, fmt.Errorf("file %d of `files` %s", i+1, err)
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// readEntry is one entry of readFiles; its error goes after "file N of
+// `files`".
+func readEntry(entry map[string]json.RawMessage) (listedFile, error) {
+	var f listedFile
+	keys := make([]string, 0, len(entry))
+	for k := range entry {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		var s string
+		switch {
+		case k != "name" && k != "data" && k != "content_type":
+			return f, fmt.Errorf("has `%s`, and a file's keys are name, data and content_type", k)
+		case bytes.Equal(entry[k], []byte("null")) || json.Unmarshal(entry[k], &s) != nil:
+			return f, fmt.Errorf("has a `%s` that is not a string", k)
+		case k == "name":
+			f.Name = s
+		case k == "data":
+			f.Data = s
+		default:
+			f.ContentType, f.typed = s, true
+		}
+	}
+	_, named := entry["name"]
+	_, hasData := entry["data"]
+	if !named || !hasData {
+		return f, errors.New("must have a `name` and its `data` in base64")
+	}
+	return f, nil
+}
+
 // filesJSON is the files as the body carries them, sorted by name.
 func filesJSON(files map[string]File) json.RawMessage {
 	list := make([]File, 0, len(files))
@@ -533,16 +592,16 @@ func (b *builder) ownFiles() error {
 	if !ok {
 		return nil
 	}
-	var list []File
-	if err := json.Unmarshal(raw, &list); err != nil {
+	list, err := readFiles(raw)
+	if err != nil {
 		return &Error{
-			Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The request's files are not a list",
-			Detail: "--file adds to the input's `files`, which is not a list of objects with a `name` and `data`",
+			Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The request's files are not as the server takes them",
+			Detail: "--file adds to the input's `files`, and " + err.Error(),
 			Hint:   nothingSent,
 		}
 	}
 	for _, f := range list {
-		b.files[f.Name] = f
+		b.files[f.Name] = f.File
 	}
 	return nil
 }

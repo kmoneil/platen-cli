@@ -203,7 +203,7 @@ func FuzzUnpack(f *testing.F) {
 		`{"html": "x", "files": [{"name": "template.html/x", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "TEMPLATE.HTML", "data": "QQ=="}]}`,
 		`{"html": "x", "files": [{"name": "keep.txt/a", "data": ""}]}`, `{"html": "x", "files": [{"name": "img", "data": ""}]}`,
-		`{"html": "x", "files": [{"name": "../x", "data": ""}]}`, `{"html": 1}`, `not json`,
+		`{"html": "x", "files": [{"name": "../x", "data": ""}]}`, `{"html": "x", "files": [{"Name": "a.png", "Data": "QQ=="}]}`, `{"html": 1}`, `not json`,
 	} {
 		f.Add([]byte(s), false)
 		f.Add([]byte(s), true)

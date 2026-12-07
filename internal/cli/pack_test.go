@@ -194,6 +194,10 @@ func TestUnpackOfAHostileRequestWritesNothing(t *testing.T) {
 		`{"html":"<p>","files":[{"name":"Style.CSS","data":""}]}`:                          "it has a file named Style.CSS, which a disk that ignores case, as macOS's and Windows's do, takes for style.css, a part of the request",
 		`{"html":"<p>","files":[{"name":"a.png","data":""},{"name":"A.png","data":""}]}`:   "it has files named A.png and a.png, which a disk that ignores case, as macOS's and Windows's do, holds as one",
 		`{"html":"<p>","files":[{"name":"IMG","data":""},{"name":"img/a.png","data":""}]}`: "IMG is a file, and img/a.png is under it",
+		// The server refuses files[0].Name; Go's decoding took it for name.
+		`{"html":"<p>","files":[{"Name":"a.png","data":""}]}`:   "file 1 of `files` has `Name`, and a file's keys are name, data and content_type",
+		`{"html":"<p>","files":[{"name":7,"data":""}]}`:         "file 1 of `files` has a `name` that is not a string",
+		`{"html":"<p>","files":[{"name":"a.png","data":null}]}`: "file 1 of `files` has a `data` that is not a string",
 	} {
 		dir := files(t, map[string]string{"r.json": req})
 		r := offline(dir).run(table, "unpack", "r.json", "-d", "t")

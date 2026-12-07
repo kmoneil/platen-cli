@@ -127,20 +127,13 @@ func (u *unpacker) files() (parts []Part, listed bool, err error) {
 	if !ok {
 		return nil, false, nil
 	}
-	var files []struct {
-		Name        *string `json:"name"`
-		Data        *string `json:"data"`
-		ContentType *string `json:"content_type"`
-	}
-	if json.Unmarshal(raw, &files) != nil {
-		return nil, false, u.bad("`files` must be a list of files, each a `name` and its `data` in base64")
+	files, err := readFiles(raw)
+	if err != nil {
+		return nil, false, u.bad("%s", err)
 	}
 	seen := map[string]bool{}
-	for i, f := range files {
-		if f.Name == nil || f.Data == nil {
-			return nil, false, u.bad("file %d of `files` must have a `name` and its `data` in base64", i+1)
-		}
-		name := *f.Name
+	for _, f := range files {
+		name := f.Name
 		if err := u.fileName(name); err != nil {
 			return nil, false, err
 		}
@@ -148,11 +141,11 @@ func (u *unpacker) files() (parts []Part, listed bool, err error) {
 			return nil, false, u.bad("it has two files named %s", name)
 		}
 		seen[name] = true
-		data, err := base64.StdEncoding.DecodeString(*f.Data)
+		data, err := base64.StdEncoding.DecodeString(f.Data)
 		if err != nil {
 			return nil, false, u.bad("the `data` of %s is not base64", name)
 		}
-		if f.ContentType != nil {
+		if f.typed {
 			u.out.LeftOut = append(u.out.LeftOut, "the content_type of "+name)
 		}
 		listed = listed || passedOver(name)
