@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 	"github.com/kmoneil/platen-cli/internal/report"
@@ -177,9 +180,9 @@ func (u *unpacker) fileName(name string) error {
 		switch {
 		case name == part:
 			return u.bad("it has a file named %s, which in a template directory is a part of the request and not a file of it", name)
-		case strings.EqualFold(name, part):
+		case oneOnDisk(name, part):
 			return u.bad("it has a file named %s, which a disk that ignores case, as macOS's and Windows's do, takes for %s, a part of the request", name, part)
-		case strings.EqualFold(top, part):
+		case oneOnDisk(top, part):
 			return u.bad("it has a file named %s, under %s, which in a template directory is a part of the request and not a directory", name, top)
 		}
 	}
@@ -188,16 +191,21 @@ func (u *unpacker) fileName(name string) error {
 
 // clash is the error for two of the files, sorted by name, that cannot
 // both be written: one under the other, or one file to a disk that ignores
-// case. Sorted, a directory's name comes before what is under it, though
-// not always right before (a.b sorts between a and a/c), and with case
-// ignored, anywhere.
+// case, or Unicode normalisation as macOS's does. Sorted, a directory's
+// name comes before what is under it, though not always right before (a.b
+// sorts between a and a/c), and with case ignored, anywhere.
 func (u *unpacker) clash(parts []Part) error {
 	for i := 1; i < len(parts); i++ {
 		for j := 0; j < i; j++ {
 			a, b := parts[j].Name, parts[i].Name
 			switch same, under := onDisk(a, b); {
-			case same:
+			case same && strings.EqualFold(a, b):
 				return u.bad("it has files named %s and %s, which a disk that ignores case, as macOS's and Windows's do, holds as one", a, b)
+			case same:
+				// The two names may look the same on the screen: escaped,
+				// they do not.
+				return u.bad("it has files named %s and %s, which a disk that ignores case and Unicode normalisation (é as one character or as e and an accent), as macOS's does, holds as one",
+					strconv.QuoteToASCII(a), strconv.QuoteToASCII(b))
 			case under:
 				return u.bad("%s is a file, and %s is under it", a, b)
 			}
@@ -209,19 +217,29 @@ func (u *unpacker) clash(parts []Part) error {
 	return nil
 }
 
-// onDisk is how two names of files meet on a disk that ignores case: the
-// same file, or b under a file a, which cannot both be written.
+// onDisk is how two names of files meet on a disk that ignores case and
+// Unicode normalisation: the same file, or b under a file a, which cannot
+// both be written.
 func onDisk(a, b string) (same, under bool) {
 	as, bs := strings.Split(a, "/"), strings.Split(b, "/")
 	if len(as) > len(bs) {
 		return false, false
 	}
 	for i := range as {
-		if !strings.EqualFold(as[i], bs[i]) {
+		if !oneOnDisk(as[i], bs[i]) {
 			return false, false
 		}
 	}
 	return len(as) == len(bs), len(as) < len(bs)
+}
+
+// oneOnDisk is whether two names are one file to a disk that ignores case
+// and Unicode normalisation, as APFS and HFS+ do: é as one character and
+// as e and a combining accent are one name there, as a.png and A.png are.
+// Each name is decomposed (NFD) first, so a letter's case is compared
+// apart from its accents.
+func oneOnDisk(a, b string) bool {
+	return strings.EqualFold(norm.NFD.String(a), norm.NFD.String(b))
 }
 
 // passedOver is whether a template directory's walk leaves a file of this

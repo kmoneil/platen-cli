@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 	"github.com/kmoneil/platen-cli/internal/near"
 	"github.com/kmoneil/platen-cli/internal/report"
@@ -98,11 +100,11 @@ func (b *builder) directory(input string) error {
 			return err
 		}
 	}
+	if files, err = b.composed(files, "", shown); err != nil {
+		return err
+	}
 	b.files = map[string]File{}
 	for _, f := range files {
-		if err := travels(f.Name, d.name(f.Name)); err != nil {
-			return err
-		}
 		b.files[f.Name] = f
 	}
 	if len(b.files) == 0 {
@@ -369,10 +371,13 @@ func (d dir) badEntry(entry, why string) error {
 // directory's that travel: the file of that name, or every file under the
 // directory of that name, or else those it matches as a pattern. A name
 // is taken as it is first, so a file named a[1].png is listed by its name.
+// Names are matched in NFC, the form they are sent in (nfc), so an entry
+// typed in an editor names a file whose name on disk is decomposed.
 func (d dir) entry(all []File, entry string) ([]File, error) {
 	var found []File
+	want := norm.NFC.String(entry)
 	for _, f := range all {
-		if f.Name == entry || strings.HasPrefix(f.Name, entry+"/") {
+		if name := norm.NFC.String(f.Name); name == want || strings.HasPrefix(name, want+"/") {
 			found = append(found, f)
 		}
 	}
@@ -385,7 +390,7 @@ func (d dir) entry(all []File, entry string) ([]File, error) {
 		return found, err
 	}
 	for _, f := range all {
-		ok, err := path.Match(entry, f.Name)
+		ok, err := path.Match(want, norm.NFC.String(f.Name))
 		if err != nil {
 			return nil, d.badEntry(entry, "which is no file, and not a pattern: "+err.Error())
 		}

@@ -304,6 +304,13 @@ names a file, as `a[1].png` may, is that file, and a pattern only when it
 names none. A key it does not have is refused by name. A link that leads
 out of the directory is refused.
 
+A file's name is sent in NFC, the form an editor types a document in,
+since the server matches a name byte for byte. A name a disk holds
+decomposed (`é` as `e` and a combining accent, as older Macs wrote
+every name) goes composed, and a `note:` line on stderr says so; two
+files whose names are one in NFC are refused. This holds for `--file`
+too. A whole request's own `files` are sent as written.
+
 `platen pack INPUT` prints the one JSON request an input makes, what
 render would send, for curl or another language's tests. It asks no
 server. `platen unpack REQUEST -d DIR` is the other way: a request
@@ -318,7 +325,11 @@ $ platen pack from-json --compact > request.json
 `format`, `page` and `scale` are how a document is asked for, not part
 of a template: unpack leaves them out and says so. A file name in a
 request that would leave the directory writes nothing at all, and so do
-two names a disk that ignores case takes for one (`a.png`, `A.png`).
+two names a disk that ignores case takes for one (`a.png`, `A.png`), or
+that macOS's disk takes for one because they write the same letter two
+ways (`é` as one character, or as `e` and a combining accent), and so
+does a name the disk refuses (macOS's refuses a character Unicode has
+not assigned).
 
 ## Hold a document in CI: platen test
 

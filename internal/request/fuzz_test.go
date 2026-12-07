@@ -10,8 +10,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 	"github.com/kmoneil/platen-cli/internal/report"
@@ -125,7 +128,7 @@ func aDirectory(f *testing.F) string {
 		"outside/secret.txt": secret, "outside/more/secret.png": secret,
 		"t/template.html": "<p>{{ a }}</p>", "t/style.css": "p { }", "t/img/a.png": "png",
 		"t/img/b.svg": "<svg/>", "t/.hidden": "dot", "t/earlier.pdf": "%PDF", "t/samples/one.json": "{}",
-		"t/fonts/Inter.woff2": "font", "t/a[1].png": "bracket",
+		"t/fonts/Inter.woff2": "font", "t/a[1].png": "bracket", "t/img/cafe\u0301.png": "decomposed",
 	} {
 		full := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -197,7 +200,16 @@ func FuzzDirectory(f *testing.F) {
 			if string(got) == secret {
 				t.Errorf("%s holds what is outside the directory (platen.json %s)", file.Name, config)
 			}
-			if st, err := os.Lstat(filepath.Join(root, "t", filepath.FromSlash(file.Name))); err != nil || !st.Mode().IsRegular() {
+			if !norm.NFC.IsNormalString(file.Name) {
+				t.Errorf("%q is not in NFC", file.Name)
+			}
+			// By its name, or on a disk that keeps a name's bytes, by the
+			// decomposed name it was written with.
+			st, err := os.Lstat(filepath.Join(root, "t", filepath.FromSlash(file.Name)))
+			if err != nil {
+				st, err = os.Lstat(filepath.Join(root, "t", filepath.FromSlash(norm.NFD.String(file.Name))))
+			}
+			if err != nil || !st.Mode().IsRegular() {
 				t.Errorf("%s is not a file of the directory: %v", file.Name, err)
 			}
 		}
@@ -278,6 +290,8 @@ func FuzzUnpack(f *testing.F) {
 		`{"html": "x", "files": [{"name": ".well/x", "data": "eA=="}, {"name": "doc.PDF", "data": ""}, {"name": "samples/a.json", "data": "e30="}]}`,
 		`{"html": "x", "files": [{"name": "a[1].png", "data": ""}, {"name": ".x", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "A.png", "data": "QQ=="}, {"name": "a.png", "data": "YQ=="}]}`,
+		`{"html": "x", "files": [{"name": "caf\u00e9.png", "data": "QQ=="}, {"name": "cafe\u0301.png", "data": "Qg=="}]}`,
+		`{"html": "x", "files": [{"name": "img/cafe\u0301.png", "data": "QQ=="}]}`,
 		`{"html": "x", "files": [{"name": "template.html/x", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "../x", "data": ""}]}`, `{"html": "x", "files": [{"name": "a", "data": ""}, {"name": "a/b", "data": ""}]}`,
 		`{"html": "x", "files": [{"Name": "a.png", "Data": "QQ=="}]}`,
@@ -300,13 +314,21 @@ func FuzzUnpack(f *testing.F) {
 				t.Fatalf("a part named %q", p.Name)
 			}
 			full := filepath.Join(root, filepath.FromSlash(p.Name))
-			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-				t.Fatalf("%s cannot be written: %v", p.Name, err)
-			}
-			if _, err := os.Lstat(full); err == nil {
+			err := os.MkdirAll(filepath.Dir(full), 0o755)
+			if _, lerr := os.Lstat(full); err == nil && lerr == nil {
 				t.Fatalf("%s is written twice, as the disk has it", p.Name)
 			}
-			if err := os.WriteFile(full, p.Data, 0o644); err != nil {
+			if err == nil {
+				err = os.WriteFile(full, p.Data, 0o644)
+			}
+			if errors.Is(err, syscall.EILSEQ) {
+				// A name the server takes and this disk refuses (APFS: a
+				// code point Unicode has not assigned, a noncharacter).
+				// platen unpack asks the disk before it writes anything
+				// (t41), which cli.FuzzUnpack holds.
+				return
+			}
+			if err != nil {
 				t.Fatalf("%s cannot be written: %v", p.Name, err)
 			}
 		}
@@ -377,8 +399,11 @@ func filesOf(raw json.RawMessage) string {
 	var names []string
 	for _, f := range list {
 		data, _ := base64.StdEncoding.DecodeString(f.Data)
-		byName[f.Name] = string(data)
-		names = append(names, f.Name)
+		// A directory's names go in NFC (t35), and unpack refuses two
+		// names that are one in NFC (t34).
+		name := norm.NFC.String(f.Name)
+		byName[name] = string(data)
+		names = append(names, name)
 	}
 	sort.Strings(names)
 	var b strings.Builder

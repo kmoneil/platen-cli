@@ -88,6 +88,10 @@ type Report struct {
 
 	// Text is what stdout carries without --json, written as it stands.
 	Text string `json:"-"`
+	// Notes is what platen changed of what it was given, written to
+	// stderr without --json, a `note:` line each, before the warnings: a
+	// file's name sent in NFC.
+	Notes []string `json:"-"`
 	// Aside is written to stderr without --json, in place of the error's
 	// own lines.
 	Aside string `json:"-"`
@@ -311,6 +315,9 @@ func writeJSON(w io.Writer, r Report) {
 func writeText(stdout, stderr io.Writer, r Report) {
 	if r.Text != "" {
 		_, _ = io.WriteString(stdout, shown(r.Text))
+	}
+	for _, n := range r.Notes {
+		fmt.Fprintln(stderr, "note: "+oneLine(n))
 	}
 	for _, w := range r.Warnings {
 		fmt.Fprintln(stderr, WarningLine(w))

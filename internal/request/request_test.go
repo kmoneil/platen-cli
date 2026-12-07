@@ -813,3 +813,78 @@ func TestAFileTheServerRefusesIsNamedBeforeSending(t *testing.T) {
 	root = tree(t, map[string]string{"t/template.html": "<p>", "t/img/a?b.png": "x", "t/logo.png": "L", "t/platen.json": `{"files": ["logo.png"]}`})
 	mustBuild(t, root, "", "t", Options{})
 }
+
+// é two ways: composed, as an editor types it (NFC), and decomposed, as
+// HFS+ wrote every name and as a copy or a zip from such a disk keeps it
+// (NFD).
+const (
+	eNFC = "\u00e9"
+	eNFD = "e\u0301"
+)
+
+// A file's name goes in NFC, which is how a document typed in an editor
+// loads it: the server matches a name byte for byte, and a name kept
+// decomposed was never found (t35). Each name that changes is noted.
+func TestAFileIsSentByItsNameInNFC(t *testing.T) {
+	const why = `: a file's name is sent in NFC, as a document names it`
+	nfd, nfc := "caf"+eNFD+".png", "caf"+eNFC+".png"
+	html := `<img src="` + nfc + `">`
+	root := tree(t, map[string]string{
+		"t/template.html": html, "t/" + nfd: "A", "t/img/" + nfc: "B",
+		"l/template.html": html, "l/" + nfd: "A", "l/" + nfc + ".txt": "C", "l/platen.json": `{"files": ["` + nfc + `", "*.txt"]}`,
+		"d/a.html": html, "d/" + nfd: "A", "d/fonts/" + nfd: "F",
+	})
+	cases := []struct {
+		input string
+		files []string
+		want  string
+		notes []string
+	}{
+		// The walk: the decomposed name goes composed; the composed one
+		// as it is, unnoted.
+		{"t", nil, `{"name":"` + nfc + `","data":"QQ=="},{"name":"img/` + nfc + `","data":"Qg=="}`,
+			[]string{`t/` + nfd + ` goes as "caf\u00e9.png", not "cafe\u0301.png"` + why}},
+		// platen.json's files, by the name as typed, and by a pattern.
+		{"l", nil, `{"name":"` + nfc + `","data":"QQ=="},{"name":"` + nfc + `.txt","data":"Qw=="}`,
+			[]string{`l/` + nfd + ` goes as "caf\u00e9.png", not "cafe\u0301.png"` + why}},
+		// --file PATH, a directory, and NAME=PATH with NAME decomposed.
+		{"d/a.html", []string{"d/" + nfd}, `{"name":"` + nfc + `","data":"QQ=="}`,
+			[]string{`d/` + nfd + ` goes as "caf\u00e9.png", not "cafe\u0301.png"` + why}},
+		{"d/a.html", []string{"d/fonts"}, `{"name":"fonts/` + nfc + `","data":"Rg=="}`,
+			[]string{`d/fonts/` + nfd + ` goes as "fonts/caf\u00e9.png", not "fonts/cafe\u0301.png"` + why}},
+		{"d/a.html", []string{"x/" + nfd + "=d/" + nfd}, `{"name":"x/` + nfc + `","data":"QQ=="}`,
+			[]string{`d/` + nfd + ` goes as "x/caf\u00e9.png", not "x/cafe\u0301.png"` + why}},
+	}
+	for _, c := range cases {
+		body := mustBuild(t, root, "", c.input, Options{Files: c.files})
+		if got, _ := body.Field("files"); string(got) != "["+c.want+"]" {
+			t.Errorf("%s %v: files %s\nwant [%s]", c.input, c.files, got, c.want)
+		}
+		if strings.Join(body.Notes, "\n") != strings.Join(c.notes, "\n") {
+			t.Errorf("%s %v: notes %q\nwant %q", c.input, c.files, body.Notes, c.notes)
+		}
+	}
+
+	// A whole request is sent as it was written, its names too.
+	whole := `{"html":"x","files":[{"name":"` + nfd + `","data":""}]}`
+	if body := mustBuild(t, root, whole, "-", Options{}); string(body.JSON()) != whole || body.Notes != nil {
+		t.Errorf("a whole request: %s, notes %q", body.JSON(), body.Notes)
+	}
+
+	// Two files whose names are one in NFC cannot both go. Only a disk
+	// that keeps a name's bytes holds both (not macOS's), so composed is
+	// asked here directly as well.
+	b := &builder{body: &Body{}}
+	_, err := b.composed([]File{{Name: nfc}, {Name: nfd}}, "img", "t")
+	var e *Error
+	if !errors.As(err, &e) || e.Exit != exitcode.MalformedInput || e.Title != "Two files go by one name" ||
+		e.Detail != `"t/caf\u00e9.png" and "t/cafe\u0301.png" are both "img/caf\u00e9.png" in NFC, the form a file's name is sent in` {
+		t.Errorf("two names one in NFC: %v", err)
+	}
+	both := tree(t, map[string]string{"t/template.html": "<p>", "t/" + nfc: "A", "t/" + nfd: "B"})
+	if entries, _ := os.ReadDir(filepath.Join(both, "t")); len(entries) == 3 {
+		if _, e := build(t, both, "", "t", Options{}); e == nil || e.Title != "Two files go by one name" {
+			t.Errorf("both on disk: %+v", e)
+		}
+	}
+}

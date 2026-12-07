@@ -69,6 +69,7 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		Strict:    o.strict.v,
 	})
 	if err == nil {
+		inv.notes = append(inv.notes, body.Notes...)
 		return body, nil
 	}
 	var e *request.Error

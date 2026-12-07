@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"html\": \"x\", \"files\": [{\"name\": \"@mg/cafe\\u03800000\", \"data\": \"0000\"}]}")

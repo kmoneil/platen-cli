@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/kmoneil/platen-cli/internal/exitcode"
@@ -74,8 +75,8 @@ var unpackCommand = Command{
 		"\n" +
 		"format, page and scale are how a document is asked for and not part of\n" +
 		"a template: they are left out, and stderr says so. A file's name that\n" +
-		"would leave the directory writes nothing at all. `platen pack` of the\n" +
-		"directory is the request again.",
+		"would leave the directory, or that the disk refuses, writes nothing at\n" +
+		"all. `platen pack` of the directory is the request again.",
 	Bind: func(fs *flag.FlagSet) Run {
 		dir := fs.String("d", "", "write the files into `dir`")
 		force := fs.Bool("force", false, "write into a directory that is not empty, replacing files of the same names")
@@ -153,6 +154,9 @@ func unpackInto(inv *Invocation, raw []byte, shown, dir string, force bool) repo
 		shownDir = filepath.ToSlash(dir)
 	}
 	root := inv.path(dir)
+	if rep := namesTaken(root, shownDir, plan.Parts); rep != nil {
+		return *rep
+	}
 	replaced, rep := checkDirectory(root, shownDir, plan.Parts, force)
 	if rep != nil {
 		return *rep
@@ -240,6 +244,59 @@ func checkDirectory(root, shown string, parts []request.Part, force bool) (repla
 		}
 	}
 	return replaced, nil
+}
+
+// namesTaken sees, before anything is written, that the disk takes every
+// part's name. The server takes names that a disk refuses: APFS refuses a
+// code point Unicode has not assigned (U+0378) or a noncharacter (U+FFFE),
+// and takes ones newer than any table Go has, so no table can say which
+// (t41). The disk is asked instead: each part of each name is made in a
+// directory made for it where the files go, then removed with it.
+func namesTaken(root, shown string, parts []request.Part) *report.Report {
+	probe, err := os.MkdirTemp(nearestDir(root), ".platen-")
+	if err != nil {
+		// Nothing can be written there either, and writing says why.
+		return nil
+	}
+	defer os.RemoveAll(probe)
+	tried := map[string]bool{}
+	for _, p := range parts {
+		for _, part := range strings.Split(p.Name, "/") {
+			if tried[part] {
+				continue
+			}
+			tried[part] = true
+			f, err := os.OpenFile(filepath.Join(probe, part), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			if errors.Is(err, fs.ErrExist) {
+				// One name to a disk that ignores case or normalisation,
+				// as another part is: taken.
+				continue
+			}
+			if err != nil {
+				return &report.Report{Exit: exitcode.File, Error: &report.Error{
+					Code: report.CodeUnwritableOutput, Title: "The disk refuses a file's name",
+					Detail: fmt.Sprintf("%s: %s, and nothing was written", strconv.QuoteToASCII(shown+"/"+p.Name), request.PathReason(err)),
+					Hint:   "macOS's disk takes no name with a character Unicode has not assigned, as U+0378, or a noncharacter, as U+FFFE: rename the file in the request",
+				}}
+			}
+			_ = f.Close()
+		}
+	}
+	return nil
+}
+
+// nearestDir is path, or the nearest directory above it that is there.
+func nearestDir(path string) string {
+	for {
+		if st, err := os.Stat(path); err == nil && st.IsDir() {
+			return path
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return path
+		}
+		path = parent
+	}
 }
 
 // checkPart sees that one part's path stays under root as the disk has

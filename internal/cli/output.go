@@ -36,10 +36,13 @@ type pending struct {
 // create opens the temporary file for target, in its directory, so the
 // rename at the end never crosses a file system. It is made as any new
 // file is, so the document ends with the permissions the umask gives.
+// Its name is short and plain, whatever the target's: one built on the
+// target's was past 255 bytes for a 250-byte name, which the disk takes
+// (t41).
 func create(target string) (*pending, error) {
-	dir, base := filepath.Split(target)
+	dir := filepath.Dir(target)
 	for range 10 {
-		name := filepath.Join(dir, "."+base+"."+strconv.FormatUint(rand.Uint64(), 36)+".tmp")
+		name := filepath.Join(dir, ".platen-"+strconv.FormatUint(rand.Uint64(), 36)+".tmp")
 		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 		if errors.Is(err, fs.ErrExist) {
 			continue

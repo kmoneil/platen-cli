@@ -5,8 +5,9 @@
 # API: the tests answer with recordings from a fake server, and `make
 # record` and `make examples` are run by hand.
 #
-# The module has no dependencies and so no go.sum: the cache is keyed on
-# go.mod, for the Go version, and the Makefile, for the tools' versions.
+# The cache is keyed on go.mod, for the Go version, go.sum, for the one
+# module it requires (golang.org/x/text), and the Makefile, for the tools'
+# versions.
 name: ci
 
 on:
@@ -33,6 +34,7 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: |
             go.mod
+            go.sum
             Makefile
       # staticcheck, govulncheck and gocognit at the versions the Makefile pins.
       - run: make tools
@@ -53,7 +55,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.mod
+          cache-dependency-path: |
+            go.mod
+            go.sum
       - run: go test -race ./...
 
   next:
@@ -68,6 +72,7 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: |
             go.mod
+            go.sum
             Makefile
       # The Makefile names the next Go minor (GO_NEXT), and GOTOOLCHAIN
       # fetches it: a newer standard library may change what platen does

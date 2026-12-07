@@ -109,6 +109,10 @@ type Invocation struct {
 	JSON bool
 	// Table is every command, for `help`.
 	Table []Command
+
+	// notes is what building each request noted (request.Body's Notes),
+	// put on the command's report, whatever report it makes.
+	notes []string
 }
 
 // usagef is the report of a mistake in how the command was called.
@@ -199,7 +203,9 @@ func dispatch(ctx context.Context, argv []string, env Env, table []Command) (rep
 		rep = commandHelp(cmd)
 	default:
 		asJSON = leading || *b.json
-		rep = b.run(ctx, &Invocation{Env: env, Command: cmd, Args: args, JSON: asJSON, Table: table})
+		inv := &Invocation{Env: env, Command: cmd, Args: args, JSON: asJSON, Table: table}
+		rep = b.run(ctx, inv)
+		rep.Notes = append(inv.notes, rep.Notes...)
 	}
 	rep.Command = cmd.Name
 	return rep, asJSON

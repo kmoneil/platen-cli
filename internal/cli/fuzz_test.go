@@ -207,6 +207,11 @@ func FuzzUnpack(f *testing.F) {
 		`{"html": "x", "files": [{"name": "img/a.png", "data": "cG5n"}, {"name": ".x", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "template.html/x", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "TEMPLATE.HTML", "data": "QQ=="}]}`,
+		`{"html": "x", "files": [{"name": "caf\u00e9.png", "data": "QQ=="}, {"name": "cafe\u0301.png", "data": "Qg=="}]}`,
+		// A name APFS refuses, and one whose temporary file's name was past
+		// 255 bytes: each wrote template.html and then failed (t41).
+		`{"html": "x", "files": [{"name": "a.png", "data": ""}, {"name": "z/cafe\u03800000", "data": ""}]}`,
+		`{"html": "x", "files": [{"name": "` + strings.Repeat("a", 250) + `", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "keep.txt/a", "data": ""}]}`, `{"html": "x", "files": [{"name": "img", "data": ""}]}`,
 		`{"html": "x", "files": [{"name": "../x", "data": ""}]}`, `{"html": "x", "files": [{"Name": "a.png", "Data": "QQ=="}]}`, `{"html": 1}`, `not json`,
 	} {

@@ -36,7 +36,10 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 	"github.com/kmoneil/platen-cli/internal/report"
@@ -97,6 +100,9 @@ type Body struct {
 	// test` holds, as it was written; nil when it has none. It is never
 	// part of the request.
 	Test json.RawMessage
+	// Notes is what the build changed of what it was given, a line each,
+	// for stderr: a file's name sent in NFC (nfc).
+	Notes []string
 
 	fields map[string]json.RawMessage
 }
@@ -552,6 +558,7 @@ func (b *builder) file(spec string) error {
 		if name == "." {
 			return usage(fmt.Sprintf("--file %s names no file", spec))
 		}
+		name = b.nfc(name, given)
 		if err := travels(name, given); err != nil {
 			return err
 		}
@@ -562,15 +569,55 @@ func (b *builder) file(spec string) error {
 	if err != nil {
 		return err
 	}
+	if found, err = b.composed(found, name, filepath.ToSlash(given)); err != nil {
+		return err
+	}
 	for _, f := range found {
-		shown := filepath.ToSlash(given) + "/" + f.Name
-		f.Name = path.Join(name, f.Name)
-		if err := travels(f.Name, shown); err != nil {
-			return err
-		}
 		b.files[f.Name] = f
 	}
 	return nil
+}
+
+// nfc is a file's name as the request carries it: in NFC, Unicode's
+// composed form, as an editor writes the document that loads it (é as one
+// character). A disk may hold it otherwise: HFS+ wrote each name
+// decomposed (é as e and a combining accent), and a copy or a zip from
+// such a disk keeps that. The server matches a name byte for byte, so the
+// document's NFC name would not find it. shown is the file as given; a
+// name that changes is noted, since the request no longer shows it.
+func (b *builder) nfc(name, shown string) string {
+	sent := norm.NFC.String(name)
+	if sent != name {
+		b.body.Notes = append(b.body.Notes, fmt.Sprintf("%s goes as %s, not %s: a file's name is sent in NFC, as a document names it",
+			shown, strconv.QuoteToASCII(sent), strconv.QuoteToASCII(name)))
+	}
+	return sent
+}
+
+// composed is the files a walk under shownDir found, as the request names
+// them: each under prefix, in NFC (nfc), and checked as travels checks it. Two files whose names are one in NFC, which a disk that keeps
+// a name's bytes may hold, are refused, as the request could carry only
+// one of them.
+func (b *builder) composed(found []File, prefix, shownDir string) ([]File, error) {
+	from := make(map[string]string, len(found))
+	for i := range found {
+		shown := shownDir + "/" + found[i].Name
+		name := b.nfc(path.Join(prefix, found[i].Name), shown)
+		if other, ok := from[name]; ok {
+			return nil, &Error{
+				Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "Two files go by one name",
+				Detail: fmt.Sprintf("%s and %s are both %s in NFC, the form a file's name is sent in",
+					strconv.QuoteToASCII(other), strconv.QuoteToASCII(shown), strconv.QuoteToASCII(name)),
+				Hint: "rename one, or leave it out; " + nothingSent,
+			}
+		}
+		if err := travels(name, shown); err != nil {
+			return nil, err
+		}
+		from[name] = shown
+		found[i].Name = name
+	}
+	return found, nil
 }
 
 // travels checks the name a file read from the disk at shown goes by in

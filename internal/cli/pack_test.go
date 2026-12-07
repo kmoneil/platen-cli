@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -194,6 +195,10 @@ func TestUnpackOfAHostileRequestWritesNothing(t *testing.T) {
 		`{"html":"<p>","files":[{"name":"Style.CSS","data":""}]}`:                          "it has a file named Style.CSS, which a disk that ignores case, as macOS's and Windows's do, takes for style.css, a part of the request",
 		`{"html":"<p>","files":[{"name":"a.png","data":""},{"name":"A.png","data":""}]}`:   "it has files named A.png and a.png, which a disk that ignores case, as macOS's and Windows's do, holds as one",
 		`{"html":"<p>","files":[{"name":"IMG","data":""},{"name":"img/a.png","data":""}]}`: "IMG is a file, and img/a.png is under it",
+		// One Unicode normalisation apart, which APFS holds as one, and
+		// which look the same unless escaped (t34).
+		`{"html":"<p>","files":[{"name":"caf\u00e9.png","data":"QQ=="},{"name":"cafe\u0301.png","data":"Qg=="}]}`: `it has files named "cafe\u0301.png" and "caf\u00e9.png", which a disk that ignores case and Unicode normalisation (é as one character or as e and an accent), as macOS's does, holds as one`,
+		`{"html":"<p>","files":[{"name":"Caf\u00c9/a.png","data":""},{"name":"cafe\u0301","data":""}]}`:           "cafe\u0301 is a file, and Caf\u00c9/a.png is under it",
 		// The server refuses files[0].Name; Go's decoding took it for name.
 		`{"html":"<p>","files":[{"Name":"a.png","data":""}]}`:   "file 1 of `files` has `Name`, and a file's keys are name, data and content_type",
 		`{"html":"<p>","files":[{"name":7,"data":""}]}`:         "file 1 of `files` has a `name` that is not a string",
@@ -337,5 +342,34 @@ func TestExamplesIntoADirectoryThenValidate(t *testing.T) {
 	r = w.run(table, "examples", "page-numbers", "-d", "pn", "--no-retry")
 	if r.code != exitcode.File.Int() || !strings.Contains(r.stderr, "platen examples: The directory is not empty: pn holds 2 files already") {
 		t.Errorf("a second time: %+v", r)
+	}
+}
+
+// unpack asks the disk for each name before it writes anything (t41). A
+// name of 250 bytes, which the server and the disk take, is written: its
+// temporary file's name was once built on it and past 255 bytes, after
+// template.html was written. A name the server takes and macOS's disk
+// refuses, with a code point Unicode has not assigned, writes nothing; a
+// disk that takes it (Linux's, Windows's) has it written.
+func TestUnpackAsksTheDiskBeforeWriting(t *testing.T) {
+	long := strings.Repeat("a", 250)
+	dir := files(t, map[string]string{"r.json": `{"html":"<p>","files":[{"name":"ok.png","data":"QQ=="},{"name":"` + long + `","data":"QQ=="}]}`})
+	r := offline(dir).run(table, "unpack", "r.json", "-d", "t")
+	if got := listing(t, dir); r.code != exitOK || got != "r.json t/"+long+" t/ok.png t/template.html" {
+		t.Errorf("a 250-byte name: exit %d, stderr %q, written: %s", r.code, r.stderr, got)
+	}
+
+	dir = files(t, map[string]string{"r.json": `{"html":"<p>","files":[{"name":"ok.png","data":"QQ=="},{"name":"z/a\u0378b","data":"QQ=="}]}`})
+	r = offline(dir).run(table, "unpack", "r.json", "-d", "t")
+	if r.code == exitOK && runtime.GOOS != "darwin" {
+		return
+	}
+	want := `platen unpack: The disk refuses a file's name: "t/z/a\u0378b": illegal byte sequence, and nothing was written (unwritable_output)` + "\n" +
+		"macOS's disk takes no name with a character Unicode has not assigned, as U+0378, or a noncharacter, as U+FFFE: rename the file in the request\n"
+	if r.code != exitcode.File.Int() || r.stdout != "" || r.stderr != want {
+		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("written: %v", entries)
 	}
 }

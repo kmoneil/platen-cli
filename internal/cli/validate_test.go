@@ -175,3 +175,29 @@ func TestValidateAsksNothingWhenTheInputIsWrong(t *testing.T) {
 		t.Errorf("validate -: %+v", r)
 	}
 }
+
+// A file named decomposed on disk (é as e and an accent, as HFS+ wrote
+// it) goes by its composed name (NFC), the one a document typed in an
+// editor loads, and a note says so (t35). With --json, stderr is empty.
+func TestAFileNamedDecomposedGoesComposed(t *testing.T) {
+	nfd, nfc := "cafe\u0301.png", "caf\u00e9.png"
+	dir := files(t, map[string]string{"t/template.html": `<img src="` + nfc + `">`, "t/" + nfd: "A"})
+	s := serveRecordings(t, "validate_clean")
+	r := in(s, dir).run(table, "validate", "t")
+	want := `note: t/` + nfd + ` goes as "caf\u00e9.png", not "cafe\u0301.png": a file's name is sent in NFC, as a document names it` + "\n"
+	if r.code != exitOK || r.stdout != "valid, 1 page\n" || r.stderr != want {
+		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
+	}
+	if body := `{"html":"<img src=\"` + nfc + `\">","files":[{"name":"` + nfc + `","data":"QQ=="}]}`; len(s.sent) != 1 || s.sent[0].body != body {
+		t.Errorf("sent %+v\nwant %s", s.sent, body)
+	}
+	r = in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "t", "--json")
+	if r.code != exitOK || r.stderr != "" || strings.Contains(r.stdout, "note") {
+		t.Errorf("--json: exit %d, stderr %q, stdout %s", r.code, r.stderr, r.stdout)
+	}
+	// A name already composed goes as it is, and says nothing.
+	dir = files(t, map[string]string{"t/template.html": `<img src="` + nfc + `">`, "t/" + nfc: "A"})
+	if r := in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "t"); r.code != exitOK || r.stderr != "" {
+		t.Errorf("composed: exit %d, stderr %q", r.code, r.stderr)
+	}
+}
