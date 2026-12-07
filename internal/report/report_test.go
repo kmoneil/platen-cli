@@ -393,3 +393,22 @@ func TestOneLine(t *testing.T) {
 		}
 	}
 }
+
+// stdout carries the server's words safe on a terminal, and JSON of the
+// same meaning (t21, t38: a capability named DEL went out as it was).
+func TestShown(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain\ttext\n":          "plain\ttext\n",
+		"a\x1b[31mred":           `a\u001b[31mred`,
+		"  \x7f  0\n":            "  \\u007f  0\n",
+		"r\u009b2":               `r\u009b2`,
+		"{\"a\":\"\u0085\"}\r\n": "{\"a\":\"\\u0085\"}\n",
+		"lone\rcarriage":         "lone\ncarriage",
+		"not\xffutf8":            "not\uFFFDutf8",
+		"\"already \\u001b\"\n":  "\"already \\u001b\"\n",
+	} {
+		if got := shown(in); got != want {
+			t.Errorf("shown(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

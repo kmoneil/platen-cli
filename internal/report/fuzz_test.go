@@ -1,6 +1,8 @@
 package report
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -25,7 +27,8 @@ func clean(s string) bool {
 // error is lines that each end, an aside keeps its lines, and no line
 // passes a control character or bytes that are not UTF-8.
 func FuzzLines(f *testing.F) {
-	for _, s := range []string{"", "a\nb", "\x1b[31mred", "tab\there", "\r", "\u0085 \u009b2J", "é \xff \xc3", "line\n", "\x7f"} {
+	for _, s := range []string{"", "a\nb", "\x1b[31mred", "tab\there", "\r", "\u0085 \u009b2J", "é \xff \xc3", "line\n", "\x7f",
+		"{\"a\": \"\x7f\u009b\"}\r\n", "[\r1,\r\n2]", "{\"\xff\": 1}", "\"\\u001b\""} {
 		f.Add(s, s, "invoice/template.html", 3, 5, true)
 		f.Add("field_missing", "invoice.numbr", s, 0, 0, false)
 	}
@@ -53,6 +56,18 @@ func FuzzLines(f *testing.F) {
 				if !clean(l) {
 					t.Errorf("errorLines(%+v) has the line %q", e, l)
 				}
+			}
+		}
+		// What stdout carries: safe, and JSON of the same meaning when it
+		// was JSON.
+		out := shown(text)
+		if !utf8.ValidString(out) || strings.ContainsFunc(out, func(r rune) bool { return r != 0x0a && r != 0x09 && isControl(r) }) {
+			t.Errorf("shown(%q) = %q", text, out)
+		}
+		var was, is any
+		if json.Unmarshal([]byte(text), &was) == nil {
+			if err := json.Unmarshal([]byte(out), &is); err != nil || !reflect.DeepEqual(was, is) {
+				t.Errorf("shown(%q) = %q, which is not the same JSON (%v)", text, out, err)
 			}
 		}
 		got := eachLine(text)

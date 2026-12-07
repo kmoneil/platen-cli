@@ -105,7 +105,12 @@ func FuzzAnswers(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, which uint8, asJSON bool, status uint16, contentType, retryAfter, rateLimit string, first, rest []byte) {
 		s.mu.Lock()
-		s.status = 200 + int(status%400)
+		// A status of 200 to 599 as it is, so a seed means what it says;
+		// any other into that range.
+		s.status = int(status)
+		if s.status < 200 || s.status > 599 {
+			s.status = 200 + s.status%400
+		}
 		s.header = http.Header{"Content-Type": {contentType}, "Retry-After": {retryAfter}, "Ratelimit": {rateLimit}, "Cache-Control": {"max-age=60"}}
 		s.first, s.rest, s.asked = first, rest, 0
 		s.mu.Unlock()
@@ -132,10 +137,10 @@ func FuzzAnswers(f *testing.F) {
 		if !terminalSafe(r.stderr) {
 			t.Errorf("%v: stderr is not safe on a terminal: %q", argv, r.stderr)
 		}
+		if !terminalSafe(r.stdout) {
+			t.Errorf("%v: stdout is not safe on a terminal: %q", argv, r.stdout)
+		}
 		if !asJSON {
-			if !terminalSafe(r.stdout) {
-				t.Errorf("%v: stdout is not safe on a terminal: %q", argv, r.stdout)
-			}
 			return
 		}
 		var o struct{ Exit *int }

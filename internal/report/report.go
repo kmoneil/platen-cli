@@ -305,12 +305,12 @@ func writeJSON(w io.Writer, r Report) {
 			Schema, r.Command, r.Exit.Int(), err.Error())
 		return
 	}
-	_, _ = w.Write(buf.Bytes())
+	_, _ = io.WriteString(w, shown(buf.String()))
 }
 
 func writeText(stdout, stderr io.Writer, r Report) {
 	if r.Text != "" {
-		_, _ = io.WriteString(stdout, r.Text)
+		_, _ = io.WriteString(stdout, shown(r.Text))
 	}
 	for _, w := range r.Warnings {
 		fmt.Fprintln(stderr, WarningLine(w))
@@ -464,6 +464,45 @@ func oneLine(s string) string {
 			fmt.Fprintf(&b, `\x%02x`, r)
 		default:
 			b.WriteRune(r)
+		}
+		i += size
+	}
+	return b.String()
+}
+
+// shown is what stdout carries made safe on a terminal, where it may hold
+// the server's words (a capability's name, an example's about, the
+// renderer): each character a terminal acts on instead of showing, but the
+// line end and the tab, is written as a JSON escape, \u001b, which inside
+// a JSON string is the same character; a byte that is not UTF-8 is U+FFFD,
+// as a JSON decoder reads it; and a carriage return ends the line, as
+// \r\n does, which is all one can be outside a JSON string. So JSON that
+// stdout carries (pack, an example's request, --json) is JSON of the same
+// meaning still. A document's bytes (render -o -) never come here.
+func shown(s string) string {
+	clean := utf8.ValidString(s)
+	for _, r := range s {
+		if clean && r != '\n' && r != '\t' && isControl(r) {
+			clean = false
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			b.WriteRune(utf8.RuneError)
+		case r == '\r':
+			if !strings.HasPrefix(s[i+1:], "\n") {
+				b.WriteByte('\n')
+			}
+		case r == '\n', r == '\t', !isControl(r):
+			b.WriteRune(r)
+		default:
+			fmt.Fprintf(&b, `\u%04x`, r)
 		}
 		i += size
 	}
