@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -929,12 +930,18 @@ func TestValidName(t *testing.T) {
 // A file whose name the server refuses is said by its own name before
 // anything is sent, whether the walk or --file brings it (t21, t37).
 func TestAFileTheServerRefusesIsNamedBeforeSending(t *testing.T) {
-	root := tree(t, map[string]string{"t/template.html": "<p>", "t/img/a?b.png": "x", "u/template.html": "<p>", "extra/c#d.png": "y"})
-	_, e := build(t, root, "", "t", Options{})
-	if e == nil || e.Exit != exitcode.MalformedInput || e.Detail != `t/img/a?b.png goes as "img/a?b.png", and a file's name has ? or #, which a document's link reads as where its query or its fragment starts` {
+	files := map[string]string{"t/template.html": "<p>", "u/template.html": "<p>", "extra/c#d.png": "y"}
+	// Windows gives no file a name with ? in it, so there the walk cannot
+	// meet one.
+	if runtime.GOOS != "windows" {
+		files["t/img/a?b.png"] = "x"
+	}
+	root := tree(t, files)
+	if _, e := build(t, root, "", "t", Options{}); runtime.GOOS != "windows" &&
+		(e == nil || e.Exit != exitcode.MalformedInput || e.Detail != `t/img/a?b.png goes as "img/a?b.png", and a file's name has ? or #, which a document's link reads as where its query or its fragment starts`) {
 		t.Errorf("the walk: %+v", e)
 	}
-	_, e = build(t, root, "", "u", Options{Files: []string{"extra=extra"}})
+	_, e := build(t, root, "", "u", Options{Files: []string{"extra=extra"}})
 	if e == nil || e.Exit != exitcode.MalformedInput || !strings.HasPrefix(e.Detail, `extra/c#d.png goes as "extra/c#d.png", and`) {
 		t.Errorf("--file: %+v", e)
 	}

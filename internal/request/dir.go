@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -627,6 +628,12 @@ func (d dir) entry(all []File, entry string) ([]File, error) {
 // named is a file or a directory of the template directory that the list
 // names outright and the walk passed over: a PDF, a dot file, the samples.
 func (d dir) named(entry string) ([]File, error) {
+	// Windows gives no file a name with these in it, so there such an
+	// entry names none, and is a pattern or a mistake. Asked for, Windows
+	// says the name is not valid, where another system says it is not there.
+	if runtime.GOOS == "windows" && strings.ContainsAny(entry, `*?"<>|:`) {
+		return nil, nil
+	}
 	full := filepath.Join(d.root, filepath.FromSlash(entry))
 	st, err := os.Stat(full)
 	if errors.Is(err, fs.ErrNotExist) {
