@@ -18,14 +18,34 @@ invoice.png
 
 ## Install
 
-With Go 1.26.11 or newer (an older Go fetches the one it needs):
+Download the archive for your system from the
+[latest release](https://github.com/kmoneil/platen-cli/releases/latest):
+Linux, macOS and Windows, each on amd64 and arm64. Each holds `platen`
+(`platen.exe` on Windows), the licence and this README. With the GitHub
+CLI, on a Mac with Apple silicon:
+
+```sh
+gh release download --repo kmoneil/platen-cli --pattern 'platen_*_darwin_arm64.tar.gz'
+tar -xzf platen_*_darwin_arm64.tar.gz
+```
+
+That leaves `platen` in a directory named for the archive: move it to one
+on your `PATH`. A Mac will not run a binary that a browser downloaded
+until it is cleared, with `xattr -d com.apple.quarantine platen`; `gh`
+and `curl` do not mark what they download, so the lines above need
+nothing more.
+
+`checksums.txt` in each release has the SHA-256 of every archive, and
+`gh attestation verify ARCHIVE --repo kmoneil/platen-cli` shows that
+the archive was built by this repository's release workflow.
+
+Or with Go 1.26.11 or newer (an older Go fetches the one it needs):
 
 ```sh
 go install github.com/kmoneil/platen-cli/cmd/platen@latest
 ```
 
-Homebrew, Scoop, and an archive for each system with its checksum, come
-with the first release.
+Homebrew and Scoop are to come.
 
 ## The loop
 

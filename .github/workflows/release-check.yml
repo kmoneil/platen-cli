@@ -1,0 +1,116 @@
+# The release as a user gets it, on each of the six systems it is built
+# for: the archive downloaded from the release, its checksum and build
+# provenance checked, unpacked, its version the tag, and one starter
+# validated on the live API with it. A validation, not a render: six
+# runners would spend six of the day's documents of whoever shares their
+# address, and a validation spends none. And `go install` at the tag,
+# whose version must be the tag too. Nothing else in CI calls the live API.
+#
+# It runs when the release workflow ends well on a tag, and by hand for any
+# release: gh workflow run release-check.yml -f tag=v0.1.0. A red here does
+# not unpublish anything; it says what a user of that system meets.
+name: release check
+
+on:
+  # Not `release: published`: release.yml publishes with the workflow's
+  # own token, and what that token does starts no workflow.
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release to check, as v0.1.0"
+        required: true
+
+permissions:
+  contents: read
+  attestations: read
+
+env:
+  # A dry run of release.yml on a branch ends well too, and has no release.
+  TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+
+jobs:
+  installed:
+    name: ${{ matrix.os }}/${{ matrix.arch }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: amd64, runner: ubuntu-latest }
+          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm }
+          - { os: darwin, arch: amd64, runner: macos-15-intel }
+          - { os: darwin, arch: arm64, runner: macos-latest }
+          - { os: windows, arch: amd64, runner: windows-latest }
+          - { os: windows, arch: arm64, runner: windows-11-arm }
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OS: ${{ matrix.os }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: download it
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "platen_*_${OS}_${ARCH}.*" --pattern checksums.txt
+          ls -l
+      - name: its checksum
+        run: |
+          archive=$(ls platen_*_"${OS}_${ARCH}".*)
+          grep "  ${archive}\$" checksums.txt > mine.txt
+          if command -v sha256sum >/dev/null; then sha256sum -c mine.txt; else shasum -a 256 -c mine.txt; fi
+      - name: its provenance
+        run: gh attestation verify platen_*_"${OS}_${ARCH}".* --repo "$GITHUB_REPOSITORY"
+      - name: unpack it
+        run: |
+          archive=$(ls platen_*_"${OS}_${ARCH}".*)
+          case $archive in
+            *.zip)
+              powershell -NoProfile -Command "Expand-Archive -Path '$archive' -DestinationPath ."
+              echo "PLATEN=./${archive%.zip}/platen.exe" >> "$GITHUB_ENV"
+              echo "PAPERS=./${archive%.zip}" >> "$GITHUB_ENV" ;;
+            *)
+              tar -xzf "$archive"
+              echo "PLATEN=./${archive%.tar.gz}/platen" >> "$GITHUB_ENV"
+              echo "PAPERS=./${archive%.tar.gz}" >> "$GITHUB_ENV" ;;
+          esac
+      - name: what it holds
+        run: |
+          for f in LICENSE NOTICE README.md docs/invoice.png; do
+            [ -s "$PAPERS/$f" ] || { echo "the archive has no $f" >&2; exit 1; }
+          done
+      - name: its version is the tag
+        run: |
+          "$PLATEN" version
+          said=$("$PLATEN" version --json | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+          [ "$said" = "${TAG#v}" ] || { echo "it says $said, and the tag is $TAG" >&2; exit 1; }
+      - name: it validates a starter
+        run: |
+          "$PLATEN" examples invoice -d invoice
+          "$PLATEN" validate invoice
+
+  go-install:
+    name: go install at the tag
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    steps:
+      # The runner's own Go, not go.mod's: the README says an older Go
+      # fetches the one it needs, and this is where that is held to.
+      - name: go install
+        run: |
+          go version
+          GOBIN="$PWD/bin" go install "github.com/kmoneil/platen-cli/cmd/platen@$TAG"
+          bin/platen version
+          said=$(bin/platen version --json | jq -r .build.version)
+          [ "$said" = "${TAG#v}" ] || { echo "it says $said, and the tag is $TAG" >&2; exit 1; }

@@ -9,6 +9,9 @@
 #   make complexity
 #                no function over cognitive complexity 25 but the baseline's
 #                (scripts/complexity.sh)
+#   make dist VERSION=0.1.0
+#                the six release archives and checksums.txt in dist/, as the
+#                release workflow makes them (scripts/dist.sh, RELEASING.md)
 #   make tools   install the three tools the gate needs, at the versions below
 #   make live    the contract test against the live API, or PLATEN_URL's
 #                server (internal/live; by hand: three documents of the day's
@@ -44,7 +47,7 @@ TOOLS := \
 	golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) \
 	github.com/uudashr/gocognit/cmd/gocognit@$(GOCOGNIT_VERSION)
 
-.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean live record examples fuzz
+.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean dist live record examples fuzz
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/platen ./cmd/platen
@@ -95,6 +98,12 @@ vuln:
 
 tools:
 	@set -e; for t in $(TOOLS); do echo "go install $$t"; go install "$$t"; done
+
+# The release archives, as the release workflow makes them. VERSION is the
+# nearest tag unless given; RELEASING.md says what to check in them.
+dist:
+	@test -n "$(VERSION)" || { echo "usage: make dist VERSION=0.1.0"; exit 2; }
+	sh scripts/dist.sh "$(patsubst v%,%,$(VERSION))"
 
 # Named outright, never through a variable: an empty one must not be able to
 # widen what this removes.

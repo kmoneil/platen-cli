@@ -1,0 +1,39 @@
+# Changelog
+
+What changed in each release, for someone deciding whether to take it.
+The release workflow publishes a version's section as that release's
+notes, and will not publish a version without one (RELEASING.md).
+
+## [Unreleased]
+
+The first release: a command line for pdf.littleguy.dev, which draws
+HTML and CSS, or a Liquid template and the data that fills it, as a PDF.
+
+### Added
+
+- `platen render` makes a document from a template directory, an HTML
+  file or a whole request: a PDF, or one page as a PNG with `--png`.
+- `platen validate` says what a render would be, warnings and all, with
+  nothing made and none of the day's documents spent. `--draft FILE.png`
+  writes a page as a picture with DRAFT across it.
+- `platen examples` lists the server's starters and smaller examples,
+  and `-d DIR` writes one as a template directory. A copy of them is
+  built in, for when the server cannot be asked.
+- `platen test` checks, for CI, that each template directory still makes
+  the document its `platen.json` holds; `--update` holds it as drawn now.
+- `platen pack` prints the one JSON request an input makes, as render
+  would send it, and `platen unpack` writes a request as a directory.
+- `platen capabilities` says what the server draws and each plan's
+  limits, a section at a time.
+- `platen skill` prints the guide for AI agents, or a part of it, and
+  `--install DIR` writes it as a skill.
+- A template directory is `template.html`, `style.css`, `data.json`,
+  `platen.json` (locale, time zone, the document's date, `strict`, which
+  `files` travel, and `shared` files from a sibling directory) and every
+  other file the document loads.
+- `--css-last FILE` lays print rules over a page without editing it.
+- Each warning is a line on stderr that says where, as a compiler's
+  does. Every command takes `--json`, for one object on stdout, and
+  ends with one of eleven exit statuses, each with one meaning.
+- After a render, a line says how many of the day's documents are left.
+  A key in `PLATEN_KEY` is sent with every request.
