@@ -127,7 +127,7 @@ func TestRenderJSONIsTheContractsObject(t *testing.T) {
 	_, sum := recorded(t, "render_clean")
 	want := `{"platen":1,"command":"render","exit":0,` +
 		`"outputs":[{"path":"invoice.pdf","format":"pdf","bytes":6410,"pages":1,"sha256":"` + sum + `","page":null,"width":null,"height":null}],` +
-		`"warnings":[],"warnings_dropped":0,"render_ms":12,"renderer":"1353c24+f7+l10+cldr49.0.0+tz2026f+zc2159613+ekb1d197e",` +
+		`"warnings":[],"warnings_dropped":0,"render_ms":12,"renderer":"` + apitest.Load(t, "render_clean").Renderer() + `",` +
 		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,` +
 		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
 	if r.stdout != want || r.stderr != "" || r.code != exitOK {

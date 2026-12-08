@@ -10,6 +10,9 @@
 #                no function over cognitive complexity 25 but the baseline's
 #                (scripts/complexity.sh)
 #   make tools   install the three tools the gate needs, at the versions below
+#   make live    the contract test against the live API, or PLATEN_URL's
+#                server (internal/live; by hand: three documents of the day's
+#                twenty, and the minute spent)
 #   make record  rewrite internal/api/testdata from the live API (by hand:
 #                it makes three documents of the day's twenty)
 #   make examples
@@ -41,7 +44,7 @@ TOOLS := \
 	golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) \
 	github.com/uudashr/gocognit/cmd/gocognit@$(GOCOGNIT_VERSION)
 
-.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean record examples fuzz
+.PHONY: build test test-next ci fmt fmt-check vet lint complexity vuln tools clean live record examples fuzz
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/platen ./cmd/platen
@@ -75,10 +78,12 @@ fmt-check:
 vet:
 	go vet ./...
 	GOOS=windows go vet ./...
+	go vet -tags live ./internal/live
 
 lint:
 	staticcheck ./...
 	GOOS=windows staticcheck ./...
+	staticcheck -tags live ./internal/live
 
 # Cognitive complexity (gocognit) over 25, outside the tests, fails it but
 # for the functions scripts/complexity.baseline names; the script says how.
@@ -95,6 +100,15 @@ tools:
 # widen what this removes.
 clean:
 	rm -rf bin dist coverage.out coverage.html
+
+# The contract test (internal/live): a fresh set of recordings, written to
+# bin/live-recordings, emptied first, compared with the committed set by
+# shape, and every built-in example validated. By hand, never in ci, at
+# make record's cost. The directory is named outright, as clean's are.
+live:
+	rm -rf bin/live-recordings
+	PLATEN_RECORD_OUT=bin/live-recordings sh scripts/record.sh
+	PLATEN_RECORDED=$(CURDIR)/bin/live-recordings go test -tags live -count=1 -v -timeout 15m ./internal/live
 
 # Rewrites internal/api/testdata from the live API, or PLATEN_URL's server,
 # for when the server changed on purpose; the diff is the review. By hand,

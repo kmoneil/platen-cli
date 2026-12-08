@@ -96,7 +96,7 @@ func TestRenderSendsTheBodyAsItStandsAndReadsThePDF(t *testing.T) {
 	if a.SHA256 != "1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c" {
 		t.Errorf("sha256 %s", a.SHA256)
 	}
-	if a.RenderMs != 12 || !strings.HasPrefix(a.Renderer, "1353c24+") {
+	if want := apitest.Load(t, "render_clean").Renderer(); a.RenderMs != 12 || want == "" || a.Renderer != want {
 		t.Errorf("render_ms %d, renderer %q", a.RenderMs, a.Renderer)
 	}
 	if !reflect.DeepEqual(a.Limits, asRecorded) {

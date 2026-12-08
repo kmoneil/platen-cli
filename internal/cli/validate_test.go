@@ -39,7 +39,7 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 
 	r = in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "invoice", "--json")
 	want := `{"platen":1,"command":"validate","exit":0,"outputs":[],"warnings":[],"warnings_dropped":0,"render_ms":12,` +
-		`"renderer":"1353c24+f7+l10+cldr49.0.0+tz2026f+zc2159613+ekb1d197e",` +
+		`"renderer":"` + apitest.Load(t, "validate_clean").Renderer() + `",` +
 		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,"bytes":6410,"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c",` +
 		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {

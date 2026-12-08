@@ -31,6 +31,10 @@
 # ones it names: those made again where the server added a field, with
 # none of the day's documents spent when it names no render.
 #
+# A server that counts nothing, as a dev build does, cannot answer
+# unauthorized or rate_limited as pdf.littleguy.dev does; those two are not
+# recorded from it, and it says so.
+#
 # The files named *.byhand.http are not written here: nothing safe makes
 # the server answer with them (a spent day, a proxy's error page), so they
 # are written by hand, and say so on their first line.
@@ -43,6 +47,13 @@ out=${PLATEN_RECORD_OUT:-$(dirname "$0")/../internal/api/testdata}
 # one case that records a refused key. No real key is ever used here: a
 # holder's answers have no RateLimit fields, and would not be a caller's.
 auth=
+# counted is whether the server counts a request with no key, as
+# pdf.littleguy.dev does: yes or no once an answer has said, empty before.
+# A dev build counts nothing and reads no keys (platen's README, "Operator
+# keys"): it answers a refused key's request as anyone's and never says to
+# wait, so unauthorized and rate_limited cannot be recorded from it.
+counted=
+skipped=
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 mkdir -p "$out"
@@ -67,12 +78,41 @@ keep() {
     printf '%s %s\n' "$2" "$1"
 }
 
-# post NAME PATH: sends $tmp/body and writes $out/NAME.http.
+# post NAME PATH: sends $tmp/body and writes $out/NAME.http. A 429 for any
+# case but rate_limited means the minute was spent before the case came
+# (make examples just before, or another run), so it waits as the answer
+# says and sends it again: a refusal is never kept as a case's answer.
 post() {
-    status=$(curl -sS -m 60 -o "$tmp/answer" -D "$tmp/head" -w '%{http_code}' \
-        -X POST "$base$2" -H 'Content-Type: application/json' -H 'Accept: application/json' \
-        -H 'User-Agent: platen-cli/record' ${auth:+-H} ${auth:+"$auth"} --data-binary "@$tmp/body")
+    tries=0
+    while :; do
+        status=$(curl -sS -m 60 -o "$tmp/answer" -D "$tmp/head" -w '%{http_code}' \
+            -X POST "$base$2" -H 'Content-Type: application/json' -H 'Accept: application/json' \
+            -H 'User-Agent: platen-cli/record' ${auth:+-H} ${auth:+"$auth"} --data-binary "@$tmp/body")
+        if [ "$status" != 429 ] || [ "$1" = rate_limited ] || [ "$tries" -ge 3 ]; then
+            break
+        fi
+        tries=$((tries + 1))
+        wait=$(tr -d '\r' < "$tmp/head" | awk -F': ' 'tolower($1) == "retry-after" { print $2 }')
+        printf 'the minute is spent; waiting %s s to send %s again\n' "${wait:-10}" "$1" >&2
+        sleep $((${wait:-10} + 1))
+    done
+    if [ -z "$auth" ] && [ "$status" -lt 300 ]; then
+        if grep -qi '^ratelimit:' "$tmp/head"; then counted=yes; else counted=no; fi
+    fi
     keep "$1" "$status"
+}
+
+# counts: whether the server counts a request with no key. When no answer
+# has said yet (PLATEN_RECORD_ONLY named none), it asks with a validation,
+# which is kept nowhere and spends none of the day.
+counts() {
+    if [ -z "$counted" ]; then
+        curl -sS -m 60 -o /dev/null -D "$tmp/head" -X POST "$base/v1/validate" \
+            -H 'Content-Type: application/json' -H 'User-Agent: platen-cli/record' --data-binary "$hello"
+        if grep -qi '^ratelimit:' "$tmp/head"; then counted=yes; else counted=no; fi
+        sleep 6.5
+    fi
+    [ "$counted" = yes ]
 }
 
 # get NAME PATH: asks with a GET and writes $out/NAME.http.
@@ -141,17 +181,31 @@ if wanted body_too_large; then
 fi
 # A key no holder has: forty zeros. A validation, so nothing of the day
 # is spent on it, and a key is refused before the document is read.
-auth='Authorization: Bearer 0000000000000000000000000000000000000000'
-record unauthorized    /v1/validate "$hello"
-auth=
+if wanted unauthorized; then
+    if counts; then
+        auth='Authorization: Bearer 0000000000000000000000000000000000000000'
+        record unauthorized /v1/validate "$hello"
+        auth=
+    else
+        skipped="$skipped unauthorized"
+    fi
+fi
 
 # What the server draws and each plan's limits, and a path that is not
 # there; neither counts toward a limit.
 get capabilities /v1/capabilities
 get not_found    /v1/nothing-here
 
+if wanted rate_limited && ! counts; then
+    skipped="$skipped rate_limited"
+fi
+if [ -n "$skipped" ]; then
+    printf 'not recorded:%s: %s counts nothing, as a dev build does, so it refuses no key and never says to wait\n' \
+        "$skipped" "$base" >&2
+fi
+
 # The minute, spent with validations until the server says to wait.
-wanted rate_limited || exit 0
+{ wanted rate_limited && [ "$counted" = yes ]; } || exit 0
 printf '%s' "$hello" > "$tmp/body"
 i=0
 while [ "$i" -lt 30 ]; do

@@ -229,12 +229,16 @@ make complexity # no function over cognitive complexity 25 (scripts/complexity.s
 make ci         # gofmt, go vet, staticcheck, complexity, govulncheck, the tests, the build
 make examples   # rewrite the built-in examples, the fallback, from the server's
 make record     # rewrite the tests' recordings from the live API (makes three documents)
+make live       # say whether the recordings and examples still hold (makes three documents)
 ```
 
-`make examples` and `make record` talk to the server, so they are run by
-hand and never in `make ci`; the diff is the review.
-`PLATEN_URL=http://127.0.0.1:4000` points them, and platen itself, at a
-dev server.
+`make examples`, `make record` and `make live` talk to the server, so they
+are run by hand and never in `make ci`. The first two rewrite what is
+committed, and the diff is the review; `make live` writes nothing kept and
+fails when a field the client reads is gone or changed, or an example no
+longer validates clean. `PLATEN_URL=http://127.0.0.1:4000` points them,
+and platen itself, at a dev server. A dev build counts nothing, so there
+`make live` leaves out the key refused and the minute spent.
 
 ## Licence
 

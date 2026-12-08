@@ -10,6 +10,7 @@ package apitest
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -66,6 +67,17 @@ func LoadFrom(tb testing.TB, dir, name string) Recording {
 		tb.Fatalf("%s: no status line", name)
 	}
 	return r
+}
+
+// Renderer is the renderer's version the recorded answer names, "" when it
+// names none: what a test expects back, so that the server's renderer
+// moved to another pin and recorded again changes no test.
+func (r Recording) Renderer() string {
+	var a struct {
+		Renderer string `json:"renderer"`
+	}
+	_ = json.Unmarshal(r.Body, &a)
+	return a.Renderer
 }
 
 // Write answers a request with the recording.
