@@ -31,6 +31,23 @@ const (
 	samplesDir = "samples"
 )
 
+// PartOfDirectory says what a name at the top of a template directory is
+// when it is a part of the request and not a file of it: "the style
+// sheet" for style.css. It is "" for a name that travels as a file.
+func PartOfDirectory(name string) string {
+	switch name {
+	case templateFile:
+		return "the document"
+	case styleFile:
+		return "the style sheet"
+	case dataFile:
+		return "the data"
+	case configFile:
+		return "the settings"
+	}
+	return ""
+}
+
 // maxDepth is how deep a directory's files may nest: more than any
 // template's, and what stops a link that leads back into its own parents.
 const maxDepth = 32

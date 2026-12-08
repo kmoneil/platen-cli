@@ -16,6 +16,7 @@ import (
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/api/apitest"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/request"
 )
 
 // files writes a tree under a fresh directory, which a world then works
@@ -344,6 +345,22 @@ func TestRenderHints(t *testing.T) {
 		if h := besideHint(&Invocation{}, "a.html", nil, subject); h != "" {
 			t.Errorf("subject %q: %q", subject, h)
 		}
+	}
+
+	// The directory's own style sheet, linked as a web page links one: it
+	// went as the css, so no list left it out and nothing is to be added.
+	dir = files(t, map[string]string{"t/template.html": "<link rel=stylesheet href=style.css>", "t/style.css": "p{}", "t/data.json": "{}"})
+	own := &Invocation{Env: Env{Dir: dir}}
+	if h, want := besideHint(own, "t", &request.Body{Shape: request.Directory}, "style.css"), "t/style.css is the directory's style sheet, sent as a part of the request and never as a file the document loads; it is applied without a link, so take the link to it out"; h != want {
+		t.Errorf("the directory's style sheet:\n%s\nwant:\n%s", h, want)
+	}
+	if h, want := besideHint(own, "t", &request.Body{Shape: request.Directory}, "data.json"), "t/data.json is the directory's data, sent as a part of the request and never as a file the document loads"; h != want {
+		t.Errorf("the directory's data:\n%s\nwant:\n%s", h, want)
+	}
+	// The same name beside a single HTML file is a file like any other.
+	dir = files(t, map[string]string{"a.html": "<link rel=stylesheet href=style.css>", "style.css": "p{}"})
+	if h, want := besideHint(&Invocation{Env: Env{Dir: dir}}, "a.html", &request.Body{Shape: request.Document}, "style.css"), "style.css is beside a.html and was not sent; add `--file style.css`"; h != want {
+		t.Errorf("a style sheet beside a document:\n%s\nwant:\n%s", h, want)
 	}
 
 	// A URL the server would not fetch.
