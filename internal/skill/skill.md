@@ -423,9 +423,9 @@ costs nothing, before drawing a page to find out what a filter does.
 
 ## CSS for print: platen print
 
-This is the part to read first, because browsers never had it and
-memory of web CSS does not cover it. Each item has an example that
-draws: `platen examples NAME -d DIR`.
+Read this first: browsers never had it, and memory of web CSS does
+not cover it. Each item has an example:
+`platen examples NAME -d DIR`.
 
 - The sheet: `@page { size: A4; margin: 20mm }`. A size is a name (`A5`,
   `A4`, `A3`, `B5`, `B4`, `letter`, `legal`, `ledger`), a name and
@@ -433,9 +433,9 @@ draws: `platen examples NAME -d DIR`.
   letter. `platen capabilities page` lists the names.
 - Page numbers (`page-numbers`): a margin box inside `@page` holds
   them. `@bottom-center { content: "Page " counter(page) " of "
-  counter(pages) }`. Sixteen boxes sit around a page: `@top-left`,
-  `@top-center`, `@top-right`, `@bottom-left`, `@left-middle` and the
-  rest.
+  counter(pages) }`. `@page :first { counter-set: page 5 }` starts
+  them at 5. Sixteen boxes sit around a page: `@top-left`,
+  `@left-middle`, `@bottom-right` and the rest.
 - Running headers (`running-header`), two ways. `h2 { string-set:
   section content() }` copies a heading's text, and `@top-right {
   content: string(section) }` prints the first one set on the page,
