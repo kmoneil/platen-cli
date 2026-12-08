@@ -4,7 +4,7 @@ What changed in each release, for someone deciding whether to take it.
 The release workflow publishes a version's section as that release's
 notes, and will not publish a version without one (RELEASING.md).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-08
 
 The first release: a command line for pdf.littleguy.dev, which draws
 HTML and CSS, or a Liquid template and the data that fills it, as a PDF.
