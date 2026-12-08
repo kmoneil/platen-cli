@@ -12,12 +12,18 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/api/apitest"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/report"
 	"github.com/kmoneil/platen-cli/internal/request"
 )
+
+// left is the line a render that made a document ends stderr with: what
+// is left of the day in the recordings, which were all taken at 12.
+const left = "12 of the day's documents are left\n"
 
 // files writes a tree under a fresh directory, which a world then works
 // in, and returns it.
@@ -99,7 +105,7 @@ func TestRenderWritesTheDocumentAndPrintsItsPath(t *testing.T) {
 	}
 
 	r = in(s, dir).run(table, "render", "invoice/", "-o", "march.pdf")
-	if r.code != exitOK || r.stdout != "march.pdf\n" || r.stderr != "" {
+	if r.code != exitOK || r.stdout != "march.pdf\n" || r.stderr != left {
 		t.Fatalf("%+v", r)
 	}
 	want, _ := recorded(t, "render_clean")
@@ -164,7 +170,7 @@ func TestRenderNamesTheDocumentAfterItsInput(t *testing.T) {
 	for _, c := range cases {
 		dir := files(t, tree)
 		r := in(serveRecordings(t, c.recording), dir).run(table, append([]string{"render"}, c.argv...)...)
-		if r.code != exitOK || r.stdout != c.want+"\n" || r.stderr != "" {
+		if r.code != exitOK || r.stdout != c.want+"\n" || r.stderr != left {
 			t.Errorf("render %v: %+v, want %s", c.argv, r, c.want)
 			continue
 		}
@@ -183,6 +189,7 @@ func TestRenderNamesTheDocumentAfterItsInput(t *testing.T) {
 func TestRenderEveryShapeOfInput(t *testing.T) {
 	dir := files(t, map[string]string{
 		"invoice.html": "<h1>{{ n }}</h1>",
+		"plain.html":   "<h1>n</h1>",
 		"order.json":   `{"n": 1}`,
 		"logo.png":     "L",
 		"req.json":     `{"html": "<h1>{{ n }}</h1>", "data": {"n": 1}}`,
@@ -198,15 +205,15 @@ func TestRenderEveryShapeOfInput(t *testing.T) {
 		{[]string{"-", "-o", "out.pdf"}, `{"html": "<p>from stdin</p>"}`, `{"html":"<p>from stdin</p>"}`},
 		{[]string{"-", "--as", "html", "-o", "out.pdf", "--data", "order.json"}, "<h1>{{ n }}</h1>", `{"html":"<h1>{{ n }}</h1>","data":{"n": 1}}`},
 		{[]string{"invoice.html", "--data", "-"}, `{"n": 2}`, `{"html":"<h1>{{ n }}</h1>","data":{"n": 2}}`},
-		{[]string{"invoice.html", "--file", "brand.png=logo.png", "--file", "logo.png"}, "",
-			`{"html":"<h1>{{ n }}</h1>","files":[{"name":"brand.png","data":"TA=="},{"name":"logo.png","data":"TA=="}]}`},
+		{[]string{"plain.html", "--file", "brand.png=logo.png", "--file", "logo.png"}, "",
+			`{"html":"<h1>n</h1>","files":[{"name":"brand.png","data":"TA=="},{"name":"logo.png","data":"TA=="}]}`},
 	}
 	for _, c := range cases {
 		s := serveRecordings(t, "render_clean")
 		w := in(s, dir)
 		w.stdin = c.stdin
 		r := w.run(table, append([]string{"render"}, c.argv...)...)
-		if r.code != exitOK || r.stderr != "" || len(s.sent) != 1 {
+		if r.code != exitOK || r.stderr != left || len(s.sent) != 1 {
 			t.Errorf("render %v: %+v after %d requests", c.argv, r, len(s.sent))
 			continue
 		}
@@ -221,7 +228,7 @@ func TestRenderWritesTheBytesToStdout(t *testing.T) {
 	dir := files(t, invoiceTree)
 	want, _ := recorded(t, "render_clean")
 	r := in(serveRecordings(t, "render_clean"), dir).run(table, "render", "invoice", "-o", "-")
-	if r.code != exitOK || r.stdout != string(want) || r.stderr != "" {
+	if r.code != exitOK || r.stdout != string(want) || r.stderr != left {
 		t.Errorf("exit %d, %d bytes on stdout, stderr %q", r.code, len(r.stdout), r.stderr)
 	}
 	if got := listing(t, dir); strings.Contains(got, ".pdf") {
@@ -287,7 +294,8 @@ func TestRenderShowsEveryWarningAndStillWrites(t *testing.T) {
 	r := in(serveRecordings(t, "render_warnings"), dir).run(table, "render", "docs/invoice.html", "--data", "docs/order.json")
 	want := "warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
 		"warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it\n" +
-		"hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`\n"
+		"hint: invoice.numbr; did you mean `invoice.number`?\n" +
+		"hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`\n" + left
 	if r.code != exitcode.Warnings.Int() || r.stdout != "invoice.pdf\n" || r.stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
 	}
@@ -301,7 +309,7 @@ func TestRenderShowsEveryWarningAndStillWrites(t *testing.T) {
 		`"exit":4,`,
 		`"warnings":[{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","file":"docs/invoice.html","line":1,"column":16},` +
 			`{"code":"resource_not_found","message":"logo.png is not one of the request's files, so nothing was drawn for it","subject":"logo.png","file":"","line":null,"column":null}]`,
-		`"error":null,"hints":["docs/logo.png is beside docs/invoice.html and was not sent; add ` + "`--file docs/logo.png`" + `"]}`,
+		`"error":null,"hints":["invoice.numbr; did you mean ` + "`invoice.number`" + `?","docs/logo.png is beside docs/invoice.html and was not sent; add ` + "`--file docs/logo.png`" + `"]}`,
 	} {
 		if !strings.Contains(r.stdout, part) {
 			t.Errorf("the object lacks %s:\n%s", part, r.stdout)
@@ -321,6 +329,56 @@ func TestRenderShowsEveryWarningAndStillWrites(t *testing.T) {
 	}
 }
 
+// A template sent with no data is drawn braces and all, with no warning
+// from the server, since nothing was read as a template: platen says so.
+func TestATemplateWithNoDataIsSaid(t *testing.T) {
+	dir := files(t, map[string]string{
+		"t/template.html": "<p>{{ seller.name }}</p>",
+		"letter.html":     "{% if x %}yes{% endif %}",
+		"req.json":        `{"html": "<p>{{ a }}</p>"}`,
+		"data.json":       `{"seller": {"name": "A"}}`,
+		"plain.html":      "<p>{ one brace } and 50%</p>",
+	})
+	const lead = "hint: the document has {{ }} or {% %} and no data was sent, so it is drawn as it is, braces and all: give the data with --data FILE"
+	const tail = " ({} is data enough for it to be read as a template)\n"
+	for _, c := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"render", "t"}, lead + ", or as t/data.json" + tail},
+		{[]string{"validate", "t"}, lead + ", or as t/data.json" + tail},
+		{[]string{"render", "letter.html"}, lead + tail},
+		{[]string{"render", "req.json"}, lead + ", or as the request's `data`" + tail},
+		// With data, or with no braces of Liquid's, there is nothing to say.
+		{[]string{"render", "t", "--data", "data.json"}, ""},
+		{[]string{"render", "plain.html"}, ""},
+	} {
+		recording := "render_clean"
+		if c.argv[0] == "validate" {
+			recording = "validate_clean"
+		}
+		r := in(serveRecordings(t, recording), dir).run(table, c.argv...)
+		if c.argv[0] == "render" {
+			c.want += left
+		}
+		// The document was drawn as asked: the exit is still 0.
+		if r.code != exitOK || r.stderr != c.want {
+			t.Errorf("%v: exit %d, stderr:\n%s\nwant:\n%s", c.argv, r.code, r.stderr, c.want)
+		}
+	}
+	// Under --json it is one of the report's hints, and stderr is empty.
+	r := in(serveRecordings(t, "render_clean"), dir).run(table, "render", "t", "--json")
+	var rep struct{ Hints []string }
+	if err := json.Unmarshal([]byte(r.stdout), &rep); err != nil || len(rep.Hints) != 1 || !strings.HasPrefix("hint: "+rep.Hints[0], lead) || r.stderr != "" {
+		t.Errorf("--json: hints %q, stderr %q, err %v", rep.Hints, r.stderr, err)
+	}
+	// A request the server refused is not one that drew: its error is
+	// what to read.
+	if r := in(serveRecordings(t, "invalid_request"), dir).run(table, "render", "t"); strings.Contains(r.stderr, "no data was sent") {
+		t.Errorf("a refusal: %s", r.stderr)
+	}
+}
+
 func TestRenderHints(t *testing.T) {
 	// A file in the directory that did not travel, because the list in
 	// platen.json leaves it out.
@@ -331,7 +389,7 @@ func TestRenderHints(t *testing.T) {
 		"t/platen.json":   `{"files": ["seal.png"]}`,
 	})
 	r := in(serveRecordings(t, "render_warnings"), dir).run(table, "render", "t")
-	if want := "hint: t/logo.png is in the directory and was not sent: platen.json's `files` leaves it out, or its name is one that is passed over (a dot file, a PDF, samples/)\n"; !strings.HasSuffix(r.stderr, want) {
+	if want := "hint: t/logo.png is in the directory and was not sent: platen.json's `files` leaves it out, or its name is one that is passed over (a dot file, a PDF, samples/)\n" + left; !strings.HasSuffix(r.stderr, want) {
 		t.Errorf("stderr:\n%s\nwant it to end:\n%s", r.stderr, want)
 	}
 	// Nothing on disk by that name: no hint, and no guess.
@@ -372,7 +430,7 @@ func TestRenderHints(t *testing.T) {
 	r = w.run(table, "render", "a.html")
 	want := "warning resource_refused https://example.com/logo.png: nothing outside the request is fetched\n" +
 		"warning: 2 more, which the server did not list\n" +
-		"hint: nothing outside the request is fetched: download https://example.com/logo.png and send it with --file\n"
+		"hint: nothing outside the request is fetched: download https://example.com/logo.png and send it with --file\n" + left
 	if r.code != exitcode.Warnings.Int() || r.stderr != want {
 		t.Errorf("exit %d, stderr:\n%s\nwant:\n%s", r.code, r.stderr, want)
 	}
@@ -587,6 +645,82 @@ func TestBytesText(t *testing.T) {
 	for n, want := range map[int]string{0: "0 bytes", 999: "999 bytes", 1000: "1 KB", 12499: "12 KB", 12500: "13 KB", 999499: "999 KB", 1000000: "1.0 MB", 1400000: "1.4 MB"} {
 		if got := bytesText(n); got != want {
 			t.Errorf("bytesText(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// A field or a filter one edit from right is named, from the data that was
+// sent and the server's list when it has been kept; nothing near, no guess.
+func TestNearestFieldAndFilter(t *testing.T) {
+	body := func(data string) *request.Body {
+		dir := files(t, map[string]string{"a.html": "<p>", "d.json": data})
+		b, err := request.Build(request.Source{Dir: dir}, "a.html", request.Options{Data: "d.json"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	b := body(`{"customer": {"name": "A", "address": {"city": "X"}}, "lines": [{"name": "n", "qty": 1}], "total": 3}`)
+	for subject, want := range map[string]string{
+		"customer.nmae":        "customer.nmae; did you mean `customer.name`?",
+		"custmer.name":         "custmer.name; did you mean `customer.name`?",
+		"customer.address.cty": "customer.address.cty; did you mean `customer.address.city`?",
+		"lines[0].qy":          "lines[0].qy; did you mean `lines[0].qty`?",
+		"line[0].qty":          "line[0].qty; did you mean `lines[0].qty`?",
+		"lines.first.nme":      "lines.first.nme; did you mean `lines.first.name`?",
+		"totl":                 "totl; did you mean `total`?",
+		// A loop's variable is no name of the data: the keys of every
+		// object in it are what there is to go by.
+		"line.nmae": "line.nmae: nothing in the data is called nmae; did you mean `name`?",
+		// So is a path that goes wrong before its last name.
+		"lines[7].qy": "lines[7].qy: nothing in the data is called qy; did you mean `qty`?",
+		// Nothing near, a name that is right somewhere else, a path that is
+		// not names and numbers: no guess.
+		"customer.phone":   "",
+		"line.zzzzzz":      "",
+		"line.qty":         "",
+		`customer["nmae"]`: "",
+		"total.amount":     "",
+		"":                 "",
+	} {
+		if got := fieldHint(b, subject); got != want {
+			t.Errorf("fieldHint(%q) = %q, want %q", subject, got, want)
+		}
+	}
+	// No data sent: nothing to look in.
+	dir := files(t, map[string]string{"a.html": "<p>"})
+	plain, err := request.Build(request.Source{Dir: dir}, "a.html", request.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fieldHint(plain, "customer.nmae"); got != "" {
+		t.Errorf("with no data: %q", got)
+	}
+
+	// A filter the server does not have: where the list is, and the near
+	// names once the list has been kept. Nothing is fetched for it.
+	const where = "`platen capabilities template` lists the filters the server has"
+	cache := t.TempDir()
+	inv := &Invocation{Env: Env{CacheDir: func() (string, error) { return cache, nil }}}
+	const base = "https://pdf.example"
+	unknown := func(name string) *report.Error {
+		return &report.Error{Code: "template_invalid", Detail: "html, line 2, column 9: there is no filter called " + name}
+	}
+	if got := filterHint(inv, base, unknown("mony")); got != where {
+		t.Errorf("with nothing kept: %q", got)
+	}
+	inv.keep(base, answerCapabilities, []byte(`{"template": {"filters": ["money", "number", "date"]}}`), time.Hour)
+	for name, want := range map[string]string{
+		"mony":     "mony; did you mean `money`? " + where,
+		"currency": where,
+	} {
+		if got := filterHint(inv, base, unknown(name)); got != want {
+			t.Errorf("filterHint(%q) = %q, want %q", name, got, want)
+		}
+	}
+	for _, e := range []*report.Error{nil, {Code: "template_invalid", Detail: "html, line 1, column 1: if is never closed"}, {Code: "invalid_request", Detail: "there is no filter called x"}} {
+		if got := filterHint(inv, base, e); got != "" {
+			t.Errorf("no filter named: %q", got)
 		}
 	}
 }

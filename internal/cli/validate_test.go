@@ -42,6 +42,7 @@ func TestValidateShowsEveryWarning(t *testing.T) {
 	r := in(serveRecordings(t, "validate_warnings"), dir).run(table, "validate", "docs/invoice.html", "--data", "docs/order.json")
 	want := "warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
 		"warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it\n" +
+		"hint: invoice.numbr; did you mean `invoice.number`?\n" +
 		"hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`\n"
 	if r.code != exitcode.Warnings.Int() || r.stdout != "valid, 1 page, 2 warnings\n" || r.stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
@@ -78,6 +79,7 @@ func TestValidateNotValid(t *testing.T) {
 		{"validate_strict", []string{"--strict"}, exitcode.StrictRefusal,
 			"not valid: The document has warnings, and strict is set (strict_failed)\n",
 			"warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
+				"hint: invoice.numbr; did you mean `invoice.number`?\n" +
 				"platen validate: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)\n" +
 				"nothing was made and nothing counted; fix each warning, or draw it without --strict\n" +
 				"see https://pdf.littleguy.dev/docs/errors#strict_failed\n", `,"strict":true}`},

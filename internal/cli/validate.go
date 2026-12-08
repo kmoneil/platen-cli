@@ -75,7 +75,7 @@ func validate(ctx context.Context, inv *Invocation, c *api.Client, input string,
 func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body) (report.Report, *api.Verdict) {
 	v, err := c.Validate(ctx, body.JSON())
 	if err != nil {
-		return refused(inv, input, body, failure(err, c.BaseURL)), nil
+		return refused(inv, c.BaseURL, input, body, failure(err, c.BaseURL)), nil
 	}
 	rep := report.Report{
 		Exit:            exitcode.OK,
@@ -91,6 +91,9 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 	switch {
 	case !v.Valid:
 		rep.Exit, rep.Error = verdictError(v.Refused)
+		if h := filterHint(inv, c.BaseURL, rep.Error); h != "" && rep.Error.Hint == "" {
+			rep.Error.Hint = h
+		}
 		rep.Text = fmt.Sprintf("not valid: %s (%s)\n", rep.Error.Title, rep.Error.Code)
 	case n > 0:
 		rep.Exit = exitcode.Warnings
@@ -99,7 +102,11 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 		rep.Text = fmt.Sprintf("valid, %s\n", count(v.Pages, "page"))
 	}
 	rep = placed(rep, body.Places)
-	rep.Hints = hintsFor(inv, input, body, rep.Warnings)
+	if v.Valid {
+		rep.Hints = drawnHints(inv, input, body, rep.Warnings)
+	} else {
+		rep.Hints = hintsFor(inv, input, body, rep.Warnings)
+	}
 	return rep, v
 }
 

@@ -328,12 +328,57 @@ func writeText(stdout, stderr io.Writer, r Report) {
 	for _, h := range r.Hints {
 		fmt.Fprintln(stderr, "hint: "+oneLine(h))
 	}
+	if l := leftLine(r); l != "" {
+		fmt.Fprintln(stderr, l)
+	}
 	switch {
 	case r.Aside != "":
 		_, _ = io.WriteString(stderr, eachLine(r.Aside))
 	case r.Error != nil:
 		_, _ = io.WriteString(stderr, errorLines(r.Command, r.Error))
 	}
+}
+
+// leftLine is what is left of the documents a render counts toward, after
+// one that made a document: the day's for an address without an account,
+// the month's for a plan that counts by the month. Only --json said it
+// before, and a limit of twenty a day is one to see without asking. It is
+// the limit's count, which others at the same address spend too, so it
+// is not worded as this run's own. "" when the server named no such
+// limit, and for every other command: only a render spends one.
+func leftLine(r Report) string {
+	if r.Command != "render" || r.Error != nil || len(r.Outputs) == 0 {
+		return ""
+	}
+	for _, span := range []string{"day", "month"} {
+		l, ok := r.Limits[span]
+		if !ok {
+			continue
+		}
+		switch {
+		case l.Left <= 0:
+			return fmt.Sprintf("none of the %s's documents are left; the count starts again in %s", span, spanText(l.ResetsIn))
+		case l.Left == 1:
+			return fmt.Sprintf("1 of the %s's documents is left", span)
+		}
+		return fmt.Sprintf("%d of the %s's documents are left", l.Left, span)
+	}
+	return ""
+}
+
+// spanText is a wait as a person reads one: 40 s, 12 min, 10 h 51 min.
+func spanText(seconds int64) string {
+	switch {
+	case seconds < 60:
+		return fmt.Sprintf("%d s", max(seconds, 0))
+	case seconds < 3600:
+		return fmt.Sprintf("%d min", (seconds+59)/60)
+	}
+	minutes := (seconds + 59) / 60
+	if minutes%60 == 0 {
+		return fmt.Sprintf("%d h", minutes/60)
+	}
+	return fmt.Sprintf("%d h %d min", minutes/60, minutes%60)
 }
 
 // WarningLine is a warning as stderr carries it, as a compiler writes one:

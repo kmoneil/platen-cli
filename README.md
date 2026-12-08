@@ -172,8 +172,10 @@ documents a day. The plans and their numbers are on the
 [pricing page](https://pdf.littleguy.dev/pricing), and
 `platen capabilities plans` prints them as the server has them now. Only
 a document made counts toward the day: a validate, a refusal and a
-failure count nothing. When a limit is reached, the error says how long
-to wait.
+failure count nothing. After a document is made, a line on stderr says
+what is left (`19 of the day's documents are left`): the count is the
+address's, so whoever else draws from it spends it too. When a limit is
+reached, the error says how long to wait.
 
 platen never draws a document itself, and never draws offline. Every
 document is drawn by the server, so it is the same document from the

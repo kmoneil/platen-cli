@@ -412,3 +412,41 @@ func TestShown(t *testing.T) {
 		}
 	}
 }
+
+// A render that made a document says what is left of the limit it counts
+// toward, on stderr, where only --json said it before.
+func TestTextSaysWhatIsLeftAfterARender(t *testing.T) {
+	made := []Output{{Path: "a.pdf", Format: "pdf"}}
+	for _, c := range []struct {
+		name string
+		r    Report
+		want string
+	}{
+		{"the day", Report{Command: "render", Outputs: made, Limits: map[string]Limit{"day": {Left: 19, ResetsIn: 39000}, "minute": {Left: 4, ResetsIn: 6}}},
+			"19 of the day's documents are left\n"},
+		{"one", Report{Command: "render", Outputs: made, Limits: map[string]Limit{"day": {Left: 1, ResetsIn: 39000}}},
+			"1 of the day's documents is left\n"},
+		{"none", Report{Command: "render", Outputs: made, Limits: map[string]Limit{"day": {Left: 0, ResetsIn: 39060}}},
+			"none of the day's documents are left; the count starts again in 10 h 51 min\n"},
+		{"the month", Report{Command: "render", Outputs: made, Limits: map[string]Limit{"month": {Left: 88, ResetsIn: 900000}, "minute": {Left: 29, ResetsIn: 2}}},
+			"88 of the month's documents are left\n"},
+		// The minute's limit alone is not a count of documents.
+		{"the minute alone", Report{Command: "render", Outputs: made, Limits: map[string]Limit{"minute": {Left: 4, ResetsIn: 6}}}, ""},
+		{"nothing said", Report{Command: "render", Outputs: made}, ""},
+		// A validation spends none, and a render that failed made none.
+		{"validate", Report{Command: "validate", Limits: map[string]Limit{"day": {Left: 19}}}, ""},
+		{"a failure", Report{Command: "render", Exit: exitcode.Refused, Error: &Error{Code: "invalid_request"}, Limits: map[string]Limit{"day": {Left: 19}}}, "platen render:  (invalid_request)\n"},
+	} {
+		if _, stderr := write(false, c.r); stderr != c.want {
+			t.Errorf("%s: stderr %q, want %q", c.name, stderr, c.want)
+		}
+		if _, stderr := write(true, c.r); stderr != "" {
+			t.Errorf("%s: stderr under --json: %q", c.name, stderr)
+		}
+	}
+	for seconds, want := range map[int64]string{0: "0 s", 59: "59 s", 60: "1 min", 61: "2 min", 3600: "1 h", 3601: "1 h 1 min", 86400: "24 h"} {
+		if got := spanText(seconds); got != want {
+			t.Errorf("spanText(%d) = %q, want %q", seconds, got, want)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"math"
@@ -139,6 +140,18 @@ func placed(rep report.Report, places request.Places) report.Report {
 	return rep
 }
 
+// drawnHints is hintsFor for a document that was drawn, or would be: the
+// warnings' hints, and before them what to do about a template that was
+// sent with no data. A request that failed gets hintsFor alone, since its
+// error is what to read.
+func drawnHints(inv *Invocation, input string, body *request.Body, ws []report.Warning) []string {
+	hints := hintsFor(inv, input, body, ws)
+	if h := noDataHint(input, body); h != "" {
+		hints = append([]string{h}, hints...)
+	}
+	return hints
+}
+
 // hintsFor is what to do next about the warnings whose message says what
 // is wrong and not what to change, each made from what the server said
 // and what is on disk. Nothing is read to make one: a file is only looked
@@ -154,6 +167,8 @@ func hintsFor(inv *Invocation, input string, body *request.Body, ws []report.War
 	}
 	for _, w := range ws {
 		switch w.Code {
+		case "field_missing":
+			add(fieldHint(body, w.Subject))
 		case "resource_not_found":
 			add(besideHint(inv, input, body, w.Subject))
 		case "resource_refused":
@@ -163,6 +178,29 @@ func hintsFor(inv *Invocation, input string, body *request.Body, ws []report.War
 		}
 	}
 	return hints
+}
+
+// noDataHint is the hint for a document that has Liquid's braces and was
+// sent with no data: the server draws a request without data as it is, so
+// the braces are printed, with no warning, since nothing was read as a
+// template. A document that means its braces (one that shows a template)
+// gets the hint too, and may pass it by.
+func noDataHint(input string, body *request.Body) string {
+	if _, ok := body.Field("data"); ok {
+		return ""
+	}
+	html, _ := body.Field("html")
+	if !bytes.Contains(html, []byte("{{")) && !bytes.Contains(html, []byte("{%")) {
+		return ""
+	}
+	h := "the document has {{ }} or {% %} and no data was sent, so it is drawn as it is, braces and all: give the data with --data FILE"
+	switch body.Shape {
+	case request.Directory:
+		h += ", or as " + filepath.ToSlash(filepath.Join(input, "data.json"))
+	case request.Whole:
+		h += ", or as the request's `data`"
+	}
+	return h + " ({} is data enough for it to be read as a template)"
 }
 
 // besideHint is the hint for a file the document asked for and the

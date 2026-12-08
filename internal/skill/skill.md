@@ -63,6 +63,7 @@ $ platen validate docs/invoice.html --data docs/order.json
 valid, 1 page, 2 warnings
 warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
 warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it
+hint: invoice.numbr; did you mean `invoice.number`?
 hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`
 $ echo $?
 4
@@ -70,7 +71,9 @@ $ echo $?
 
 A warning never stops a document: it is made, with a gap where the
 warning points. Fix each one, since a missing field is a blank on an
-invoice. A `hint:` line says what to do when the message does not.
+invoice. A `hint:` line says what to do when the message does not:
+the field of the data that was likely meant, or the file on disk that
+was not sent.
 `--strict` makes any warning a failure: nothing is made, nothing is
 counted, exit 5.
 
@@ -104,7 +107,10 @@ Without an account an address makes 20 documents a day and 10 requests
 a minute, each from a body of up to 1 MB, of up to 5 pages, drawn
 within 3 seconds. Only a document made counts toward the day: a
 validate, a refusal and a failure count nothing of it. So validate as
-often as needed, and render once. When a limit is reached the error
+often as needed, and render once. After a render, a line on stderr says
+what is left: `19 of the day's documents are left`. The count is the
+address's, and others at the same address spend it too, so it may fall
+by more than was made here. When a limit is reached the error
 says how long to wait (exit 7); a wait of up to 10 seconds platen sits
 through itself, twice at most. `platen capabilities plans` gives every
 plan's limits as the server has them now. There is no key to give yet.
@@ -202,6 +208,7 @@ The options that go over any input and replace that part of it:
 ```console
 $ platen render docs/invoice.html --data docs/order.json --strict
 warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
+hint: invoice.numbr; did you mean `invoice.number`?
 platen render: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)
 nothing was made and nothing counted; fix each warning, or draw it without --strict
 ...
@@ -370,7 +377,10 @@ receipt: same
 
 ## Write the template: platen template
 
-When the input has data, the document is a Liquid template.
+When the input has data, the document is a Liquid template. With no
+data it is not: `{{ invoice.number }}` is drawn as those letters, with
+no warning and exit 0, and a `hint:` line on stderr says so. A
+`data.json` of `{}` is data.
 
 - `{{ invoice.number }}` prints a field, escaped for HTML.
   `{{ body_html | raw }}` prints HTML as it is.
