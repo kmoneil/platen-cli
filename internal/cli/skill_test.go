@@ -18,6 +18,7 @@ import (
 
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/api/apitest"
+	"github.com/kmoneil/platen-cli/internal/cred"
 	"github.com/kmoneil/platen-cli/internal/examples"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 	"github.com/kmoneil/platen-cli/internal/report"
@@ -245,6 +246,18 @@ func serveTheGuide(t *testing.T) string {
 		rec := apitest.Load(t, name)
 		if name == "validate_clean" {
 			rec.Body = bytes.Replace(rec.Body, []byte(`"pages":1`), []byte(`"pages":`+strconv.Itoa(pagesOf(body))), 1)
+			// The sheets of the examples the guide and the README validate,
+			// as the server answered on 2026-12-08; any other document is
+			// on the recording's, the default.
+			for mark, sheet := range map[string]string{
+				`size: A4`:          `{"name":"A4","landscape":false,"width_mm":209.89,"height_mm":297.01,"default":false}`,
+				`size: 80mm 178mm`:  `{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false}`,
+				`size: 105mm 148mm`: `{"name":null,"landscape":false,"width_mm":105.16,"height_mm":148.17,"default":false}`,
+			} {
+				if bytes.Contains(body, []byte(mark)) {
+					rec.Body = bytes.Replace(rec.Body, []byte(`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}`), []byte(`"sheet":`+sheet), 1)
+				}
+			}
 		}
 		rec.Write(w)
 	}))
@@ -412,6 +425,7 @@ func TestEveryCodeTheGuideNamesExistsWithItsExit(t *testing.T) {
 		report.CodeUsage: exitcode.Usage, report.CodeUnreadableInput: exitcode.File, report.CodeUnwritableOutput: exitcode.File,
 		report.CodeFileOutside: exitcode.File, report.CodeMalformedInput: exitcode.MalformedInput,
 		report.CodeNetwork: exitcode.Unavailable, report.CodeBadAnswer: exitcode.Unavailable,
+		cred.CodeInsecure: exitcode.Auth, cred.CodeUnsafe: exitcode.Auth, cred.CodeUnreadable: exitcode.Auth,
 	}
 	topic, _ := skill.Topic("errors")
 	named := map[string]bool{}

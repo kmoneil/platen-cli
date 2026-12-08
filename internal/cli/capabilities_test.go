@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/api/apitest"
@@ -31,7 +32,7 @@ func TestCapabilitiesListsTheSections(t *testing.T) {
 	for _, want := range []string{
 		"  formats   2: pdf, png\n",
 		"  fonts     revision, families\n",
-		"  errors    18, each with code, status, title\n",
+		"  errors    19, each with code, status, title\n",
 		"  plans     anonymous, free, paid\n",
 	} {
 		if !strings.Contains(r.stdout, want) {
@@ -48,16 +49,18 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 	for section, wants := range map[string][]string{
 		"formats": {"  pdf, png\n"},
 		"fonts": {
-			"  revision  3\n\n  families\n    name ",
-			"    Inter                 4.1      OFL-1.1  400, 500, 600, 700  400, 700  system-ui, -apple-system, BlinkMacSystemFont",
+			// A table past the width is each row under its name, a long
+			// list in it whole where it fits a line.
+			"  revision  7\n\n  families\n    Inter\n      version 4.1; licence OFL-1.1; upright 400, 500, 600, 700;\n      italic 400, 700; also system-ui, -apple-system, BlinkMacSystemFont;\n      variable false; web false\n",
+			"    Roboto\n      version 3.015; licence OFL-1.1;\n      upright 100, 200, 300, 400, 500, 600, 700, 800, 900;\n",
 		},
 		"page":     {"  default  letter\n", "    name    width_mm  height_mm\n", "    letter  215.9     279.4\n"},
 		"template": {"  language        liquid\n", "\n  tags (20)\n    assign, break, capture,", "  time_zones      source tzdata 2026f, names 597, example Europe/Berlin\n"},
-		"never":    {"  - JavaScript: a script in the document is not run."},
+		"never":    {"  - JavaScript: a script in the document is not run. What a page computes, a\n    template computes from the data.\n"},
 		"errors":   {"  code              status  title\n", "  strict_failed     422     The document has warnings, and strict is set\n"},
 		// The plans are columns and their limits rows.
 		"plans": {"                  anonymous  free ", "  per_day         20         none ", "  price_usd       0          0 "},
-		"css":   {"  sections\n    pass  name ", "\n  kinds\n    kind        verified ", "    keyword     inherit, initial, revert, revert-layer, unset"},
+		"css":   {"  sections\n    pass  name ", "\n  kinds\n    keyword\n      verified inherit, initial, revert, revert-layer, unset\n", "    property\n      verified 581; open 60\n"},
 	} {
 		r := at(s).run(table, "capabilities", section)
 		if r.code != exitOK || r.stderr != "" {
@@ -69,13 +72,15 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 			}
 		}
 	}
-	// A wrapped list keeps to the width.
-	r := at(s).run(table, "capabilities", "template")
-	for _, line := range strings.Split(r.stdout, "\n") {
-		if strings.HasPrefix(line, "    ") && len(line) > width {
-			t.Errorf("a wrapped line of %d columns: %q", len(line), line)
+	// No line of any section is past the width.
+	for _, section := range []string{"renderer", "formats", "request", "template", "fonts", "page", "css", "never", "warnings", "errors", "plans"} {
+		for _, line := range strings.Split(at(s).run(table, "capabilities", section).stdout, "\n") {
+			if n := utf8.RuneCountInString(line); n > width {
+				t.Errorf("%s: a line of %d columns: %q", section, n, line)
+			}
 		}
 	}
+	var r result
 	// Several sections, each under its name.
 	r = at(s).run(table, "capabilities", "formats", "request")
 	if !strings.HasPrefix(r.stdout, "formats\n  pdf, png\n\nrequest\n  html, css, data,") {
@@ -83,7 +88,7 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 	}
 	// css --open is each kind's own list, in full.
 	r = at(s).run(table, "capabilities", "css", "--open")
-	if r.code != exitOK || !strings.HasPrefix(r.stdout, "  keyword: none\n  at-rule (") || !strings.Contains(r.stdout, "@custom-selector,") || strings.Contains(r.stdout, "sections") {
+	if r.code != exitOK || !strings.HasPrefix(r.stdout, "  keyword: none\n  at-rule (") || !strings.Contains(r.stdout, "column-rule-inset,") || strings.Contains(r.stdout, "sections") {
 		t.Errorf("css --open:\n%s", r.stdout)
 	}
 }
@@ -173,5 +178,85 @@ func TestCapabilitiesPrintsWhatItHasNeverSeen(t *testing.T) {
 	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}}
 	if r := w.run(table, "capabilities", "--no-retry"); r.code != exitcode.Unavailable.Int() || !strings.Contains(r.stderr, "(bad_answer)") {
 		t.Errorf("a broken answer: %+v", r)
+	}
+}
+
+// A guide (template.filter_guide) is how each filter is called, a line
+// each, and one named after its section is said whole.
+func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
+	s := serveRecordings(t, "capabilities")
+	r := at(s).run(table, "capabilities", "template")
+	for _, want := range []string{
+		"\n  filter_guide (69)\n    How each is called: an argument in [ ] may be left out, and one written\n",
+		"`platen\n    capabilities template NAME` says one whole",
+		"\n    upcase\n",
+		"\n    append: text\n",
+		"\n    round: [places]\n",
+		"\n    money: currency, [display:], [minor:], [decimals:]\n",
+		"\n    date: [format], [format:], [time:], [time_zone:]\n",
+		"\n    plural: [zero:], [one:], [two:], [few:], [many:], other:, [decimals:]\n",
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("template lacks %q:\n%s", want, r.stdout)
+		}
+	}
+
+	r = at(s).run(table, "capabilities", "template", "money", "upcase")
+	want := "money: currency, [display:], [minor:], [decimals:]\n" +
+		"  An amount in a currency, as the request's locale writes one, with the\n" +
+		"  currency's own count of decimals: `1234.5 | money: \"EUR\"` is `€1,234.50` in\n" +
+		"  `en` and `1.234,50 €` in `de`, and `1234.5 | money: \"JPY\"` is `¥1,235`. The\n" +
+		"  amount must be a number, or text that is one; else it fails and prints\n" +
+		"  nothing.\n" +
+		"\n" +
+		"  currency (by place, must be given)\n" +
+		"    takes    its ISO 4217 code: `\"EUR\"`\n" +
+		"\n" +
+		"  display: (by name)\n" +
+		"    takes    `symbol`, `narrow` (`$` where the locale's own is `CA$`) or\n" +
+		"             `code` (`EUR 1,234.50`)\n" +
+		"    default  `symbol`\n"
+	if r.code != exitOK || r.stderr != "" || !strings.HasPrefix(r.stdout, want) {
+		t.Errorf("money:\n%s%s", r.stdout, r.stderr)
+	}
+	if !strings.HasSuffix(r.stdout, "\n\nupcase\n  The text in capitals, by Unicode's mappings and the request's locale:\n  `straße` is `STRASSE`.\n") {
+		t.Errorf("upcase, which takes nothing:\n%s", r.stdout)
+	}
+	for _, line := range strings.Split(r.stdout, "\n") {
+		if n := utf8.RuneCountInString(line); n > width {
+			t.Errorf("a line of %d columns: %q", n, line)
+		}
+	}
+
+	// A name that is neither a filter nor a section, with what is near.
+	r = at(s).run(table, "capabilities", "template", "mony")
+	want = "platen capabilities: `mony` is nothing the section `template` says how to call, and no section; did you mean `money`?\n" +
+		"`platen capabilities template` lists what it has, and `platen capabilities` the sections\n"
+	if r.code != exitUsage || r.stdout != "" || r.stderr != want {
+		t.Errorf("exit %d:\n%s", r.code, r.stderr)
+	}
+	// Two sections are still two sections, and a name after a section
+	// that says how nothing is called is still looked for among them.
+	if r = at(s).run(table, "capabilities", "template", "formats"); !strings.HasPrefix(r.stdout, "template\n  language") || !strings.Contains(r.stdout, "\nformats\n  pdf, png\n") {
+		t.Errorf("two sections:\n%s", r.stdout)
+	}
+	if r = at(s).run(table, "capabilities", "fonts", "money"); r.code != exitUsage || !strings.Contains(r.stderr, "have no section `money`") {
+		t.Errorf("a filter after fonts: %+v", r)
+	}
+}
+
+// What makes a guide is its shape, so one the server adds under another
+// name prints the same way, and a list that only looks like one does not.
+func TestAGuideIsKnownByItsShape(t *testing.T) {
+	rec := apitest.Load(t, "capabilities")
+	rec.Body = []byte(`{"template":{"language":"liquid","tag_guide":[{"name":"for","does":"Each item of a list.","arguments":[{"name":"limit","named":true,"takes":"a whole number","default":"all of them"}]}],"near":[{"name":"x","does":"y"}]}}`)
+	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}}
+	r := w.run(table, "capabilities", "template")
+	if !strings.HasPrefix(r.stdout, "  language  liquid\n\n  near\n    name  does\n    x     y\n\n  tag_guide (1)\n    How each is called") || !strings.HasSuffix(r.stdout, "\n    for: [limit:]\n") {
+		t.Errorf("a guide of another name:\n%s", r.stdout)
+	}
+	r = w.run(table, "capabilities", "template", "for")
+	if want := "for: [limit:]\n  Each item of a list.\n\n  limit: (by name)\n    takes    a whole number\n    default  all of them\n"; r.stdout != want {
+		t.Errorf("one of it:\n%s", r.stdout)
 	}
 }

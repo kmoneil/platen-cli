@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/api/apitest"
@@ -128,8 +127,9 @@ func TestRenderJSONIsTheContractsObject(t *testing.T) {
 	_, sum := recorded(t, "render_clean")
 	want := `{"platen":1,"command":"render","exit":0,` +
 		`"outputs":[{"path":"invoice.pdf","format":"pdf","bytes":6410,"pages":1,"sha256":"` + sum + `","page":null,"width":null,"height":null}],` +
-		`"warnings":[],"warnings_dropped":0,"render_ms":12,"renderer":"dff340f+f3+l5+cldr49.0.0+tz2026f+zc2159613",` +
-		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null}` + "\n"
+		`"warnings":[],"warnings_dropped":0,"render_ms":12,"renderer":"1353c24+f7+l10+cldr49.0.0+tz2026f+zc2159613+ekb1d197e",` +
+		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,` +
+		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
 	if r.stdout != want || r.stderr != "" || r.code != exitOK {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
 	}
@@ -309,7 +309,7 @@ func TestRenderShowsEveryWarningAndStillWrites(t *testing.T) {
 		`"exit":4,`,
 		`"warnings":[{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","file":"docs/invoice.html","line":1,"column":16},` +
 			`{"code":"resource_not_found","message":"logo.png is not one of the request's files, so nothing was drawn for it","subject":"logo.png","file":"","line":null,"column":null}]`,
-		`"error":null,"hints":["invoice.numbr; did you mean ` + "`invoice.number`" + `?","docs/logo.png is beside docs/invoice.html and was not sent; add ` + "`--file docs/logo.png`" + `"]}`,
+		`"error":null,"hints":["invoice.numbr; did you mean ` + "`invoice.number`" + `?","docs/logo.png is beside docs/invoice.html and was not sent; add ` + "`--file docs/logo.png`" + `"],"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}`,
 	} {
 		if !strings.Contains(r.stdout, part) {
 			t.Errorf("the object lacks %s:\n%s", part, r.stdout)
@@ -488,7 +488,7 @@ func TestRenderRefusals(t *testing.T) {
 			"platen render: The request is too large: this plan takes a body of 1048576 bytes (body_too_large)\n" +
 				"the body is 2.0 MB as sent; its largest parts are big.bin 2.0 MB, html 28 bytes, data 2 bytes; a file is sent in base64, a third larger than it is on disk\n"}},
 		{"render_failed.byhand", exitcode.Unavailable, []string{"(render_failed)\n"}},
-		{"key_refused.byhand", exitcode.Auth, []string{"(unauthorized)\nno key was sent\n"}},
+		{"unauthorized", exitcode.Auth, []string{"(unauthorized)\nno key was sent; give one in PLATEN_KEY\n"}},
 		{"html_502.byhand", exitcode.Unavailable, []string{"The answer was not the server's: the server answered 502 Bad Gateway", "(bad_answer)\n"}},
 	}
 	for _, c := range cases {
@@ -697,30 +697,40 @@ func TestNearestFieldAndFilter(t *testing.T) {
 		t.Errorf("with no data: %q", got)
 	}
 
-	// A filter the server does not have: where the list is, and the near
-	// names once the list has been kept. Nothing is fetched for it.
+	// A filter called with what it does not take: the command that says
+	// what it takes. One the server does not have: where the list is; the
+	// server names what is near it, so no name is guessed here.
 	const where = "`platen capabilities template` lists the filters the server has"
-	cache := t.TempDir()
-	inv := &Invocation{Env: Env{CacheDir: func() (string, error) { return cache, nil }}}
-	const base = "https://pdf.example"
-	unknown := func(name string) *report.Error {
-		return &report.Error{Code: "template_invalid", Detail: "html, line 2, column 9: there is no filter called " + name}
-	}
-	if got := filterHint(inv, base, unknown("mony")); got != where {
-		t.Errorf("with nothing kept: %q", got)
-	}
-	inv.keep(base, answerCapabilities, []byte(`{"template": {"filters": ["money", "number", "date"]}}`), time.Hour)
-	for name, want := range map[string]string{
-		"mony":     "mony; did you mean `money`? " + where,
-		"currency": where,
+	for detail, want := range map[string]string{
+		"html, line 2, column 9: there is no filter called mony: money is near it":                                           where,
+		"html, line 2, column 9: there is no filter called zzzz":                                                             where,
+		"html, line 2, column 11: date has no argument called fmt: the ones it takes by name are format, time and time_zone": "`platen capabilities template date` says what date takes",
+		"html, line 2, column 61: money takes 1 argument, and has 0":                                                         "`platen capabilities template money` says what money takes",
+		"html, line 1, column 3: round takes 0 to 1 arguments, and has 2; line 2, column 1: date has no argument called fmt; line 3, column 1: round takes 0 to 1 arguments, and has 3; line 4, column 4: there is no filter called x": "`platen capabilities template round date` says what each takes; " + where,
 	} {
-		if got := filterHint(inv, base, unknown(name)); got != want {
-			t.Errorf("filterHint(%q) = %q, want %q", name, got, want)
+		if got := filterHint(&report.Error{Code: "template_invalid", Detail: detail}); got != want {
+			t.Errorf("filterHint(%q) = %q, want %q", detail, got, want)
 		}
 	}
 	for _, e := range []*report.Error{nil, {Code: "template_invalid", Detail: "html, line 1, column 1: if is never closed"}, {Code: "invalid_request", Detail: "there is no filter called x"}} {
-		if got := filterHint(inv, base, e); got != "" {
+		if got := filterHint(e); got != "" {
 			t.Errorf("no filter named: %q", got)
 		}
+	}
+}
+
+// A render says a font drawn by another as validate does, and its report
+// has the sheet and the stand-ins.
+func TestRenderSaysTheStandIns(t *testing.T) {
+	rec := apitest.Load(t, "render_clean")
+	rec.Body = bytes.Replace(rec.Body, []byte(`"stand_ins":[]`), []byte(`"stand_ins":[{"named":"Georgia","family":"Gelasio"}]`), 1)
+	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+	r := w.run(table, "render", "invoice")
+	if want := "note: Georgia is drawn in Gelasio, the server's font for it\n" + left; r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != want {
+		t.Errorf("%+v", r)
+	}
+	r = w.run(table, "render", "invoice", "--json")
+	if want := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]}`; !strings.Contains(r.stdout, want) {
+		t.Errorf("the object lacks %s:\n%s", want, r.stdout)
 	}
 }

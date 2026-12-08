@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,9 +15,9 @@ import (
 
 // A name one edit from right is the commonest thing wrong with a template,
 // and platen holds what it takes to say which was meant: the data that was
-// sent, and the server's list of filters when it has been kept. Nothing is
-// fetched or read from disk to make either hint, and none is made when
-// nothing is near, since a wrong guess costs a reader more than no guess.
+// sent. Nothing is fetched or read from disk to make the hint, and none
+// is made when nothing is near, since a wrong guess costs a reader more
+// than no guess. (A filter one edit from right the server names itself.)
 
 // segment is one step of a field's path as a template writes it: a name,
 // and the indexes after it (lines[0]).
@@ -180,30 +181,37 @@ func keysOf(m map[string]any) []string {
 // noFilter is the server's sentence for a filter it does not have. Its
 // words are the server's, so when they change this finds nothing and no
 // hint is made.
-var noFilter = regexp.MustCompile(`there is no filter called ([A-Za-z_][A-Za-z0-9_]*)`)
+var noFilter = regexp.MustCompile(`there is no filter called [A-Za-z_][A-Za-z0-9_]*`)
 
-// filterHint is the hint for a template that uses a filter the server
-// does not have: where its list is, and the near names in it when the
-// list has been kept from an earlier `platen capabilities` or example.
-func filterHint(inv *Invocation, base string, e *report.Error) string {
+// wrongCall is the server's sentences for a filter it has, called with
+// what it does not take: "date has no argument called fmt", "money takes
+// 1 argument, and has 0", "round takes 0 to 1 arguments, and has 2".
+var wrongCall = regexp.MustCompile(`\b([a-z_][a-z0-9_]*) (?:has no argument called|takes \d+(?: to \d+)? arguments?\b)`)
+
+// filterHint is the hint for a template whose filters the server would
+// not take: the command that says what each one called wrongly takes,
+// and where the list is for one it does not have. The server names what
+// is near a filter it does not have, so no name is guessed here.
+func filterHint(e *report.Error) string {
 	if e == nil || e.Code != "template_invalid" {
 		return ""
 	}
-	m := noFilter.FindStringSubmatch(e.Detail)
-	if m == nil {
-		return ""
+	var hints []string
+	var called []string
+	for _, m := range wrongCall.FindAllStringSubmatch(e.Detail, -1) {
+		if !slices.Contains(called, m[1]) {
+			called = append(called, m[1])
+		}
 	}
-	const where = "`platen capabilities template` lists the filters the server has"
-	var c struct {
-		Template struct {
-			Filters []string `json:"filters"`
-		} `json:"template"`
+	switch len(called) {
+	case 0:
+	case 1:
+		hints = append(hints, "`platen capabilities template "+called[0]+"` says what "+called[0]+" takes")
+	default:
+		hints = append(hints, "`platen capabilities template "+strings.Join(called, " ")+"` says what each takes")
 	}
-	if raw := inv.kept(base, answerCapabilities); raw == nil || json.Unmarshal(raw, &c) != nil {
-		return where
+	if noFilter.MatchString(e.Detail) {
+		hints = append(hints, "`platen capabilities template` lists the filters the server has")
 	}
-	if meant := near.Nearest(m[1], c.Template.Filters); len(meant) > 0 {
-		return m[1] + near.DidYouMean(meant) + " " + where
-	}
-	return where
+	return strings.Join(hints, "; ")
 }

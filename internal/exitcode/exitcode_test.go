@@ -75,7 +75,7 @@ func TestAllReturnsACopy(t *testing.T) {
 }
 
 // served is every code GET /v1/capabilities lists under `errors`, with the
-// status each comes with, as the server answered on 2026-12-06. The API
+// status each comes with, as the server answered on 2026-12-08. The API
 // client's tests hold this list to the recorded answer.
 var served = []struct {
 	code   string
@@ -98,6 +98,7 @@ var served = []struct {
 	{"strict_failed", 422, StrictRefusal},
 	{"rate_limited", 429, Limit},
 	{"quota_exhausted", 429, Limit},
+	{"unauthorized", 401, Auth},
 	{"overloaded", 503, Unavailable},
 	{"render_failed", 500, Unavailable},
 }
@@ -130,8 +131,7 @@ func TestForProblemPlacesACodeItHasNeverSeenByItsStatus(t *testing.T) {
 		status int
 		want   Code
 	}{
-		// The two the server will have with accounts.
-		{"unauthorized", 401, Auth},
+		// One the server will have with accounts.
 		{"template_not_found", 404, Refused},
 
 		{"key_revoked", 401, Auth},

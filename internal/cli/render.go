@@ -178,7 +178,7 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 
 	a, err := c.Render(ctx, body.JSON())
 	if err != nil {
-		return refused(inv, c.BaseURL, input, body, failure(err, c.BaseURL))
+		return refused(inv, input, body, failure(err, c.BaseURL))
 	}
 	if a.Format != dest.format {
 		return failure(&api.TransportError{Status: 200, Detail: fmt.Sprintf(
@@ -197,7 +197,12 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 		RenderMs:        &a.RenderMs,
 		Renderer:        &a.Renderer,
 		Limits:          limits(a.Limits),
+		Sheet:           sheet(a.Sheet),
+		StandIns:        standIns(a.StandIns),
 	}, body.Places)
+	if n := standInNote(rep.StandIns); n != "" {
+		rep.Notes = append(rep.Notes, n)
+	}
 	if len(rep.Warnings) > 0 || rep.WarningsDropped > 0 {
 		// 0 and 4 always mean a document was written.
 		rep.Exit = exitcode.Warnings
@@ -219,13 +224,13 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 // refused finishes the report of a request the server would not draw:
 // its places are given their file, and its hint is made from what the
 // server said and what was sent.
-func refused(inv *Invocation, base, input string, body *request.Body, rep report.Report) report.Report {
+func refused(inv *Invocation, input string, body *request.Body, rep report.Report) report.Report {
 	rep = placed(rep, body.Places)
 	rep.Hints = hintsFor(inv, input, body, rep.Warnings)
 	if rep.Error == nil {
 		return rep
 	}
-	if h := filterHint(inv, base, rep.Error); h != "" && rep.Error.Hint == "" {
+	if h := filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
 		rep.Error.Hint = h
 	}
 	switch rep.Error.Code {

@@ -2,8 +2,11 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"flag"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/kmoneil/platen-cli/internal/api"
@@ -23,12 +26,22 @@ var validateCommand = Command{
 		"\n" +
 		inputHelp + "\n" +
 		"\n" +
+		"--draft FILE.png also writes one page as a picture, with DRAFT across it:\n" +
+		"a look at the layout that spends none of the day, where a render would.\n" +
+		"--page N chooses the page (the first without it) and --scale S its size\n" +
+		"(1, the most, without it; 0.5 is quicker). No file is written when the\n" +
+		"document is not valid or has no such page.\n" +
+		"\n" +
+		"    platen validate invoice --draft look.png --page 2\n" +
+		"\n" +
 		"It takes what `platen render` takes, --png, --page and --scale too, so a\n" +
 		"page that is not there or a picture too large is known before a document\n" +
 		"is spent.\n" +
 		"\n" +
-		"stdout is one line: `valid, 2 pages`, `valid, 2 pages, 3 warnings`, or\n" +
-		"`not valid: TITLE (CODE)`. Each warning is a line on stderr, as a\n" +
+		"stdout is one line (and a second for a draft written): `valid, 2 pages, A4`, `valid, 2 pages, A4, 3 warnings`,\n" +
+		"or `not valid: TITLE (CODE)`. After the pages is the sheet the first page\n" +
+		"is on; `letter (default)` is the one a document that sets no size with\n" +
+		"`@page { size: ... }` gets. Each warning is a line on stderr, as a\n" +
 		"compiler writes one: `warning CODE FILE:LINE:COLUMN: MESSAGE`. The exit\n" +
 		"is the one render would give: 0, 4 with warnings, and otherwise that of\n" +
 		"what is wrong, said on stderr with its file, line and column.",
@@ -38,6 +51,7 @@ var validateCommand = Command{
 func bindValidate(fs *flag.FlagSet) Run {
 	in := bindInput(fs)
 	page := bindPage(fs)
+	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size")
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
 		input, bad := oneInput(inv, "the template to check")
@@ -56,12 +70,68 @@ func bindValidate(fs *flag.FlagSet) Run {
 		if page.png || asksForPNG(body) {
 			format = "png"
 		}
-		if format != "png" && (page.page.v != nil || page.scale.v != nil) {
-			return inv.usagef("--page and --scale are for one page as a picture: add --png")
+		if format != "png" && *draft == "" && (page.page.v != nil || page.scale.v != nil) {
+			return inv.usagef("--page and --scale are for one page as a picture: add --draft FILE for a look at it, or --png to check what `render --png` would make")
 		}
 		page.apply(body, format)
-		return validate(ctx, inv, c, input, body)
+		if *draft == "" {
+			return validate(ctx, inv, c, input, body)
+		}
+		if why := draftPath(inv, input, *draft); why != "" {
+			return inv.usagef("%s", why)
+		}
+		asked := 1
+		if page.page.v != nil {
+			asked = *page.page.v
+		}
+		return validateDraft(ctx, inv, c, input, body, *draft, asked)
 	}
+}
+
+// validateDraft asks for the verdict and a draft of the page asked for,
+// and writes the draft to path when the server drew one: it draws none
+// for a document that is not valid, or that has no such page.
+func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body, path string, asked int) report.Report {
+	body.Set("draft", []byte("true"))
+	// The file is opened before the server is asked, as render's is.
+	file, err := create(inv.path(path))
+	if err != nil {
+		return unwritable(path, err)
+	}
+	defer file.discard()
+	out, v := verdict(ctx, inv, c, input, body)
+	if v == nil || !v.Valid {
+		return out
+	}
+	d := v.Draft
+	if d == nil || len(d.PNG) == 0 {
+		out.Notes = append(out.Notes, fmt.Sprintf("no draft was written: the document has %s, and page %d was asked for", count(v.Pages, "page"), asked))
+		return out
+	}
+	if err := file.commit(d.PNG); err != nil {
+		return unwritable(path, err)
+	}
+	sum := sha256.Sum256(d.PNG)
+	out.Outputs = []report.Output{{
+		Path: path, Format: "png", Bytes: int64(len(d.PNG)), Pages: v.Pages, SHA256: hex.EncodeToString(sum[:]),
+		Page: &d.Page, Width: &d.Width, Height: &d.Height, Draft: true,
+	}}
+	out.Text += fmt.Sprintf("draft of page %d of %d: %s\n", d.Page, v.Pages, path)
+	return out
+}
+
+// draftPath is what is wrong with where a draft is to be written, "" for
+// nothing: it is a picture, in a file, and not the input's own.
+func draftPath(inv *Invocation, input, out string) string {
+	switch {
+	case out == "-":
+		return "a draft is written to a file, for looking at: `--draft FILE.png`"
+	case strings.ToLower(filepath.Ext(out)) != ".png":
+		return fmt.Sprintf("`--draft %s`: a draft is a PNG picture, so name the file .png", out)
+	case input != "-" && overInput(inv, input, out):
+		return fmt.Sprintf("the draft would be written over its own input, %s: name another file", out)
+	}
+	return ""
 }
 
 // validate asks the server what a render of body would be.
@@ -75,7 +145,7 @@ func validate(ctx context.Context, inv *Invocation, c *api.Client, input string,
 func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body) (report.Report, *api.Verdict) {
 	v, err := c.Validate(ctx, body.JSON())
 	if err != nil {
-		return refused(inv, c.BaseURL, input, body, failure(err, c.BaseURL)), nil
+		return refused(inv, input, body, failure(err, c.BaseURL)), nil
 	}
 	rep := report.Report{
 		Exit:            exitcode.OK,
@@ -86,20 +156,31 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 		Limits:          limits(v.Limits),
 		Valid:           &v.Valid,
 		Pages:           &v.Pages,
+		Sheet:           sheet(v.Sheet),
+		StandIns:        standIns(v.StandIns),
+	}
+	if n := standInNote(rep.StandIns); n != "" && v.Valid {
+		rep.Notes = append(rep.Notes, n)
+	}
+	// The sheet stands beside the page count: a document that sets no
+	// size is on the server's own, which "valid, 4 pages" does not say.
+	pages := count(v.Pages, "page")
+	if rep.Sheet != nil {
+		pages += ", " + rep.Sheet.String()
 	}
 	n := len(rep.Warnings) + rep.WarningsDropped
 	switch {
 	case !v.Valid:
 		rep.Exit, rep.Error = verdictError(v.Refused)
-		if h := filterHint(inv, c.BaseURL, rep.Error); h != "" && rep.Error.Hint == "" {
+		if h := filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
 			rep.Error.Hint = h
 		}
 		rep.Text = fmt.Sprintf("not valid: %s (%s)\n", rep.Error.Title, rep.Error.Code)
 	case n > 0:
 		rep.Exit = exitcode.Warnings
-		rep.Text = fmt.Sprintf("valid, %s, %s\n", count(v.Pages, "page"), count(n, "warning"))
+		rep.Text = fmt.Sprintf("valid, %s, %s\n", pages, count(n, "warning"))
 	default:
-		rep.Text = fmt.Sprintf("valid, %s\n", count(v.Pages, "page"))
+		rep.Text = fmt.Sprintf("valid, %s\n", pages)
 	}
 	rep = placed(rep, body.Places)
 	if v.Valid {

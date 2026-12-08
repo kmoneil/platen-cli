@@ -39,6 +39,10 @@ set -eu
 base=${1:-${PLATEN_URL:-https://pdf.littleguy.dev}}
 # PLATEN_RECORD_OUT writes them elsewhere: a fresh set to compare with these.
 out=${PLATEN_RECORD_OUT:-$(dirname "$0")/../internal/api/testdata}
+# auth is the Authorization header a request goes with, none but for the
+# one case that records a refused key. No real key is ever used here: a
+# holder's answers have no RateLimit fields, and would not be a caller's.
+auth=
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 mkdir -p "$out"
@@ -67,7 +71,7 @@ keep() {
 post() {
     status=$(curl -sS -m 60 -o "$tmp/answer" -D "$tmp/head" -w '%{http_code}' \
         -X POST "$base$2" -H 'Content-Type: application/json' -H 'Accept: application/json' \
-        -H 'User-Agent: platen-cli/record' --data-binary "@$tmp/body")
+        -H 'User-Agent: platen-cli/record' ${auth:+-H} ${auth:+"$auth"} --data-binary "@$tmp/body")
     keep "$1" "$status"
 }
 
@@ -115,6 +119,9 @@ record validate_warnings /v1/validate "$flawed"
 record validate_invalid  /v1/validate '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
 # Under strict a warning is a verdict of not valid, and still a 200.
 record validate_strict   /v1/validate "{$flawed_html,\"strict\":true,$at}"
+# A draft: the page as a picture with DRAFT over it, small, for none of
+# the day.
+record validate_draft    /v1/validate "{\"html\":\"<h1>Invoice 0042</h1>\",\"draft\":true,\"scale\":0.25,$at}"
 # One page, and the ninth asked for.
 record validate_no_page  /v1/validate '{"html":"<p>x</p>","format":"png","page":9}'
 
@@ -123,6 +130,11 @@ record strict_failed   /v1/render "{$flawed_html,\"strict\":true,$at}"
 record template_invalid /v1/render '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
 record invalid_request /v1/render '{"html":"<p>x</p>","tempalte_id":"t_1"}'
 record invalid_json    /v1/render '{"html":"<p>x</p>",}'
+# A key no holder has: forty zeros. A validation, so nothing of the day
+# is spent on it, and a key is refused before the document is read.
+auth='Authorization: Bearer 0000000000000000000000000000000000000000'
+record unauthorized    /v1/validate "$hello"
+auth=
 
 # What the server draws and each plan's limits, and a path that is not
 # there; neither counts toward a limit.

@@ -62,6 +62,8 @@ type world struct {
 	slept []time.Duration
 	// cache is the directory answers are kept in, "" for none.
 	cache string
+	// config is the directory the credentials file is in, "" for none.
+	config string
 	// now is the clock, the zero time for the morning of 2026-12-06.
 	now time.Time
 }
@@ -76,6 +78,8 @@ func (w *world) run(table []Command, argv ...string) result {
 		Dir:    w.dir,
 		// "" keeps nothing, so no test reads or writes the real cache.
 		CacheDir: func() (string, error) { return w.cache, nil },
+		// "" is no credentials file, so no test reads the real one.
+		ConfigDir: func() (string, error) { return w.config, nil },
 		Now: func() time.Time {
 			if !w.now.IsZero() {
 				return w.now
@@ -158,7 +162,7 @@ func TestARefusalIsSaidInTheServersWords(t *testing.T) {
 		stderr    string
 	}{
 		{"invalid_request", exitcode.Refused,
-			"platen ask: A field is wrong: tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, page and scale (invalid_request)\n" +
+			"platen ask: A field is wrong: tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, page, scale and draft (invalid_request)\n" +
 				"see https://pdf.littleguy.dev/docs/errors#invalid_request\n" +
 				"request recorded0request\n"},
 		{"invalid_json", exitcode.MalformedInput,
@@ -186,9 +190,9 @@ func TestARefusalIsSaidInTheServersWords(t *testing.T) {
 			"platen ask: The document could not be drawn: the renderer stopped part way through this document (render_failed)\n" +
 				"see https://pdf.littleguy.dev/docs/errors#render_failed\n" +
 				"request recorded0request\n"},
-		{"key_refused.byhand", exitcode.Auth,
-			"platen ask: The key was refused: no key matches this one (unauthorized)\n" +
-				"no key was sent\n" +
+		{"unauthorized", exitcode.Auth,
+			"platen ask: The key was refused: the Authorization header holds no key platen knows; a document needs no key, so send the request without it (unauthorized)\n" +
+				"no key was sent; give one in PLATEN_KEY\n" +
 				"see https://pdf.littleguy.dev/docs/errors#unauthorized\n" +
 				"request recorded0request\n"},
 		// The framework's own, which has no code: named by its status.

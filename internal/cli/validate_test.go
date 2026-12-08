@@ -1,9 +1,19 @@
 package cli
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/kmoneil/platen-cli/internal/api"
+	"github.com/kmoneil/platen-cli/internal/api/apitest"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 )
 
@@ -17,7 +27,7 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 	s := serveRecordings(t, "validate_clean")
 	dir := files(t, invoiceTree)
 	r := in(s, dir).run(table, "validate", "invoice/")
-	if r.code != exitOK || r.stdout != "valid, 1 page\n" || r.stderr != "" {
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "" {
 		t.Errorf("%+v", r)
 	}
 	if len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || s.sent[0].body != invoiceRequest {
@@ -29,8 +39,9 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 
 	r = in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "invoice", "--json")
 	want := `{"platen":1,"command":"validate","exit":0,"outputs":[],"warnings":[],"warnings_dropped":0,"render_ms":12,` +
-		`"renderer":"dff340f+f3+l7+cldr49.0.0+tz2026f+zc2159613",` +
-		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1}` + "\n"
+		`"renderer":"1353c24+f7+l10+cldr49.0.0+tz2026f+zc2159613+ekb1d197e",` +
+		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,` +
+		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
 	}
@@ -44,7 +55,7 @@ func TestValidateShowsEveryWarning(t *testing.T) {
 		"warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it\n" +
 		"hint: invoice.numbr; did you mean `invoice.number`?\n" +
 		"hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`\n"
-	if r.code != exitcode.Warnings.Int() || r.stdout != "valid, 1 page, 2 warnings\n" || r.stderr != want {
+	if r.code != exitcode.Warnings.Int() || r.stdout != "valid, 1 page, letter (default), 2 warnings\n" || r.stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
 	}
 	r = in(serveRecordings(t, "validate_warnings"), dir).run(table, "validate", "docs/invoice.html", "--data", "docs/order.json", "--json")
@@ -52,7 +63,7 @@ func TestValidateShowsEveryWarning(t *testing.T) {
 		`"exit":4,`,
 		`{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","file":"docs/invoice.html","line":1,"column":16}`,
 		`"error":null,"hints":[`,
-		`"valid":true,"pages":1}`,
+		`"valid":true,"pages":1,"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}`,
 	} {
 		if !strings.Contains(r.stdout, part) {
 			t.Errorf("the object lacks %s:\n%s", part, r.stdout)
@@ -151,7 +162,7 @@ func TestValidateAsksNothingWhenTheInputIsWrong(t *testing.T) {
 				"at t/data.json:3:1\n" +
 				"nothing was sent to the server\n"},
 		{map[string]string{"a.html": "<p>"}, []string{"a.html", "--page", "2"}, exitcode.Usage,
-			"platen validate: --page and --scale are for one page as a picture: add --png\n" +
+			"platen validate: --page and --scale are for one page as a picture: add --draft FILE for a look at it, or --png to check what `render --png` would make\n" +
 				"run `platen help validate` for how it is called\n"},
 		{map[string]string{"a.html": "<p>"}, []string{"a.html", "-o", "a.pdf"}, exitcode.Usage,
 			"platen validate: unknown option `-o`\n" +
@@ -173,7 +184,7 @@ func TestValidateAsksNothingWhenTheInputIsWrong(t *testing.T) {
 	// A request on stdin needs no name: nothing is written.
 	w := in(serveRecordings(t, "validate_clean"), files(t, map[string]string{}))
 	w.stdin = `{"html":"<p>"}`
-	if r := w.run(table, "validate", "-"); r.code != exitOK || r.stdout != "valid, 1 page\n" {
+	if r := w.run(table, "validate", "-"); r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" {
 		t.Errorf("validate -: %+v", r)
 	}
 }
@@ -187,7 +198,7 @@ func TestAFileNamedDecomposedGoesComposed(t *testing.T) {
 	s := serveRecordings(t, "validate_clean")
 	r := in(s, dir).run(table, "validate", "t")
 	want := `note: t/` + nfd + ` goes as "caf\u00e9.png", not "cafe\u0301.png": a file's name is sent in NFC, as a document names it` + "\n"
-	if r.code != exitOK || r.stdout != "valid, 1 page\n" || r.stderr != want {
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
 	}
 	if body := `{"html":"<img src=\"` + nfc + `\">","files":[{"name":"` + nfc + `","data":"QQ=="}]}`; len(s.sent) != 1 || s.sent[0].body != body {
@@ -202,4 +213,113 @@ func TestAFileNamedDecomposedGoesComposed(t *testing.T) {
 	if r := in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "t"); r.code != exitOK || r.stderr != "" {
 		t.Errorf("composed: exit %d, stderr %q", r.code, r.stderr)
 	}
+}
+
+// The sheet stands beside the pages, and a font drawn by another is a
+// note: neither is a warning, and a document with both is still exit 0.
+func TestValidateSaysTheSheetAndTheStandIns(t *testing.T) {
+	sheetOf := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[]`
+	for _, c := range []struct{ answer, stdout, stderr, json string }{
+		{
+			`"sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]`,
+			"valid, 1 page, A4 landscape\n",
+			"note: Georgia is drawn in Gelasio, the server's font for it\n",
+			`"valid":true,"pages":1,"sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]}`,
+		},
+		{
+			`"sheet":{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"},{"named":"Calibri","family":"Carlito"},{"named":"Arial","family":"Liberation Sans"}]`,
+			"valid, 1 page, 80 x 178 mm\n",
+			"note: Georgia is drawn in Gelasio, Calibri in Carlito and Arial in Liberation Sans, the server's fonts for them\n",
+			`"sheet":{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false},"stand_ins":[{"named":"Georgia",`,
+		},
+		// A server that says neither, as one before 2026-12-08 did.
+		{`"none":0`, "valid, 1 page\n", "", `"valid":true,"pages":1}`},
+	} {
+		rec := apitest.Load(t, "validate_clean")
+		if !bytes.Contains(rec.Body, []byte(sheetOf)) {
+			t.Fatalf("the recording has no sheet as this test knows it:\n%s", rec.Body)
+		}
+		rec.Body = bytes.Replace(rec.Body, []byte(sheetOf), []byte(c.answer), 1)
+		w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+		r := w.run(table, "validate", "invoice")
+		if r.code != exitOK || r.stdout != c.stdout || r.stderr != c.stderr {
+			t.Errorf("%s:\n%+v", c.answer, r)
+		}
+		if r = w.run(table, "validate", "invoice", "--json"); !strings.Contains(r.stdout, c.json) || r.stderr != "" {
+			t.Errorf("the object lacks %s:\n%s", c.json, r.stdout)
+		}
+	}
+}
+
+// --draft writes the page the server drew with DRAFT over it, says where
+// on a second line, and lists it among the outputs. The request asks for
+// it with `draft`, and for the page and scale without becoming a PNG's.
+func TestValidateWritesADraft(t *testing.T) {
+	s := serveRecordings(t, "validate_draft")
+	dir := files(t, invoiceTree)
+	r := in(s, dir).run(table, "validate", "invoice", "--draft", "look.png", "--page", "1", "--scale", "0.25")
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\ndraft of page 1 of 1: look.png\n" || r.stderr != "" {
+		t.Fatalf("%+v", r)
+	}
+	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":true,"page":1,"scale":0.25}`; len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || !sameJSON(t, s.sent[0].body, want) {
+		t.Errorf("sent %+v, want %s", s.sent, want)
+	}
+	png, err := os.ReadFile(filepath.Join(dir, "look.png"))
+	if err != nil || !bytes.HasPrefix(png, []byte("\x89PNG\r\n")) {
+		t.Fatalf("the draft: %v, %.8q", err, png)
+	}
+	r = in(s, dir).run(table, "validate", "invoice", "--draft", "look.png", "--json")
+	sum := sha256.Sum256(png)
+	want := `"outputs":[{"path":"look.png","format":"png","bytes":` + strconv.Itoa(len(png)) + `,"pages":1,"sha256":"` + hex.EncodeToString(sum[:]) + `","page":1,"width":204,"height":264,"draft":true}]`
+	if r.code != exitOK || !strings.Contains(r.stdout, want) || r.stderr != "" {
+		t.Errorf("the object lacks %s:\n%.400s", want, r.stdout)
+	}
+}
+
+// No draft, no file: a page the document does not have is said in a
+// note, a document that is not valid in its error, and a name that is
+// no picture's before the server is asked.
+func TestValidateWritesNoDraftWhenThereIsNone(t *testing.T) {
+	rec := apitest.Load(t, "validate_clean")
+	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+	r := w.run(table, "validate", "invoice", "--draft", "look.png", "--page", "9")
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "note: no draft was written: the document has 1 page, and page 9 was asked for\n" {
+		t.Errorf("no such page: %+v", r)
+	}
+	s := serveRecordings(t, "validate_invalid")
+	w = in(s, w.dir)
+	if r = w.run(table, "validate", "invoice", "--draft", "look.png"); r.code != exitcode.MalformedInput.Int() || !strings.HasPrefix(r.stdout, "not valid: ") {
+		t.Errorf("not valid: %+v", r)
+	}
+	if got := listing(t, w.dir); strings.Contains(got, "look") {
+		t.Errorf("a file was written with no draft: %s", got)
+	}
+	asked := len(s.sent)
+	for argv, want := range map[string]string{
+		"--draft look.pdf": "`--draft look.pdf`: a draft is a PNG picture, so name the file .png",
+		"--draft -":        "a draft is written to a file, for looking at: `--draft FILE.png`",
+		"--page 2":         "--page and --scale are for one page as a picture: add --draft FILE for a look at it, or --png",
+	} {
+		r := w.run(table, append([]string{"validate", "invoice"}, strings.Fields(argv)...)...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, want) {
+			t.Errorf("%s: %+v", argv, r)
+		}
+	}
+	if len(s.sent) != asked {
+		t.Errorf("the server was asked for a draft that cannot be written")
+	}
+}
+
+// sameJSON is whether two JSON texts say the same thing, whatever the
+// order of their fields.
+func sameJSON(t *testing.T, got, want string) bool {
+	t.Helper()
+	var a, b any
+	if err := json.Unmarshal([]byte(got), &a); err != nil {
+		t.Fatalf("%v: %s", err, got)
+	}
+	if err := json.Unmarshal([]byte(want), &b); err != nil {
+		t.Fatalf("%v: %s", err, want)
+	}
+	return reflect.DeepEqual(a, b)
 }

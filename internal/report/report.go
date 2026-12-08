@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -61,6 +62,14 @@ type Report struct {
 	// document, and of how many pages (0 when it would not).
 	Valid *bool `json:"valid,omitempty"`
 	Pages *int  `json:"pages,omitempty"`
+
+	// Sheet is the paper of the document a render made or a validation
+	// would: its first page's, or a PNG's own page's. StandIns is each
+	// font family the document names that one of another name draws.
+	// Both are left out when the server said neither, and StandIns when
+	// there are none.
+	Sheet    *Sheet    `json:"sheet,omitempty"`
+	StandIns []StandIn `json:"stand_ins,omitempty"`
 
 	// Examples is `examples`': the list, or the one that was named.
 	Examples []Example `json:"examples,omitempty"`
@@ -114,6 +123,10 @@ type Output struct {
 	Page   *int `json:"page"`
 	Width  *int `json:"width"`
 	Height *int `json:"height"`
+	// Draft is true for a picture `validate --draft` wrote: a page with
+	// DRAFT over it, for looking at, and not a document. Left out
+	// otherwise.
+	Draft bool `json:"draft,omitempty"`
 }
 
 // Warning is one thing the server found in the document. Code, Message,
@@ -132,6 +145,46 @@ type Warning struct {
 	// no place in the source.
 	Line   *int `json:"line"`
 	Column *int `json:"column"`
+}
+
+// Sheet is the paper a page is on, as the PDF has it.
+type Sheet struct {
+	// Name is the size as `@page { size }` names it (A4, letter), null
+	// for a size that has no name.
+	Name      *string `json:"name"`
+	Landscape bool    `json:"landscape"`
+	WidthMM   float64 `json:"width_mm"`
+	HeightMM  float64 `json:"height_mm"`
+	// Default is whether no @page rule set a size, so the sheet is the
+	// one the server draws on without one.
+	Default bool `json:"default"`
+}
+
+// String is a sheet in a few words: `A4`, `A4 landscape`, `100 x 150 mm`,
+// and `letter (default)` for the one a document gets by setting none. A
+// size with no name is to the half millimetre: a PDF counts in points,
+// so the 80 mm asked for comes back as 80.09, and the report's own
+// fields keep that.
+func (s Sheet) String() string {
+	half := func(mm float64) float64 { return math.Round(mm*2) / 2 }
+	text := fmt.Sprintf("%g x %g mm", half(s.WidthMM), half(s.HeightMM))
+	if s.Name != nil && *s.Name != "" {
+		text = *s.Name
+		if s.Landscape {
+			text += " landscape"
+		}
+	}
+	if s.Default {
+		text += " (default)"
+	}
+	return text
+}
+
+// StandIn is a font family the document names and the family that draws
+// it.
+type StandIn struct {
+	Named  string `json:"named"`
+	Family string `json:"family"`
 }
 
 // Limit is one of the caller's limits as an answer left it.

@@ -96,7 +96,7 @@ func TestRenderSendsTheBodyAsItStandsAndReadsThePDF(t *testing.T) {
 	if a.SHA256 != "1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c" {
 		t.Errorf("sha256 %s", a.SHA256)
 	}
-	if a.RenderMs != 12 || !strings.HasPrefix(a.Renderer, "dff340f+") {
+	if a.RenderMs != 12 || !strings.HasPrefix(a.Renderer, "1353c24+") {
 		t.Errorf("render_ms %d, renderer %q", a.RenderMs, a.Renderer)
 	}
 	if !reflect.DeepEqual(a.Limits, asRecorded) {
@@ -352,7 +352,7 @@ func TestProblems(t *testing.T) {
 		retryAfter    int
 	}{
 		{"invalid_json", 400, "invalid_json", "The body is not valid JSON", "the body, at line 1, column 20", 0},
-		{"invalid_request", 422, "invalid_request", "A field is wrong", "tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, page and scale", 0},
+		{"invalid_request", 422, "invalid_request", "A field is wrong", "tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, page, scale and draft", 0},
 		{"template_invalid", 422, "template_invalid", "The template is not valid Liquid", "html, line 2, column 10: if is never closed: endif is missing", 0},
 		{"strict_failed", 422, "strict_failed", "The document has warnings, and strict is set", "strict is set and the document has 1 warning, so it was not made", 0},
 		{"quota_exhausted.byhand", 429, "quota_exhausted", "Out of documents for now", "this plan makes 20 documents a day; try again in 28702 s", 28702},
@@ -726,7 +726,7 @@ func TestUserAgent(t *testing.T) {
 }
 
 func TestARefusalSaysWhereTheKeySentCameFrom(t *testing.T) {
-	f := serve(t, "key_refused.byhand")
+	f := serve(t, "unauthorized")
 	f.client.Authorize = func(r *http.Request) (string, error) {
 		r.Header.Set("Authorization", "Bearer k")
 		return "PLATEN_KEY", nil
@@ -737,7 +737,7 @@ func TestARefusalSaysWhereTheKeySentCameFrom(t *testing.T) {
 		t.Errorf("got %#v", err)
 	}
 	// With no key sent, it says none was.
-	f = serve(t, "key_refused.byhand")
+	f = serve(t, "unauthorized")
 	_, err = f.client.Validate(ctx, []byte(hello))
 	if !errors.As(err, &p) || p.KeyFrom != "" {
 		t.Errorf("got %#v", err)

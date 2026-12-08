@@ -113,6 +113,7 @@ var problems = map[string]Code{
 	"template_failed":  Refused,
 	"rate_limited":     Limit,
 	"quota_exhausted":  Limit,
+	"unauthorized":     Auth,
 	"overloaded":       Unavailable,
 	"render_failed":    Unavailable,
 }

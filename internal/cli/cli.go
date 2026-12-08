@@ -41,6 +41,9 @@ type Env struct {
 	// CacheDir is where the server's answers are kept, nil for
 	// os.UserCacheDir. An error, or "", keeps nothing.
 	CacheDir func() (string, error)
+	// ConfigDir is where the credentials file is looked for, nil for
+	// os.UserConfigDir. An error, or "", is no file.
+	ConfigDir func() (string, error)
 }
 
 // now is the time by Env's clock.

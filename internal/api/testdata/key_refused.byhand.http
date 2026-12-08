@@ -1,9 +1,0 @@
-# Written by hand, not recorded: the server has no accounts or keys yet. The
-# shape is the server's problem document and the code is the one its design
-# names; the words are a guess, and the CLI places this by its status (401,
-# exit 8), so nothing here depends on them. Record it when keys exist.
-HTTP 401
-cache-control: no-store
-content-type: application/problem+json
-
-{"type":"https://pdf.littleguy.dev/docs/errors#unauthorized","title":"The key was refused","status":401,"detail":"no key matches this one","code":"unauthorized","request_id":"recorded0request"}

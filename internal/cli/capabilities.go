@@ -20,7 +20,7 @@ import (
 var capabilitiesCommand = Command{
 	Name:    "capabilities",
 	Summary: "say what the server draws, a section at a time",
-	Args:    "[SECTION...]",
+	Args:    "[SECTION...] | SECTION NAME...",
 	Help: "Prints what the server says it can do. It is the server's own answer,\n" +
 		"made when the server was built, so it is current where a list in a guide\n" +
 		"would have aged.\n" +
@@ -28,6 +28,9 @@ var capabilitiesCommand = Command{
 		"    platen capabilities             the sections, a line each\n" +
 		"    platen capabilities fonts       one section\n" +
 		"    platen capabilities template    the tags, filters, locales and codes\n" +
+		"    platen capabilities template money date\n" +
+		"                                    a filter whole: what it does, and what\n" +
+		"                                    each argument takes\n" +
 		"    platen capabilities css --open  the CSS that no test holds yet\n" +
 		"    platen capabilities plans       each plan's limits\n" +
 		"\n" +
@@ -111,6 +114,9 @@ func capabilitiesText(inv *Invocation, sections []field, open bool) (text string
 	for _, s := range sections {
 		names = append(names, s.name)
 	}
+	if text, bad, ok := entriesText(inv, sections, names); ok {
+		return text, bad, nil
+	}
 	var b strings.Builder
 	for i, name := range inv.Args {
 		at := slices.IndexFunc(sections, func(s field) bool { return s.name == name })
@@ -129,7 +135,7 @@ func capabilitiesText(inv *Invocation, sections []field, open bool) (text string
 		if open {
 			body, err = openText(sections[at].value)
 		} else {
-			body, err = valueText(sections[at].value)
+			body, err = sectionText(name, sections[at].value)
 		}
 		if err != nil {
 			return "", nil, fmt.Errorf("%s: %w", name, err)
@@ -203,6 +209,12 @@ func valueText(raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if raw[0] == '[' && tooWide(table) {
+			if err := writeEntries(&b, raw); err != nil {
+				return "", err
+			}
+			break
+		}
 		writeColumns(&b, table)
 	case len(raw) > 0 && raw[0] == '[':
 		if err := writeList(&b, raw, "  "); err != nil {
@@ -257,7 +269,14 @@ func writeFields(b *strings.Builder, fields []field) error {
 			rows = append(rows, []string{f.name, text})
 		}
 	}
-	writeColumns(b, rows)
+	// Two columns, the second wrapped under itself where it is long.
+	named := 0
+	for _, r := range rows {
+		named = max(named, len(r[0]))
+	}
+	for _, r := range rows {
+		wrap(b, fmt.Sprintf("  %-*s  ", named, r[0]), strings.Repeat(" ", named+4), r[1])
+	}
 	b.WriteString(tail.String())
 	return nil
 }
@@ -308,7 +327,7 @@ func writeList(b *strings.Builder, raw json.RawMessage, lead string) error {
 	}
 	if sentences {
 		for _, t := range texts {
-			b.WriteString(lead + "- " + t + "\n")
+			wrap(b, lead+"- ", lead+"  ", t)
 		}
 		return nil
 	}
@@ -609,4 +628,76 @@ func objectFields(raw json.RawMessage) ([]field, error) {
 		fields = append(fields, field{name, value})
 	}
 	return fields, nil
+}
+
+// sectionText is a section laid out from its shape, with each guide
+// among its fields as a list of calls after the rest.
+func sectionText(name string, raw json.RawMessage) (string, error) {
+	fields, err := objectFields(raw)
+	if err != nil {
+		return valueText(raw)
+	}
+	var rest []field
+	var guides strings.Builder
+	for _, f := range fields {
+		entries, ok := guideOf(f.value)
+		if !ok {
+			rest = append(rest, f)
+			continue
+		}
+		fmt.Fprintf(&guides, "\n  %s (%d)\n", f.name, len(entries))
+		writeGuide(&guides, entries, name, "    ")
+	}
+	if guides.Len() == 0 {
+		return valueText(raw)
+	}
+	var b strings.Builder
+	if err := writeFields(&b, rest); err != nil {
+		return "", err
+	}
+	b.WriteString(guides.String())
+	return b.String(), nil
+}
+
+// entriesText is what `platen capabilities SECTION NAME...` prints: each
+// named entry of the section's guides, whole. ok is whether the
+// arguments ask for that: a section that has a guide, then names that
+// are no sections. bad is the usage error of a name no guide has.
+func entriesText(inv *Invocation, sections []field, names []string) (text string, bad *report.Report, ok bool) {
+	if len(inv.Args) < 2 {
+		return "", nil, false
+	}
+	section := inv.Args[0]
+	at := slices.IndexFunc(sections, func(s field) bool { return s.name == section })
+	if at < 0 {
+		return "", nil, false
+	}
+	entries := guidesIn(sections[at].value)
+	if len(entries) == 0 {
+		return "", nil, false
+	}
+	for _, name := range inv.Args[1:] {
+		if slices.Contains(names, name) {
+			return "", nil, false
+		}
+	}
+	has := make([]string, len(entries))
+	for i, e := range entries {
+		has[i] = e.Name
+	}
+	var b strings.Builder
+	for i, name := range inv.Args[1:] {
+		at := slices.Index(has, name)
+		if at < 0 {
+			rep := inv.usagef("`%s` is nothing the section `%s` says how to call, and no section%s",
+				name, section, near.DidYouMean(near.Nearest(name, append(slices.Clone(has), names...))))
+			rep.Error.Hint = "`platen capabilities " + section + "` lists what it has, and `platen capabilities` the sections"
+			return "", &rep, true
+		}
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		writeEntry(&b, entries[at])
+	}
+	return b.String(), nil, true
 }

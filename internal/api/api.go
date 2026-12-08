@@ -179,8 +179,34 @@ type Answer struct {
 	// WarningsDropped is how many more warnings there were than are
 	// listed.
 	WarningsDropped int
+	// Sheet is the paper of the first page, or of a PNG's own page, nil
+	// when the server said none.
+	Sheet *Sheet
+	// StandIns is each family the document names that one of another
+	// name draws.
+	StandIns []StandIn
 	// Limits is what the answer's RateLimit header said.
 	Limits []RateLimit
+}
+
+// Sheet is the paper a page is on, as the PDF has it.
+type Sheet struct {
+	// Name is the size as `@page { size }` names it, nil for a size
+	// that has no name.
+	Name      *string `json:"name"`
+	Landscape bool    `json:"landscape"`
+	WidthMM   float64 `json:"width_mm"`
+	HeightMM  float64 `json:"height_mm"`
+	// Default is whether no @page rule set a size, so the sheet is the
+	// one the server draws on without one.
+	Default bool `json:"default"`
+}
+
+// StandIn is a font family the document names and the family that draws
+// it.
+type StandIn struct {
+	Named  string `json:"named"`
+	Family string `json:"family"`
 }
 
 // answer is a render's answer as the server writes it: one of pdf and png,
@@ -189,6 +215,8 @@ type answer struct {
 	PDF             []byte    `json:"pdf"`
 	PNG             []byte    `json:"png"`
 	Pages           int       `json:"pages"`
+	Sheet           *Sheet    `json:"sheet"`
+	StandIns        []StandIn `json:"stand_ins"`
 	Page            int       `json:"page"`
 	Width           int       `json:"width"`
 	Height          int       `json:"height"`
@@ -211,6 +239,14 @@ type Verdict struct {
 	WarningsDropped int       `json:"warnings_dropped"`
 	// Pages is how many pages the document has, 0 when it was not drawn.
 	Pages int `json:"pages"`
+	// Sheet is the first page's paper, nil when it is not valid, and
+	// StandIns each family the document names that another draws.
+	Sheet    *Sheet    `json:"sheet"`
+	StandIns []StandIn `json:"stand_ins"`
+	// Draft is a page as a picture, marked DRAFT, when the request asked
+	// for one with `draft`: nil without it, when not Valid, and for a
+	// page the document does not have.
+	Draft *Draft `json:"draft"`
 	// Size and SHA256 are those of the file a render of the same body
 	// would answer, nil when it is not valid. With document.created_at
 	// set they are the same whenever they are asked for.
@@ -220,6 +256,17 @@ type Verdict struct {
 	Renderer string  `json:"renderer"`
 	// Limits is what the answer's RateLimit header said.
 	Limits []RateLimit `json:"-"`
+}
+
+// Draft is one page of a document as a PNG with DRAFT written over it:
+// for looking at, and never the document.
+type Draft struct {
+	PNG []byte `json:"png"`
+	// Page is the page it shows, from 1, and Width and Height its pixels.
+	Page   int     `json:"page"`
+	Scale  float64 `json:"scale"`
+	Width  int     `json:"width"`
+	Height int     `json:"height"`
 }
 
 // Refused is a verdict's reason: what the problem document of a render
@@ -249,6 +296,7 @@ func (c *Client) Render(ctx context.Context, body []byte) (*Answer, error) {
 	out := &Answer{
 		Format: "pdf", Bytes: a.PDF,
 		Pages: a.Pages, Page: a.Page, Width: a.Width, Height: a.Height,
+		Sheet: a.Sheet, StandIns: a.StandIns,
 		RenderMs: a.RenderMs, Renderer: a.Renderer,
 		Warnings: a.Warnings, WarningsDropped: a.WarningsDropped,
 		Limits: RateLimits(header),

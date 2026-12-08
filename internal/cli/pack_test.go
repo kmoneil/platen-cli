@@ -315,7 +315,7 @@ func TestExamplesIntoADirectoryThenValidate(t *testing.T) {
 	}
 	s := serveRecordings(t, "validate_clean")
 	pageNumbers, _ := examples.Request("page-numbers")
-	if r := in(s, dir).run(table, "validate", "pn"); r.code != exitOK || r.stdout != "valid, 1 page\n" {
+	if r := in(s, dir).run(table, "validate", "pn"); r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" {
 		t.Errorf("validate: %+v", r)
 	}
 	// What validate sent is the example, as pack normalises it.

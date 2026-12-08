@@ -18,7 +18,7 @@ the document once:
 $ platen examples invoice -d invoice
 invoice
 $ platen validate invoice
-valid, 2 pages
+valid, 2 pages, A4
 $ platen render invoice
 invoice.pdf
 ```
@@ -36,12 +36,11 @@ invoice.pdf
    when the data changes. Do not work in `/tmp`.
 3. `platen validate DIR` until it prints `valid` with no warnings. A
    validate makes nothing and spends none of the day's documents.
-4. `platen render DIR` once. It writes `DIR.pdf` in the working
+4. `platen validate DIR --draft look.png` writes page 1 as a picture
+   with DRAFT over it (`--page 2` for another): open it and read it. It
+   spends none of the day either, so look whenever the layout moved.
+5. `platen render DIR` once. It writes `DIR.pdf` in the working
    directory, or the file `-o` names, and prints the path.
-5. To see what was made, `platen render DIR --png -o page.png` draws
-   one page as a picture you can open and read (`--page 2` for another).
-   A picture is a document spent, as a PDF is, so look once, not after
-   every edit.
 
 A single HTML file works without a directory:
 `platen render letter.html --data letter.json --file logo.png`.
@@ -60,7 +59,7 @@ for, a font, a URL.
 
 ```console
 $ platen validate docs/invoice.html --data docs/order.json
-valid, 1 page, 2 warnings
+valid, 1 page, letter (default), 2 warnings
 warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
 warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it
 hint: invoice.numbr; did you mean `invoice.number`?
@@ -113,7 +112,8 @@ address's, and others at the same address spend it too, so it may fall
 by more than was made here. When a limit is reached the error
 says how long to wait (exit 7); a wait of up to 10 seconds platen sits
 through itself, twice at most. `platen capabilities plans` gives every
-plan's limits as the server has them now. There is no key to give yet.
+plan's limits as the server has them now. A key, for whoever has
+one, goes in `PLATEN_KEY`; one the server refuses is exit 8.
 
 Nothing outside the request is fetched: an image or a font at an
 `https:` URL is not loaded. Download it and send it as a file.
@@ -227,11 +227,19 @@ said with its file, line and column, and nothing is sent.
 document to know, returns nothing, and spends none of the day: only
 the minute's rate.
 
+`--draft FILE.png` also writes a page as a picture with DRAFT over it,
+to look at: `--page N` chooses it and `--scale S` its size, 1 at most.
+
 stdout is one line:
 
-    valid, 2 pages
-    valid, 2 pages, 3 warnings
+    valid, 2 pages, A4
+    valid, 2 pages, letter (default), 3 warnings
     not valid: The template is not valid Liquid (template_invalid)
+
+After the pages is the first page's sheet: a name (`A4 landscape`) or
+a size (`80 x 178 mm`). `letter (default)` means no `@page` rule set a
+size: for A4, write `@page { size: A4 }`. A `note:` on stderr names a
+font the server draws in another (`Georgia is drawn in Gelasio`).
 
 The exit is the one render would give: 0, 4 with warnings, and
 otherwise that of what is wrong. The reason is on stderr with its
@@ -273,7 +281,7 @@ example's, whatever its group.
 $ platen examples page-numbers -d page-numbers
 page-numbers
 $ platen validate page-numbers
-valid, 3 pages
+valid, 3 pages, 105 x 148 mm
 $ platen examples invoice > invoice.json
 $ platen examples invoice | platen render - -o piped.pdf
 piped.pdf
@@ -407,8 +415,11 @@ no warning and exit 0, and a `hint:` line on stderr says so. A
   computes from the data.
 
 The lists age, so ask the server for them:
-`platen capabilities template` prints the tags, the filters, the
-locales and the kinds of barcode it has today.
+`platen capabilities template` prints the tags, the locales, the kinds
+of barcode and the filters it has today, each with its arguments.
+`platen capabilities template money date` says a filter whole: what it
+does, with examples, and what each argument takes. Read that, which
+costs nothing, before drawing a page to find out what a filter does.
 
 ## CSS for print: platen print
 
@@ -502,6 +513,7 @@ An error has a `code`, which is what to branch on. The server's:
 | strict_failed | 5 | `--strict` and the document has warnings; they are listed |
 | rate_limited | 7 | too many requests too fast; wait the seconds the error says |
 | quota_exhausted | 7 | no documents left for now; the error says when. `validate` still works |
+| unauthorized | 8 | the server refused the key sent; send the right one, or none |
 | overloaded | 9 | the server is busy; try again in a moment |
 | render_failed | 9 | the server failed to draw; the same call may work later |
 
@@ -516,6 +528,9 @@ platen's own, for what it finds before or without the server:
 | malformed_input | 3 | text that is not the shape it must be: data that is a list, a key `platen.json` does not have |
 | network | 9 | the server could not be reached |
 | bad_answer | 9 | what came back was not the server's answer (a proxy's page) |
+| key_over_http | 8 | a key would go over plain http to another machine: use https, or unset the key |
+| credentials_unsafe | 8 | the credentials file is open to other users; the error gives the command that fixes it |
+| credentials_unreadable | 8 | the credentials file is not platen's JSON; fix it, or remove it |
 
 A warning never stops a document. Each code, and what to change:
 
@@ -534,6 +549,7 @@ A warning never stops a document. Each code, and what to change:
 | stylesheet_not_utf8 | a style sheet that is not UTF-8 |
 | import_too_deep | style sheets that import each other too many levels down; put them in one |
 | link_refused | a link in the document that was not kept; the message says why |
+| page_size_unknown | an `@page` `size` the server has no sheet for; the message lists those it has |
 
 ## The JSON report: platen json
 
@@ -568,6 +584,10 @@ the command worked or not. The exit status is the same as without it.
   `retry_after`, `docs`, `request_id`, and `file`, `line`, `column`
   when it has a place.
 - `hints`: present only when there is one.
+- render and validate add `sheet`, the first page's paper (`name` or
+  null, `landscape`, `width_mm`, `height_mm`, and `default`, true when
+  no `@page` rule set a size), and `stand_ins` when a font the document
+  names is drawn by another (`named`, `family`).
 - validate adds `valid` and `pages`. examples adds `examples` and, for
   one, `request`. pack adds `request`. capabilities adds
   `capabilities`, the server's whole answer. test adds `tests`, a

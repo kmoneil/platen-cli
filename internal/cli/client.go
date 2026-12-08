@@ -5,12 +5,15 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/buildinfo"
+	"github.com/kmoneil/platen-cli/internal/cred"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 	"github.com/kmoneil/platen-cli/internal/report"
 )
@@ -57,8 +60,7 @@ func (s *seconds) Set(v string) error {
 // public one, called as these options say. The report is set, and the
 // client nil, when the environment names a server that is not one.
 //
-// No key is sent: the server has no accounts yet, and what sends one is
-// the credentials' card.
+// A key, when there is one for the server, is sent with every request.
 func (o *netOptions) client(inv *Invocation) (*api.Client, *report.Report) {
 	base, err := api.ResolveBaseURL(inv.Getenv(api.EnvBaseURL))
 	if err != nil {
@@ -70,6 +72,20 @@ func (o *netOptions) client(inv *Invocation) (*api.Client, *report.Report) {
 	c.Sleep = inv.sleep
 	if o.noRetry {
 		c.Retries = 0
+	}
+	// Asked on every request, so a key is read where and when it is
+	// sent, and never kept in a report.
+	creds := inv.credentials()
+	c.Authorize = func(req *http.Request) (string, error) {
+		found, err := creds.For(base)
+		if err != nil || found == nil {
+			return "", err
+		}
+		if err := cred.CheckTransport(req.URL, found.From); err != nil {
+			return "", err
+		}
+		req.Header.Set("Authorization", found.Key.Header())
+		return found.From, nil
 	}
 	if !inv.JSON {
 		// The one thing said before the end: a wait would otherwise look
@@ -90,6 +106,12 @@ func (o *netOptions) client(inv *Invocation) (*api.Client, *report.Report) {
 // A refusal's line and column, and its warnings' (strict_failed), come
 // with no file: the caller, which knows what was sent, names it.
 func failure(err error, base string) report.Report {
+	var ce *cred.Error
+	if errors.As(err, &ce) {
+		return report.Report{Exit: exitcode.Auth, Error: &report.Error{
+			Code: ce.Code, Title: ce.Title, Detail: ce.Detail, Hint: ce.Hint,
+		}}
+	}
 	var p *api.Problem
 	if errors.As(err, &p) {
 		e := &report.Error{
@@ -113,12 +135,15 @@ func failure(err error, base string) report.Report {
 		}
 		e.Hint = hints[p.Code]
 		if p.Status == http.StatusUnauthorized || p.Status == http.StatusForbidden {
-			if p.KeyFrom != "" {
-				// Where the key came from says which one to fix; the key
-				// itself is never in a report.
-				e.Hint = "the key from " + p.KeyFrom + " was refused"
-			} else {
-				e.Hint = "no key was sent"
+			// Where the key came from says which one to fix; the key
+			// itself is never in a report. Asking again changes nothing.
+			switch p.KeyFrom {
+			case "":
+				e.Hint = "no key was sent; give one in " + cred.EnvKey
+			case cred.EnvKey:
+				e.Hint = "the key from " + p.KeyFrom + " was refused: correct it, or unset it to ask without one"
+			default:
+				e.Hint = "the key from " + p.KeyFrom + " was refused: correct it, or take it out of that file"
 			}
 		}
 		return report.Report{
@@ -175,4 +200,61 @@ func limits(from []api.RateLimit) map[string]report.Limit {
 		out[l.Policy] = report.Limit{Left: int64(l.Left), ResetsIn: int64(l.Reset / time.Second)}
 	}
 	return out
+}
+
+// sheet is the paper the server said a document is on, nil when it said
+// none.
+func sheet(from *api.Sheet) *report.Sheet {
+	if from == nil {
+		return nil
+	}
+	return &report.Sheet{Name: from.Name, Landscape: from.Landscape, WidthMM: from.WidthMM, HeightMM: from.HeightMM, Default: from.Default}
+}
+
+// standIns is each font family the document names that another draws.
+func standIns(from []api.StandIn) []report.StandIn {
+	if len(from) == 0 {
+		return nil
+	}
+	out := make([]report.StandIn, len(from))
+	for i, s := range from {
+		out[i] = report.StandIn{Named: s.Named, Family: s.Family}
+	}
+	return out
+}
+
+// standInNote is the note for a document whose fonts are drawn by
+// others. The server does not warn of it, since the document draws, and
+// it is what a reader who named the font would not see in a verdict of
+// "valid": "" when there are none.
+func standInNote(from []report.StandIn) string {
+	if len(from) == 0 {
+		return ""
+	}
+	parts := make([]string, len(from))
+	for i, s := range from {
+		parts[i] = s.Named + " is drawn in " + s.Family
+		if i > 0 {
+			parts[i] = s.Named + " in " + s.Family
+		}
+	}
+	if len(parts) == 1 {
+		return parts[0] + ", the server's font for it"
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1] + ", the server's fonts for them"
+}
+
+// credentials is where a key for a server is looked for: PLATEN_KEY in
+// the environment, then the credentials file in the user's config
+// directory.
+func (e Env) credentials() cred.Provider {
+	configDir := os.UserConfigDir
+	if e.ConfigDir != nil {
+		configDir = e.ConfigDir
+	}
+	path := ""
+	if dir, err := configDir(); err == nil && dir != "" {
+		path = filepath.Join(dir, "platen", "credentials.json")
+	}
+	return cred.Chain{cred.Env(e.Getenv), cred.File{Path: path}}
 }

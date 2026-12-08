@@ -36,7 +36,7 @@ the document once:
 $ platen examples receipt -d receipt
 receipt
 $ platen validate receipt
-valid, 1 page
+valid, 1 page, 80 x 178 mm
 $ platen render receipt
 receipt.pdf
 ```
@@ -44,7 +44,9 @@ receipt.pdf
 Between the first command and the second, edit the files in `receipt/`:
 `template.html` is the document and `data.json` the data that fills it.
 A validate makes nothing and counts toward no limit, so run it until it
-says `valid` with no warnings, then render once. Each warning is a line
+says `valid` with no warnings, then render once. To see a page before
+a document is spent, `platen validate receipt --draft look.png` writes
+one as a picture with DRAFT across it. Each warning is a line
 on stderr that says where, as a compiler's does:
 
     warning field_missing receipt/template.html:26:69: the data has no receipt.cashir; nothing was printed for it
@@ -56,7 +58,7 @@ failure, with nothing made and nothing counted.
 | Command | What it does |
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png` |
-| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted |
+| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
@@ -162,6 +164,11 @@ Ten fields are always there:
 - `limits`: what is `left` of each limit and the seconds until it `resets_in`; null when the server said nothing.
 - `error`: null, or `code`, `title`, `detail`, `hint`, `status`, `retry_after`, `docs` and `request_id`, and `file`, `line` and `column` when it has a place.
 
+`render` and `validate` add `sheet`, the paper the document is on
+(`name`, `landscape`, `width_mm`, `height_mm`, and `default` when the
+document set no size), and `stand_ins` when a font it names is drawn by
+another (`named`, `family`).
+
 Branch on `exit` and on `error.code`: `platen skill errors` lists each
 code and what to change, and `platen skill json` what each command adds.
 
@@ -191,7 +198,11 @@ font at a URL is not loaded, so send it as a file.
 ## Accounts and keys
 
 Coming, as the site says: accounts, with keys and templates kept on the
-server. A key will be given in `PLATEN_KEY`.
+server. No key is needed to make a document. Whoever has one gives it in
+`PLATEN_KEY`: it goes with every request as a Bearer token, over https
+alone (plain http only to this machine), and platen never prints it. A
+key the server refuses is exit 8, and the error says where the key came
+from.
 
 ## Build
 

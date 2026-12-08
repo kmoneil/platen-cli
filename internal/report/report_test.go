@@ -450,3 +450,23 @@ func TestTextSaysWhatIsLeftAfterARender(t *testing.T) {
 		}
 	}
 }
+
+func TestASheetInAFewWords(t *testing.T) {
+	name := func(s string) *string { return &s }
+	for want, s := range map[string]Sheet{
+		"A4":               {Name: name("A4"), WidthMM: 209.89, HeightMM: 297.01},
+		"A4 landscape":     {Name: name("A4"), Landscape: true, WidthMM: 297.01, HeightMM: 209.89},
+		"letter (default)": {Name: name("letter"), WidthMM: 215.9, HeightMM: 279.4, Default: true},
+		// A size with no name, to the half millimetre: the PDF's points
+		// make 80 mm 80.09.
+		"80 x 178 mm":          {WidthMM: 80.09, HeightMM: 178.14},
+		"100 x 150 mm":         {WidthMM: 99.82, HeightMM: 149.94},
+		"76.5 x 127 mm":        {WidthMM: 76.55, HeightMM: 127.0},
+		"210 x 99 mm":          {Name: name(""), Landscape: true, WidthMM: 210.02, HeightMM: 99.1},
+		"50 x 50 mm (default)": {WidthMM: 50, HeightMM: 50, Default: true},
+	} {
+		if got := s.String(); got != want {
+			t.Errorf("%+v is %q, want %q", s, got, want)
+		}
+	}
+}
