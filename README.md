@@ -58,6 +58,11 @@ failure, with nothing made and nothing counted.
 The sheet is letter unless the document's CSS says another: for A4, write
 `@page { size: A4 }`. validate's line says which it is.
 
+A page made for the screen prints with print rules laid over it, and no
+edit to it: `platen render page.html --css-last print.css`. That sheet
+goes after the page's own styles, so it wins where they tie; `--css` goes
+before them, as a template's own style sheet does.
+
 | Command | What it does |
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png` |
@@ -82,12 +87,16 @@ to keep in version control beside what it makes:
       template.html        the document; a Liquid template when there is data
       style.css            a style sheet, optional
       data.json            the data, a JSON object, optional
-      platen.json          locale, time_zone, document, strict, files; optional
+      platen.json          locale, time_zone, document, strict, files, shared
       logo.png             any other file is sent, and loaded by this name
       fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
 
 Every file in it travels with the request but dot files, PDFs and a
-top-level `samples/`. `--data march.json` draws the same template with
+top-level `samples/`. Directories that share a file, as an invoice and its
+German do a style sheet and a logo, name it in `platen.json` and keep one
+copy: `"shared": {"style.css": "../shared/style.css", "logo.png":
+"../shared/logo.png"}`, each the name the document uses and the path from
+the directory. `--data march.json` draws the same template with
 other data. With `document.created_at` set in `platen.json`, or
 `--created-at`, the same directory makes the same bytes every time.
 

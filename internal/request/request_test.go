@@ -3,8 +3,10 @@ package request
 import (
 	"encoding/base64"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -123,11 +125,11 @@ func TestTheThreeShapesMakeOneBody(t *testing.T) {
 		shape              string
 		places             Places
 	}{
-		{"a directory", "invoice", "", Options{}, Directory, Places{"invoice/template.html", "invoice/style.css", "invoice/data.json"}},
-		{"a directory, with a slash", "invoice/", "", Options{}, Directory, Places{"invoice/template.html", "invoice/style.css", "invoice/data.json"}},
-		{"a document and flags", "loose/invoice.html", "", flags, Document, Places{"loose/invoice.html", "loose/screen.css", "loose/march.json"}},
-		{"a request", "invoice.json", "", Options{}, Whole, Places{"html", "css", "data"}},
-		{"a request on stdin", "-", string(whole), Options{}, Whole, Places{"html", "css", "data"}},
+		{"a directory", "invoice", "", Options{}, Directory, Places{HTML: "invoice/template.html", CSS: "invoice/style.css", Data: "invoice/data.json"}},
+		{"a directory, with a slash", "invoice/", "", Options{}, Directory, Places{HTML: "invoice/template.html", CSS: "invoice/style.css", Data: "invoice/data.json"}},
+		{"a document and flags", "loose/invoice.html", "", flags, Document, Places{HTML: "loose/invoice.html", CSS: "loose/screen.css", Data: "loose/march.json"}},
+		{"a request", "invoice.json", "", Options{}, Whole, Places{HTML: "html", CSS: "css", Data: "data"}},
+		{"a request on stdin", "-", string(whole), Options{}, Whole, Places{HTML: "html", CSS: "css", Data: "data"}},
 	}
 	for _, c := range cases {
 		body := mustBuild(t, root, c.stdin, c.input, c.opt)
@@ -295,8 +297,8 @@ func TestPlatenJSONTakesOnlyWhatItKnows(t *testing.T) {
 		code   string
 		detail string
 	}{
-		{`{"time_zon": "Europe/Zurich"}`, report.CodeMalformedInput, "t/platen.json: `time_zon` is not a key of platen.json; did you mean `time_zone`?; its keys are locale, time_zone, document, strict, files and test"},
-		{`{"html": "<p>"}`, report.CodeMalformedInput, "t/platen.json: `html` is not a key of platen.json; its keys are locale, time_zone, document, strict, files and test"},
+		{`{"time_zon": "Europe/Zurich"}`, report.CodeMalformedInput, "t/platen.json: `time_zon` is not a key of platen.json; did you mean `time_zone`?; its keys are locale, time_zone, document, strict, files, shared and test"},
+		{`{"html": "<p>"}`, report.CodeMalformedInput, "t/platen.json: `html` is not a key of platen.json; its keys are locale, time_zone, document, strict, files, shared and test"},
 		{`{"locale": 7}`, report.CodeMalformedInput, "t/platen.json: `locale` is a string"},
 		{`{"time_zone": null}`, report.CodeMalformedInput, "t/platen.json: `time_zone` is a string"},
 		{`{"document": "2026"}`, report.CodeMalformedInput, "t/platen.json: `document` is an object"},
@@ -327,6 +329,133 @@ func TestPlatenJSONTakesOnlyWhatItKnows(t *testing.T) {
 		}
 		if !strings.Contains(e.Hint, "nothing was sent") {
 			t.Errorf("%s: the hint does not say nothing was sent: %q", c.config, e.Hint)
+		}
+	}
+}
+
+// travelling is the names of a body's files, in the order sent.
+func travelling(t *testing.T, body *Body) string {
+	t.Helper()
+	raw, _ := body.Field("files")
+	var got []string
+	for _, part := range strings.Split(string(raw), `"name":"`)[1:] {
+		got = append(got, part[:strings.Index(part, `"`)])
+	}
+	return strings.Join(got, " ")
+}
+
+// siblings is two template directories, an invoice and its German, that
+// draw with one style sheet, one logo, one set of fonts and one data.
+var siblings = map[string]string{
+	"shared/style.css":     "h1 { color: navy }",
+	"shared/logo.png":      "L",
+	"shared/fonts/a.woff2": "A",
+	"shared/data.json":     `{"n": 42}`,
+	"shared/invoice.html":  "<h1>{{ n }}</h1>",
+	"en/template.html":     "<h1>Invoice {{ n }}</h1>",
+	"en/platen.json": `{"locale": "en-GB", "shared": {"style.css": "../shared/style.css", "logo.png": "../shared/logo.png",
+		"fonts/": "../shared/fonts", "data.json": "../shared/data.json"}}`,
+	"de/template.html": "<h1>Rechnung {{ n }}</h1>",
+	"de/stamp.png":     "S",
+	"de/platen.json":   `{"locale": "de-CH", "shared": {"style.css": "../shared/style.css", "logo.png": "../shared/logo.png"}}`,
+}
+
+// Sibling template directories draw with one copy of a file: platen.json's
+// `shared` sends it by the name the document loads it by, as --file
+// NAME=PATH does, and one named as a part is that part.
+func TestPlatenJSONSharesFilesBetweenSiblings(t *testing.T) {
+	root := tree(t, siblings)
+	en := mustBuild(t, root, "", "en", Options{})
+	if css, _ := en.Field("css"); string(css) != `"h1 { color: navy }"` || en.Places.CSS != "shared/style.css" {
+		t.Errorf("en: css %s from %q", css, en.Places.CSS)
+	}
+	if data, _ := en.Field("data"); string(data) != `{"n": 42}` || en.Places.Data != "shared/data.json" {
+		t.Errorf("en: data %s from %q", data, en.Places.Data)
+	}
+	if got := travelling(t, en); got != "fonts/a.woff2 logo.png" {
+		t.Errorf("en: %s travel", got)
+	}
+	de := mustBuild(t, root, "", "de/", Options{})
+	if css, _ := de.Field("css"); string(css) != `"h1 { color: navy }"` {
+		t.Errorf("de: css %s", css)
+	}
+	if got := travelling(t, de); got != "logo.png stamp.png" {
+		t.Errorf("de: %s travel", got)
+	}
+	// The path is from the directory, wherever the command runs.
+	if again := mustBuild(t, filepath.Join(root, "de"), "", ".", Options{}); travelling(t, again) != "logo.png stamp.png" || again.Places.CSS != "../shared/style.css" {
+		t.Errorf("from inside de: %s travel, css from %q", travelling(t, again), again.Places.CSS)
+	}
+
+	// What `shared` names travels whatever `files` says, and listing it
+	// there too is no mistake.
+	files := maps.Clone(siblings)
+	files["de/platen.json"] = `{"files": ["logo.png"], "shared": {"logo.png": "../shared/logo.png"}}`
+	if got := travelling(t, mustBuild(t, tree(t, files), "", "de", Options{})); got != "logo.png" {
+		t.Errorf("files and shared: %s travel", got)
+	}
+
+	// The document itself may come from elsewhere.
+	files["x/platen.json"] = `{"shared": {"template.html": "../shared/invoice.html", "data.json": "../shared/data.json"}}`
+	x := mustBuild(t, tree(t, files), "", "x", Options{})
+	if html, _ := x.Field("html"); string(html) != `"<h1>{{ n }}</h1>"` || x.Places.HTML != "shared/invoice.html" {
+		t.Errorf("x: html %s from %q", html, x.Places.HTML)
+	}
+}
+
+func TestPlatenJSONSharedRefusesWhatCannotBe(t *testing.T) {
+	cases := []struct {
+		shared string
+		title  string
+		detail string
+	}{
+		{`["logo.png"]`, "platen.json is not as it should be", "t/platen.json: " + sharedShape},
+		{`{"logo.png": 7}`, "platen.json is not as it should be", "t/platen.json: " + sharedShape},
+		{`{"../logo.png": "../shared/logo.png"}`, "platen.json is not as it should be",
+			"t/platen.json: `shared` names \"../logo.png\", and a file's name cannot leave the directory with `..`"},
+		{`{"platen.json": "../shared/p.json"}`, "platen.json is not as it should be",
+			"t/platen.json: `shared` cannot name platen.json: it is the settings, which name the rest"},
+		{`{"samples/a.json": "../shared/data.json"}`, "platen.json is not as it should be",
+			"t/platen.json: `shared` names \"samples/a.json\", and samples/ is kept for a stored template's samples, which never travel"},
+		{`{"logo.png": ""}`, "platen.json is not as it should be", "t/platen.json: `shared` gives \"logo.png\" no path"},
+		{`{"logo.png": "..\\shared\\logo.png"}`, "platen.json is not as it should be",
+			"t/platen.json: `shared` gives \"logo.png\" the path \"..\\\\shared\\\\logo.png\"; write it with forward slashes, as ../shared/logo.png"},
+		{`{"logo.png": "/srv/shared/logo.png"}`, "platen.json is not as it should be",
+			"t/platen.json: `shared` gives \"logo.png\" the path \"/srv/shared/logo.png\", from the disk's root; give it from this directory, as ../shared/logo.png, so that it holds on another machine"},
+		// One file of a name: the directory's own, or another entry's.
+		{`{"own.png": "../shared/logo.png"}`, "A file is named twice",
+			"t/platen.json: `shared` sends ../shared/logo.png as \"own.png\", and t/own.png goes by that name too"},
+		{`{"style.css": "../shared/style.css"}`, "A file is named twice",
+			"t/platen.json: `shared` sends ../shared/style.css as \"style.css\", and t/style.css goes by that name too"},
+		{`{"fonts": "../shared/fonts", "fonts/a.woff2": "../shared/logo.png"}`, "A file is named twice",
+			"t/platen.json: `shared` sends ../shared/logo.png as \"fonts/a.woff2\", and shared/fonts goes by that name too"},
+	}
+	for _, c := range cases {
+		files := maps.Clone(siblings)
+		files["t/template.html"], files["t/style.css"], files["t/own.png"] = "<p>x</p>", "p {}", "O"
+		files["t/platen.json"] = `{"shared": ` + c.shared + `}`
+		_, e := build(t, tree(t, files), "", "t", Options{})
+		if e == nil {
+			t.Errorf("%s: no error", c.shared)
+			continue
+		}
+		if e.Exit != exitcode.MalformedInput || e.Code != report.CodeMalformedInput || e.Title != c.title || e.Detail != c.detail || e.File != "t/platen.json" {
+			t.Errorf("%s:\n got exit %d, %s, %q, %q\nwant exit 3, %q, %q", c.shared, e.Exit, e.Code, e.Title, e.Detail, c.title, c.detail)
+		}
+		if !strings.Contains(e.Hint, "nothing was sent") {
+			t.Errorf("%s: the hint does not say nothing was sent: %q", c.shared, e.Hint)
+		}
+	}
+
+	// A path to nothing says which platen.json named it, a part or a file.
+	for _, name := range []string{"style.css", "logo.png"} {
+		files := maps.Clone(siblings)
+		files["t/template.html"] = "<p>x</p>"
+		files["t/platen.json"] = `{"shared": {"` + name + `": "../shared/nope"}}`
+		_, e := build(t, tree(t, files), "", "t", Options{})
+		want := "shared/nope: no such file or directory; t/platen.json's `shared` sends it as \"" + name + "\""
+		if e == nil || e.Exit != exitcode.File || e.Code != report.CodeUnreadableInput || e.Detail != want || e.File != "t/platen.json" {
+			t.Errorf("%s from nowhere: got %+v, want %q", name, e, want)
 		}
 	}
 }
@@ -562,7 +691,7 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 	if got := string(body.JSON()); got != want {
 		t.Errorf("over a directory:\n got %s\nwant %s", got, want)
 	}
-	if body.Places != (Places{"t/template.html", "print.css", "march.json"}) {
+	if body.Places != (Places{HTML: "t/template.html", CSS: "print.css", Data: "march.json"}) {
 		t.Errorf("places %+v", body.Places)
 	}
 
@@ -575,7 +704,7 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 	if got := string(body.JSON()); got != want {
 		t.Errorf("over a request:\n got %s\nwant %s", got, want)
 	}
-	if body.Places != (Places{"html", "print.css", "march.json"}) {
+	if body.Places != (Places{HTML: "html", CSS: "print.css", Data: "march.json"}) {
 		t.Errorf("places %+v", body.Places)
 	}
 
@@ -886,5 +1015,72 @@ func TestAFileIsSentByItsNameInNFC(t *testing.T) {
 		if _, e := build(t, both, "", "t", Options{}); e == nil || e.Title != "Two files go by one name" {
 			t.Errorf("both on disk: %+v", e)
 		}
+	}
+}
+
+// --css-last goes at the end of the document, as its last <style> on
+// lines of its own, so it wins a tie with the document's rules; a line
+// the server counts from there on is the sheet's.
+func TestCSSLastGoesAtTheEndOfTheDocument(t *testing.T) {
+	root := tree(t, map[string]string{
+		"a.html":          "<p>x</p>",
+		"print.css":       "\xef\xbb\xbfp { color: red }\n\n",
+		"brace.css":       `h1::after { content: "{{ n }}" }`,
+		"t/template.html": "<h1>{{ n }}</h1>\n",
+		"t/data.json":     `{"n": 1}`,
+		"r.json":          `{"html": "<p>r</p>\n", "css": "p{}"}`,
+		"close.css":       "p {}\n</STYLE><script>x()</script>",
+		"endraw.css":      `p::after { content: "{% endraw %}" }`,
+		"nohtml.json":     `{"html": 7}`,
+	})
+	body := mustBuild(t, root, "", "a.html", Options{CSS: "brace.css", CSSLast: "print.css"})
+	if html, _ := body.Field("html"); string(html) != `"<p>x</p>\n<style>\np { color: red }\n</style>\n"` {
+		t.Errorf("html %s", html)
+	}
+	if css, _ := body.Field("css"); !strings.Contains(string(css), "h1::after") {
+		t.Errorf("--css is not kept beside it: %s", css)
+	}
+	if body.Places.LastCSS != "print.css" || body.Places.LastCSSLine != 3 {
+		t.Errorf("places %+v", body.Places)
+	}
+	for line, want := range map[int]string{1: "a.html:1", 2: "a.html:2", 3: "print.css:1", 4: "print.css:2"} {
+		if file, at := body.Places.InHTML(line); file+":"+strconv.Itoa(at) != want {
+			t.Errorf("line %d is %s:%d, want %s", line, file, at, want)
+		}
+	}
+
+	// In a template a sheet's braces are kept from Liquid, as css is;
+	// without data, or without braces, there is nothing to keep them from.
+	body = mustBuild(t, root, "", "t", Options{CSSLast: "brace.css"})
+	if html, _ := body.Field("html"); string(html) != `"<h1>{{ n }}</h1>\n<style>{% raw %}\nh1::after { content: \"{{ n }}\" }\n{% endraw %}</style>\n"` {
+		t.Errorf("a template: %s", html)
+	}
+	body = mustBuild(t, root, "", "a.html", Options{CSSLast: "brace.css"})
+	if html, _ := body.Field("html"); strings.Contains(string(html), "raw") {
+		t.Errorf("no data, and raw: %s", html)
+	}
+	body = mustBuild(t, root, "", "t", Options{CSSLast: "print.css"})
+	if html, _ := body.Field("html"); strings.Contains(string(html), "raw") || body.Places.LastCSSLine != 3 {
+		t.Errorf("no braces, and raw: %s, %+v", html, body.Places)
+	}
+
+	// A whole request's html takes it too, and stdin may give it.
+	body = mustBuild(t, root, "p { margin: 0 }", "r.json", Options{CSSLast: "-"})
+	if html, _ := body.Field("html"); string(html) != `"<p>r</p>\n<style>\np { margin: 0 }\n</style>\n"` || body.Places.LastCSS != "stdin" {
+		t.Errorf("a request: %s, %+v", html, body.Places)
+	}
+
+	for _, c := range []struct{ input, sheet, want string }{
+		{"a.html", "close.css", "close.css has </style in it, which would end the <style> it goes in"},
+		{"t", "endraw.css", "endraw.css has Liquid's braces and endraw, so in a template it cannot be kept from being read as one"},
+		{"nohtml.json", "print.css", "--css-last goes at the end of the document, and the request's `html` is not a string"},
+	} {
+		_, e := build(t, root, "", c.input, Options{CSSLast: c.sheet})
+		if e == nil || e.Exit != exitcode.MalformedInput || e.Code != report.CodeMalformedInput || e.Detail != c.want || !strings.Contains(e.Hint, "nothing was sent") {
+			t.Errorf("%s with %s: got %+v, want %q", c.input, c.sheet, e, c.want)
+		}
+	}
+	if _, e := build(t, root, "{}", "a.html", Options{Data: "-", CSSLast: "-"}); e == nil || e.Detail != "stdin can be read once, and both --data and --css-last ask for it" {
+		t.Errorf("stdin twice: %+v", e)
 	}
 }

@@ -192,7 +192,8 @@ The options that go over any input and replace that part of it:
 - `--data FILE`: the template's data, a JSON object. `--data march.json`
   draws the same template with other data.
 - `--css FILE`: a style sheet, read before the document's own styles,
-  which win a tie.
+  which win a tie. `--css-last FILE` goes after them and wins: print
+  rules over a page not to be edited.
 - `--file PATH`: a file the document loads, named by its path from the
   document; `--file NAME=PATH` says the name; a directory is sent
   whole. May be given again.
@@ -300,7 +301,7 @@ A template directory is how a template is kept and edited:
       template.html    the document; a Liquid template when there is data
       style.css        a style sheet, optional
       data.json        the data, a JSON object, optional
-      platen.json      locale, time_zone, document, strict, files; optional
+      platen.json      locale, time_zone, document, strict, files, shared
       logo.png         any other file is sent, and loaded by this name
       fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
 
@@ -315,14 +316,13 @@ Its `files`, when given, lists which files travel: names, directories,
 or patterns such as `fonts/*.woff2`. An entry is a name first: one that
 names a file, as `a[1].png` may, is that file, and a pattern only when it
 names none. A key it does not have is refused by name. A link that leads
-out of the directory is refused.
+out of the directory is refused. For a file sibling directories share,
+`shared` gives the name the document uses and the path from the
+directory: `{"logo.png": "../shared/logo.png"}`; `style.css` or
+`data.json` there is that part.
 
-A file's name is sent in NFC, the form an editor types a document in,
-since the server matches a name byte for byte. A name a disk holds
-decomposed (`é` as `e` and a combining accent, as older Macs wrote
-every name) goes composed, and a `note:` line on stderr says so; two
-files whose names are one in NFC are refused. This holds for `--file`
-too. A whole request's own `files` are sent as written.
+A file's name is sent in NFC, as an editor types it, and a `note:` line
+says when that changed one.
 
 `platen pack INPUT` prints the one JSON request an input makes, what
 render would send, for curl or another language's tests. It asks no

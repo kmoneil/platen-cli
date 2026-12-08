@@ -62,58 +62,26 @@ func (b *builder) directory(input string) error {
 	b.base, b.baseShown = root, shown
 	d := dir{root: root, shown: shown}
 
-	html, err := d.read(templateFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return &Error{
-			Exit: exitcode.File, Code: report.CodeUnreadableInput, Title: "The directory has no template.html",
-			Detail: shown + " has no template.html, which is the document of a template directory",
-			Hint:   "a template directory holds template.html, and beside it may hold style.css, data.json, platen.json and the files the document loads",
-		}
-	}
-	if err != nil {
-		return d.unreadable(templateFile, err)
-	}
-	if err := notUTF8(html, d.name(templateFile), "The document is not UTF-8"); err != nil {
-		return err
-	}
-	b.body.SetString("html", string(html))
-	b.body.Places.HTML = d.name(templateFile)
-
-	if css, err := d.read(styleFile); err == nil {
-		if err := notUTF8(css, d.name(styleFile), "The style sheet is not UTF-8"); err != nil {
-			return err
-		}
-		b.body.SetString("css", string(css))
-		b.body.Places.CSS = d.name(styleFile)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return d.unreadable(styleFile, err)
-	}
-
-	if data, err := d.read(dataFile); err == nil {
-		raw, err := dataObject(data, d.name(dataFile))
-		if err != nil {
-			return err
-		}
-		b.body.fields["data"], b.body.Places.Data = raw, d.name(dataFile)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return d.unreadable(dataFile, err)
-	}
-
-	var listed []string
+	// platen.json first: a file it names from elsewhere may be a part.
+	var cfg dirConfig
 	if raw, err := d.read(configFile); err == nil {
-		if listed, err = b.config(raw, d.name(configFile)); err != nil {
+		if cfg, err = b.config(raw, d.name(configFile)); err != nil {
 			return err
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return d.unreadable(configFile, err)
 	}
 
+	if err := b.parts(d, cfg); err != nil {
+		return err
+	}
+
 	files, err := walk(root, shown, true)
 	if err != nil {
 		return err
 	}
-	if listed != nil {
-		if files, err = d.only(files, listed); err != nil {
+	if cfg.files != nil {
+		if files, err = d.only(files, cfg.notShared(cfg.files)); err != nil {
 			return err
 		}
 	}
@@ -124,9 +92,54 @@ func (b *builder) directory(input string) error {
 	for _, f := range files {
 		b.files[f.Name] = f
 	}
+	if err := b.sharedFiles(d, cfg); err != nil {
+		return err
+	}
 	if len(b.files) == 0 {
 		// No files is no `files` field, not an empty list.
 		b.files = nil
+	}
+	return nil
+}
+
+// parts reads the parts of a template directory into the body: its
+// document, and its style sheet and data when it has them.
+func (b *builder) parts(d dir, cfg dirConfig) error {
+	html, from, err := d.part(templateFile, cfg)
+	if errors.Is(err, fs.ErrNotExist) && from == d.name(templateFile) {
+		return &Error{
+			Exit: exitcode.File, Code: report.CodeUnreadableInput, Title: "The directory has no template.html",
+			Detail: d.shown + " has no template.html, which is the document of a template directory",
+			Hint:   "a template directory holds template.html, and beside it may hold style.css, data.json, platen.json and the files the document loads",
+		}
+	}
+	if err != nil {
+		return unreadable(from, err)
+	}
+	if err := notUTF8(html, from, "The document is not UTF-8"); err != nil {
+		return err
+	}
+	b.body.SetString("html", string(html))
+	b.body.Places.HTML = from
+
+	if css, from, err := d.part(styleFile, cfg); err == nil {
+		if err := notUTF8(css, from, "The style sheet is not UTF-8"); err != nil {
+			return err
+		}
+		b.body.SetString("css", string(css))
+		b.body.Places.CSS = from
+	} else if !errors.Is(err, fs.ErrNotExist) || from != d.name(styleFile) {
+		return unreadable(from, err)
+	}
+
+	if data, from, err := d.part(dataFile, cfg); err == nil {
+		raw, err := dataObject(data, from)
+		if err != nil {
+			return err
+		}
+		b.body.fields["data"], b.body.Places.Data = raw, from
+	} else if !errors.Is(err, fs.ErrNotExist) || from != d.name(dataFile) {
+		return unreadable(from, err)
 	}
 	return nil
 }
@@ -186,7 +199,7 @@ func outside(detail string) *Error {
 	return &Error{
 		Exit: exitcode.File, Code: report.CodeFileOutside, Title: "A file is outside the directory it was named under",
 		Detail: detail + "; nothing of it was read",
-		Hint:   "copy the file into the directory, or name it with --file NAME=PATH; " + nothingSent,
+		Hint:   "copy the file in, or send it by name: platen.json's `shared` or --file NAME=PATH; " + nothingSent,
 	}
 }
 
@@ -285,16 +298,69 @@ func load(full, shown, name string) (File, error) {
 }
 
 // configKeys is what platen.json may hold.
-var configKeys = []string{"locale", "time_zone", "document", "strict", "files", "test"}
+var configKeys = []string{"locale", "time_zone", "document", "strict", "files", "shared", "test"}
+
+// dirConfig is what a template directory's platen.json says of its files.
+type dirConfig struct {
+	// shown is platen.json as it is printed.
+	shown string
+	// files is its `files`: which of the directory's own files travel;
+	// nil when it has none, which is every one.
+	files []string
+	// shared is its `shared`, in name order: each file the document
+	// loads from outside the directory, by the name it loads it by.
+	shared []sharedFile
+}
+
+// sharedFile is one entry of platen.json's `shared`: a file or directory
+// outside the template directory, sent as --file NAME=PATH sends one, so
+// that sibling directories need no copy of it.
+type sharedFile struct {
+	// name is the name the document loads it by. One that is a part of
+	// a directory (style.css) is that part.
+	name string
+	// path is where it is, from the template directory, as written.
+	path string
+}
+
+// sharedAs is the entry of `shared` that names name, and whether one does.
+func (c dirConfig) sharedAs(name string) (sharedFile, bool) {
+	for _, s := range c.shared {
+		if s.name == name {
+			return s, true
+		}
+	}
+	return sharedFile{}, false
+}
+
+// notShared is the entries of `files` less those that name what `shared`
+// names, a file or the directory it is in: that travels whatever `files`
+// says, and listing it there too is no mistake.
+func (c dirConfig) notShared(listed []string) []string {
+	out := make([]string, 0, len(listed))
+	for _, entry := range listed {
+		entry = strings.TrimSuffix(entry, "/")
+		named := false
+		for _, s := range c.shared {
+			if s.name == entry || strings.HasPrefix(s.name, entry+"/") || strings.HasPrefix(entry, s.name+"/") {
+				named = true
+			}
+		}
+		if !named {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
 
 // config reads a template directory's platen.json: the rest of the
 // request, and which files travel. It takes only the keys it knows, and
-// refuses another by name, as the server refuses a field. The list of
-// files is nil when the file has none, which is every file.
-func (b *builder) config(data []byte, shown string) (files []string, err error) {
+// refuses another by name, as the server refuses a field.
+func (b *builder) config(data []byte, shown string) (cfg dirConfig, err error) {
+	cfg.shown = shown
 	fields, err := object(data, shown, "platen.json")
 	if err != nil {
-		return nil, err
+		return cfg, err
 	}
 	keys := make([]string, 0, len(fields))
 	for k := range fields {
@@ -317,31 +383,171 @@ func (b *builder) config(data []byte, shown string) (files []string, err error) 
 			want = '{'
 		case "strict":
 			if kind != 't' && kind != 'f' {
-				return nil, bad("`strict` is true or false")
+				return cfg, bad("`strict` is true or false")
 			}
 		case "files":
-			if err := json.Unmarshal(raw, &files); err != nil || files == nil {
-				return nil, bad("`files` is a list of names, each a file, a directory or a pattern such as fonts/*.woff2")
+			if err := json.Unmarshal(raw, &cfg.files); err != nil || cfg.files == nil {
+				return cfg, bad("`files` is a list of names, each a file, a directory or a pattern such as fonts/*.woff2")
+			}
+			continue
+		case "shared":
+			if cfg.shared, err = sharedEntries(raw); err != nil {
+				return cfg, bad(err.Error())
 			}
 			continue
 		case "test":
 			// What `platen test` holds: read, and never sent.
 			if kind != '{' {
-				return nil, bad("`test` is an object, what `platen test --update` wrote: its sha256, pages and renderer")
+				return cfg, bad("`test` is an object, what `platen test --update` wrote: its sha256, pages and renderer")
 			}
 			b.body.Test = raw
 			continue
 		default:
-			return nil, bad(fmt.Sprintf("`%s` is not a key of platen.json%s; its keys are locale, time_zone, document, strict, files and test",
+			return cfg, bad(fmt.Sprintf("`%s` is not a key of platen.json%s; its keys are locale, time_zone, document, strict, files, shared and test",
 				key, near.DidYouMean(near.Nearest(key, configKeys))))
 		}
 		if want != 0 && kind != want {
 			what := map[byte]string{'"': "a string", '{': "an object"}[want]
-			return nil, bad(fmt.Sprintf("`%s` is %s", key, what))
+			return cfg, bad(fmt.Sprintf("`%s` is %s", key, what))
 		}
 		b.body.fields[key] = raw
 	}
-	return files, nil
+	return cfg, nil
+}
+
+// sharedShape is what `shared` must be, said when it is not.
+const sharedShape = "`shared` is an object of the names the document loads files by, each with the path to the file from this directory: " +
+	`{"logo.png": "../shared/logo.png"}`
+
+// sharedEntries reads platen.json's `shared`, in name order. A name is
+// held to what --file NAME= is, and a path must be one from the template
+// directory, so that the directory draws the same on another machine.
+func sharedEntries(raw json.RawMessage) ([]sharedFile, error) {
+	var m map[string]string
+	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+		return nil, errors.New(sharedShape)
+	}
+	out := make([]sharedFile, 0, len(m))
+	for name, p := range m {
+		name = strings.TrimSuffix(name, "/")
+		if err := validName(name); err != nil {
+			return nil, fmt.Errorf("`shared` names %q, and %s", name, err)
+		}
+		switch first, _, _ := strings.Cut(name, "/"); {
+		case name == configFile:
+			return nil, errors.New("`shared` cannot name platen.json: it is the settings, which name the rest")
+		case first == samplesDir:
+			return nil, fmt.Errorf("`shared` names %q, and samples/ is kept for a stored template's samples, which never travel", name)
+		}
+		switch {
+		case p == "":
+			return nil, fmt.Errorf("`shared` gives %q no path", name)
+		case strings.Contains(p, `\`):
+			return nil, fmt.Errorf("`shared` gives %q the path %q; write it with forward slashes, as %s", name, p, strings.ReplaceAll(p, `\`, "/"))
+		case strings.HasPrefix(p, "/"), driveLetter(p):
+			return nil, fmt.Errorf("`shared` gives %q the path %q, from the disk's root; give it from this directory, as ../shared/%s, so that it holds on another machine",
+				name, p, path.Base(name))
+		}
+		out = append(out, sharedFile{name: name, path: p})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
+	return out, nil
+}
+
+// part reads one part of a template directory (template.html, style.css,
+// data.json): from where platen.json's `shared` says, when it names it,
+// and from the directory when not. from is where it is, as it is printed.
+// A part in both places is refused: one of them would be left unread.
+func (d dir) part(rel string, cfg dirConfig) (data []byte, from string, err error) {
+	s, ok := cfg.sharedAs(rel)
+	if !ok {
+		data, err := d.read(rel)
+		return data, d.name(rel), err
+	}
+	full, from := d.sharedPath(s)
+	if _, err := os.Lstat(filepath.Join(d.root, rel)); err == nil {
+		return nil, from, twice(cfg, s, d.name(rel))
+	}
+	data, err = readFile(full, maxFile)
+	if err != nil {
+		return nil, from, missing(cfg, s, from, err)
+	}
+	return data, from, tooLarge(from, data)
+}
+
+// missing is the refusal of an entry of `shared` that cannot be read,
+// which says where it was named.
+func missing(cfg dirConfig, s sharedFile, shown string, err error) error {
+	return &Error{
+		Exit: exitcode.File, Code: report.CodeUnreadableInput, Title: "The input could not be read",
+		Detail: fmt.Sprintf("%s: %s; %s's `shared` sends it as %q", shown, PathReason(err), cfg.shown, s.name),
+		Hint:   nothingSent, File: cfg.shown,
+	}
+}
+
+// sharedPath is where an entry of `shared` is: on disk, and as it is
+// printed, from the working directory as the directory's path is.
+func (d dir) sharedPath(s sharedFile) (full, shown string) {
+	return filepath.Join(d.root, filepath.FromSlash(s.path)), path.Join(d.shown, s.path)
+}
+
+// sharedFiles adds what platen.json's `shared` names, but the parts
+// (part reads those), to the files: a file by its name, a directory taken
+// whole under it. A name the directory's own files have too is refused,
+// as is one two entries give: the request carries one file of a name.
+func (b *builder) sharedFiles(d dir, cfg dirConfig) error {
+	from := make(map[string]string, len(b.files))
+	for name := range b.files {
+		from[name] = d.name(name)
+	}
+	for _, s := range cfg.shared {
+		if PartOfDirectory(s.name) != "" {
+			continue
+		}
+		full, shown := d.sharedPath(s)
+		st, err := os.Stat(full)
+		if err != nil {
+			return missing(cfg, s, shown, err)
+		}
+		var found []File
+		if st.IsDir() {
+			if found, err = walk(full, shown, false); err != nil {
+				return err
+			}
+			if found, err = b.composed(found, s.name, shown); err != nil {
+				return err
+			}
+		} else {
+			f, err := load(full, shown, s.name)
+			if err != nil {
+				return err
+			}
+			f.Name = b.nfc(f.Name, shown)
+			if err := travels(f.Name, shown); err != nil {
+				return err
+			}
+			found = []File{f}
+		}
+		for _, f := range found {
+			if other, ok := from[f.Name]; ok {
+				return twice(cfg, s, other)
+			}
+			from[f.Name] = shown
+			b.files[f.Name] = f
+		}
+	}
+	return nil
+}
+
+// twice is the refusal of a name that platen.json's `shared` gives a file
+// and something else gives one too: other, as it is printed.
+func twice(cfg dirConfig, s sharedFile, other string) error {
+	return &Error{
+		Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "A file is named twice",
+		Detail: fmt.Sprintf("%s: `shared` sends %s as %q, and %s goes by that name too", cfg.shown, s.path, s.name, other),
+		Hint:   "keep one of them: take it out of the directory, or out of `shared`; " + nothingSent,
+		File:   cfg.shown,
+	}
 }
 
 // only is the files of a directory that platen.json's list names: each

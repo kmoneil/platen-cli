@@ -15,6 +15,8 @@ import (
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/api/apitest"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/report"
+	"github.com/kmoneil/platen-cli/internal/request"
 )
 
 var flawedTree = map[string]string{
@@ -323,4 +325,33 @@ func sameJSON(t *testing.T, got, want string) bool {
 		t.Fatalf("%v: %s", err, want)
 	}
 	return reflect.DeepEqual(a, b)
+}
+
+// --css-last is sent at the end of the document, and a line the server
+// counts from where it starts is the sheet's, from its own first line.
+func TestTheLastSheetIsSentLastAndPlacedInItsFile(t *testing.T) {
+	dir := files(t, map[string]string{"a.html": "<p>x</p>", "print.css": "p { color: red }"})
+	s := serveRecordings(t, "validate_clean")
+	r := in(s, dir).run(table, "validate", "a.html", "--css-last", "print.css")
+	if want := `{"html":"<p>x</p>\n<style>\np { color: red }\n</style>\n"}`; r.code != exitOK || len(s.sent) != 1 || s.sent[0].body != want {
+		t.Errorf("%+v, sent %+v, want %s", r, s.sent, want)
+	}
+
+	at := func(n int) *int { return &n }
+	rep := placed(report.Report{
+		Warnings: []report.Warning{{Code: "field_missing", Line: at(2)}, {Code: "field_missing", Line: at(5)}, {Code: "font_not_found"}},
+		Error:    &report.Error{Code: "template_invalid", Line: at(4)},
+	}, request.Places{HTML: "a.html", LastCSS: "print.css", LastCSSLine: 4})
+	got := []string{}
+	for _, w := range rep.Warnings {
+		if w.Line == nil {
+			got = append(got, w.File+":-")
+			continue
+		}
+		got = append(got, w.File+":"+strconv.Itoa(*w.Line))
+	}
+	got = append(got, rep.Error.File+":"+strconv.Itoa(*rep.Error.Line))
+	if strings.Join(got, " ") != "a.html:2 print.css:2 :- print.css:1" {
+		t.Errorf("placed %v", got)
+	}
 }

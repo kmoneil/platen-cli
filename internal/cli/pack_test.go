@@ -380,3 +380,36 @@ func TestUnpackAsksTheDiskBeforeWriting(t *testing.T) {
 		t.Errorf("written: %v", entries)
 	}
 }
+
+// A file platen.json's `shared` names from a sibling directory travels as
+// one in the directory does: render, test and pack send the one request,
+// and test --update keeps `shared` as it was.
+func TestSharedFilesTravelWithEveryCommand(t *testing.T) {
+	dir := files(t, map[string]string{
+		"shared/style.css": "h1 { color: navy }",
+		"shared/logo.png":  "L",
+		"en/template.html": "<h1>Invoice</h1>",
+		"en/platen.json": `{"document": {"created_at": "2026-12-03T09:00:00Z"},
+  "shared": {"style.css": "../shared/style.css", "logo.png": "../shared/logo.png"}}`,
+	})
+	want := `{"html":"<h1>Invoice</h1>","css":"h1 { color: navy }","files":[{"name":"logo.png","data":"TA=="}],` +
+		`"document":{"created_at":"2026-12-03T09:00:00Z"}}`
+	if r := offline(dir).run(table, "pack", "en", "--compact"); r.code != exitOK || r.stdout != want+"\n" || r.stderr != "" {
+		t.Errorf("pack: %+v\nwant %s", r, want)
+	}
+
+	s := serveRecordings(t, "render_clean")
+	if r := in(s, dir).run(table, "render", "en", "-o", "en.pdf"); r.code != exitOK || len(s.sent) != 1 || s.sent[0].body != want {
+		t.Errorf("render: %+v, sent %+v", r, s.sent)
+	}
+
+	d := serveDrawer(t, &drawer{renderer: "r1", pages: 1})
+	w := &world{env: map[string]string{api.EnvBaseURL: d.url}, dir: dir}
+	if r := w.run(table, "test", "--update", "en"); r.code != exitOK || len(d.bodies) != 1 || d.bodies[0] != want {
+		t.Errorf("test --update: %+v, sent %q", r, d.bodies)
+	}
+	config, _ := os.ReadFile(filepath.Join(dir, "en", "platen.json"))
+	if !strings.Contains(string(config), `"shared": {`) || !strings.Contains(string(config), `"logo.png": "../shared/logo.png"`) {
+		t.Errorf("platen.json after --update:\n%s", config)
+	}
+}

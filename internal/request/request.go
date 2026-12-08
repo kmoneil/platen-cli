@@ -74,6 +74,10 @@ type Options struct {
 	As string
 	// Data and CSS are files, or - for stdin.
 	Data, CSS string
+	// CSSLast is a style sheet, a file or - for stdin, laid at the end of
+	// the document as its last <style>, so that it wins a tie with the
+	// document's own rules, where CSS loses one.
+	CSSLast string
 	// Files is each --file: PATH, or NAME=PATH to say the name the
 	// document loads it by. A directory is taken whole.
 	Files []string
@@ -88,6 +92,22 @@ type Options struct {
 // names of its fields: html, css, data.
 type Places struct {
 	HTML, CSS, Data string
+	// LastCSS is where the sheet laid at the end of the document
+	// (Options.CSSLast) came from, and LastCSSLine the line of the HTML
+	// its first line is: a line from there on is the sheet's. "" and 0
+	// when there is none.
+	LastCSS     string
+	LastCSSLine int
+}
+
+// InHTML is the file and line a line the server counts in the HTML it was
+// sent is in: the document's, or from where a sheet laid at its end
+// starts, that sheet's.
+func (p Places) InHTML(line int) (file string, at int) {
+	if p.LastCSS != "" && line >= p.LastCSSLine {
+		return p.LastCSS, line - p.LastCSSLine + 1
+	}
+	return p.HTML, line
 }
 
 // Body is a request, ready to send.
@@ -209,6 +229,9 @@ func Build(src Source, input string, opt Options) (*Body, error) {
 	}
 	if err == nil {
 		err = b.flags(opt)
+	}
+	if err == nil && opt.CSSLast != "" {
+		err = b.cssLast(opt.CSSLast)
 	}
 	if err != nil {
 		return nil, err
@@ -481,6 +504,52 @@ func (b *builder) flags(opt Options) error {
 	if opt.CreatedAt != nil {
 		return b.createdAt(*opt.CreatedAt)
 	}
+	return nil
+}
+
+// cssLast lays a style sheet over the document's own styles. The server
+// reads `css` before the document's rules, so they win a tie with it, as
+// they should with a template's own sheet; a print sheet laid over a page
+// that is not to be edited needs the other order (t67). So it goes at the
+// end of the document, as its last <style>, on lines of its own, and the
+// places of the HTML from there on are the sheet's. In a template (the
+// request has data), a sheet with Liquid's braces is kept from it with
+// raw, as `css` is never read as a template.
+func (b *builder) cssLast(given string) error {
+	data, shown, err := b.read(given, "--css-last")
+	if err != nil {
+		return err
+	}
+	if err := notUTF8(data, shown, "The style sheet is not UTF-8"); err != nil {
+		return err
+	}
+	refuse := func(detail string) error {
+		return &Error{
+			Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The style sheet cannot go at the end of the document",
+			Detail: detail, Hint: nothingSent,
+		}
+	}
+	sheet := strings.TrimRight(string(bytes.TrimPrefix(data, bom)), "\r\n")
+	if strings.Contains(strings.ToLower(sheet), "</style") {
+		return refuse(shown + " has </style in it, which would end the <style> it goes in")
+	}
+	var html string
+	if raw, ok := b.body.fields["html"]; !ok || json.Unmarshal(raw, &html) != nil {
+		return refuse("--css-last goes at the end of the document, and the request's `html` is not a string")
+	}
+	open, end := "<style>\n", "\n</style>\n"
+	if _, template := b.body.fields["data"]; template && (strings.Contains(sheet, "{{") || strings.Contains(sheet, "{%")) {
+		if strings.Contains(sheet, "endraw") {
+			return refuse(shown + " has Liquid's braces and endraw, so in a template it cannot be kept from being read as one")
+		}
+		open, end = "<style>{% raw %}\n", "\n{% endraw %}</style>\n"
+	}
+	if html != "" && !strings.HasSuffix(html, "\n") {
+		html += "\n"
+	}
+	b.body.Places.LastCSS = shown
+	b.body.Places.LastCSSLine = strings.Count(html, "\n") + 2
+	b.body.SetString("html", html+open+sheet+end)
 	return nil
 }
 

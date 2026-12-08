@@ -21,19 +21,22 @@ const inputHelp = "INPUT is one of three things, and what it is decides how it i
 	"  a directory    a template directory: template.html, and beside it\n" +
 	"                 style.css (the css), data.json (the data, which makes\n" +
 	"                 template.html a Liquid template), platen.json (locale,\n" +
-	"                 time_zone, document, strict, files) and every other file,\n" +
-	"                 which the document loads by its path from the directory\n" +
+	"                 time_zone, document, strict, files, shared) and every\n" +
+	"                 other file, which the document loads by its path from\n" +
+	"                 the directory\n" +
 	"  a .json file   a whole request, as the API takes it; - reads one from stdin\n" +
 	"  another file   the document, as HTML; the rest comes by the options\n" +
 	"\n" +
 	"The options go over any of them and replace that part: --data march.json\n" +
 	"draws the same template with other data. Only what is named is sent: a\n" +
-	"file reaches the server because it is in the directory, or --file names\n" +
-	"it. Nothing is fetched because a document asks for it."
+	"file reaches the server because it is in the directory, platen.json's\n" +
+	"shared names it, or --file does. Nothing is fetched because a document\n" +
+	"asks for it."
 
 // inputOptions are the options of every command that takes an INPUT.
 type inputOptions struct {
 	as, data, css string
+	cssLast       string
 	files         list
 	locale        optString
 	timeZone      optString
@@ -47,6 +50,7 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	fs.StringVar(&o.as, "as", "", "what INPUT is when its name does not say: `html` or request")
 	fs.StringVar(&o.data, "data", "", "the template's data, a JSON object in `file` (- for stdin)")
 	fs.StringVar(&o.css, "css", "", "a style sheet in `file` (- for stdin), read before the document's own styles, which win a tie")
+	fs.StringVar(&o.cssLast, "css-last", "", "a style sheet in `file` (- for stdin), put after the document's own styles as its last <style>, so it wins a tie: print rules over a page not to be edited")
 	fs.Var(&o.files, "file", "send `path` as a file the document loads, named by its path from the document; NAME=PATH says the name; a directory is sent whole; may be given again")
 	fs.Var(&o.locale, "locale", "how numbers, money and dates are written: de-CH, en-GB; en, the US way, without it (`tag`)")
 	fs.Var(&o.timeZone, "time-zone", "the `zone` a time written with an offset is shown in: Europe/Berlin")
@@ -63,6 +67,7 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		As:        o.as,
 		Data:      o.data,
 		CSS:       o.css,
+		CSSLast:   o.cssLast,
 		Files:     o.files,
 		Locale:    o.locale.v,
 		TimeZone:  o.timeZone.v,
@@ -127,15 +132,18 @@ func asksForPNG(body *request.Body) bool {
 // placed names the file each of a report's places is in. The server
 // counts a warning's line and column, and a template error's, in the
 // HTML it was sent, which here is a file on disk; for a whole request it
-// is the request's `html`.
+// is the request's `html`. A line in the sheet --css-last laid at the end
+// of it is that sheet's, counted from its own first line.
 func placed(rep report.Report, places request.Places) report.Report {
 	for i := range rep.Warnings {
-		if rep.Warnings[i].Line != nil && rep.Warnings[i].File == "" {
-			rep.Warnings[i].File = places.HTML
+		if w := &rep.Warnings[i]; w.Line != nil && w.File == "" {
+			file, line := places.InHTML(*w.Line)
+			w.File, w.Line = file, &line
 		}
 	}
-	if rep.Error != nil && rep.Error.Line != nil && rep.Error.File == "" {
-		rep.Error.File = places.HTML
+	if e := rep.Error; e != nil && e.Line != nil && e.File == "" {
+		file, line := places.InHTML(*e.Line)
+		e.File, e.Line = file, &line
 	}
 	return rep
 }
