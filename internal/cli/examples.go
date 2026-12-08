@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/kmoneil/platen-cli/internal/api"
@@ -85,6 +86,9 @@ var examplesCommand = Command{
 				out = unpackInto(inv, raw, e.Slug, *dir, *force)
 				if out.Error == nil {
 					out.Examples = []report.Example{reportExample(e)}
+					if n := pinnedDateNote(raw, *dir); n != "" {
+						out.Notes = append(out.Notes, n)
+					}
 				}
 			}
 			return src.aside(out)
@@ -221,4 +225,23 @@ func whyNot(err error, base string) string {
 		return fmt.Sprintf("%s: %s", e.Code, e.Detail)
 	}
 	return e.Code
+}
+
+// pinnedDateNote is the note for an example written as a directory whose
+// request sets the document's date. The date is there so the example
+// makes the same bytes every time; a document made from the example
+// keeps it unseen, and is dated the day the example was written. "" when
+// the request sets none.
+func pinnedDateNote(raw []byte, dir string) string {
+	var r struct {
+		Document struct {
+			CreatedAt string `json:"created_at"`
+		} `json:"document"`
+	}
+	if json.Unmarshal(raw, &r) != nil || r.Document.CreatedAt == "" {
+		return ""
+	}
+	day, _, _ := strings.Cut(r.Document.CreatedAt, "T")
+	return filepath.ToSlash(filepath.Join(dir, "platen.json")) + " sets the document's date (`document.created_at`) to " + day +
+		", so the example makes the same bytes every time; for a document of your own, take that out and it is dated when it is made"
 }

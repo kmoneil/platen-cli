@@ -130,6 +130,13 @@ record strict_failed   /v1/render "{$flawed_html,\"strict\":true,$at}"
 record template_invalid /v1/render '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
 record invalid_request /v1/render '{"html":"<p>x</p>","tempalte_id":"t_1"}'
 record invalid_json    /v1/render '{"html":"<p>x</p>",}'
+# A body past the megabyte an address without an account may send. Its
+# length says so, and it is refused before it is read: nothing is drawn.
+if wanted body_too_large; then
+    { printf '{"html":"'; head -c 1100000 /dev/zero | tr '\0' x; printf '"}'; } > "$tmp/body"
+    post body_too_large /v1/validate
+    sleep 6.5
+fi
 # A key no holder has: forty zeros. A validation, so nothing of the day
 # is spent on it, and a key is refused before the document is read.
 auth='Authorization: Bearer 0000000000000000000000000000000000000000'

@@ -46,10 +46,10 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	o := &inputOptions{}
 	fs.StringVar(&o.as, "as", "", "what INPUT is when its name does not say: `html` or request")
 	fs.StringVar(&o.data, "data", "", "the template's data, a JSON object in `file` (- for stdin)")
-	fs.StringVar(&o.css, "css", "", "a style sheet for the document, in `file` (- for stdin)")
+	fs.StringVar(&o.css, "css", "", "a style sheet in `file` (- for stdin), read before the document's own styles, which win a tie")
 	fs.Var(&o.files, "file", "send `path` as a file the document loads, named by its path from the document; NAME=PATH says the name; a directory is sent whole; may be given again")
-	fs.Var(&o.locale, "locale", "how numbers, money and dates are written: de-CH, pt-BR (`tag`)")
-	fs.Var(&o.timeZone, "time-zone", "the `zone` dates are shown in: Europe/Berlin")
+	fs.Var(&o.locale, "locale", "how numbers, money and dates are written: de-CH, en-GB; en, the US way, without it (`tag`)")
+	fs.Var(&o.timeZone, "time-zone", "the `zone` a time written with an offset is shown in: Europe/Berlin")
 	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
 	fs.Var(&o.strict, "strict", "make nothing, and exit 5, when the document has a warning; nothing is counted")
 	return o
@@ -221,6 +221,9 @@ func besideHint(inv *Invocation, input string, body *request.Body, subject strin
 	}
 	given := filepath.ToSlash(filepath.Join(dir, filepath.FromSlash(subject)))
 	if st, err := os.Stat(inv.path(filepath.FromSlash(given))); err != nil || st.IsDir() {
+		if body.Shape == request.Directory {
+			return outsideHint(inv, input, subject)
+		}
 		return ""
 	}
 	if what := request.PartOfDirectory(subject); what != "" && body.Shape == request.Directory {
@@ -236,6 +239,23 @@ func besideHint(inv *Invocation, input string, body *request.Body, subject strin
 		return given + " is in the directory and was not sent: platen.json's `files` leaves it out, or its name is one that is passed over (a dot file, a PDF, samples/)"
 	}
 	return given + " is beside " + filepath.ToSlash(input) + " and was not sent; add `--file " + given + "`"
+}
+
+// outsideHint is the hint for a file a template directory's document
+// asked for that is not in the directory and is one step out of it: in
+// the directory it is in, or in the working directory, which is where a
+// logo handed over with a template tends to lie. Nothing further away is
+// looked for.
+func outsideHint(inv *Invocation, input, subject string) string {
+	in := filepath.ToSlash(filepath.Clean(input))
+	for _, dir := range []string{filepath.Dir(filepath.Clean(input)), "."} {
+		found := filepath.ToSlash(filepath.Join(dir, filepath.FromSlash(subject)))
+		if st, err := os.Stat(inv.path(filepath.FromSlash(found))); err != nil || st.IsDir() {
+			continue
+		}
+		return found + " is outside " + in + "/, so it was not sent: copy it into " + in + "/, or add `--file " + subject + "=" + found + "`"
+	}
+	return ""
 }
 
 // list is an option that may be given again, each value kept.

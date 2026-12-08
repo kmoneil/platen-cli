@@ -405,6 +405,14 @@ func TestRenderHints(t *testing.T) {
 		}
 	}
 
+	// A name as long as a file's may be, 255 bytes, which the server
+	// gives whole as the subject: the hint names it whole.
+	long := strings.Repeat("n", 251) + ".png"
+	dir = files(t, map[string]string{"a.html": "<img>", long: "L"})
+	if h, want := besideHint(&Invocation{Env: Env{Dir: dir}}, "a.html", &request.Body{Shape: request.Document}, long), long+" is beside a.html and was not sent; add `--file "+long+"`"; h != want {
+		t.Errorf("a 255-byte name:\n%s\nwant:\n%s", h, want)
+	}
+
 	// The directory's own style sheet, linked as a web page links one: it
 	// went as the css, so no list left it out and nothing is to be added.
 	dir = files(t, map[string]string{"t/template.html": "<link rel=stylesheet href=style.css>", "t/style.css": "p{}", "t/data.json": "{}"})
@@ -419,6 +427,29 @@ func TestRenderHints(t *testing.T) {
 	dir = files(t, map[string]string{"a.html": "<link rel=stylesheet href=style.css>", "style.css": "p{}"})
 	if h, want := besideHint(&Invocation{Env: Env{Dir: dir}}, "a.html", &request.Body{Shape: request.Document}, "style.css"), "style.css is beside a.html and was not sent; add `--file style.css`"; h != want {
 		t.Errorf("a style sheet beside a document:\n%s\nwant:\n%s", h, want)
+	}
+
+	// A file one step outside a template directory: beside it, or in the
+	// working directory. Nothing further away is looked for.
+	outside := files(t, map[string]string{
+		"logo.png": "L", "work/inv/template.html": "<p>", "work/seal.png": "S", "work/deep/far.png": "F", "img/mark.png": "M",
+	})
+	here := &Invocation{Env: Env{Dir: outside}}
+	shape := &request.Body{Shape: request.Directory}
+	for subject, want := range map[string]string{
+		"seal.png":     "work/seal.png is outside work/inv/, so it was not sent: copy it into work/inv/, or add `--file seal.png=work/seal.png`",
+		"logo.png":     "logo.png is outside work/inv/, so it was not sent: copy it into work/inv/, or add `--file logo.png=logo.png`",
+		"img/mark.png": "img/mark.png is outside work/inv/, so it was not sent: copy it into work/inv/, or add `--file img/mark.png=img/mark.png`",
+		"far.png":      "",
+		"deep":         "",
+	} {
+		if h := besideHint(here, "work/inv/", shape, subject); h != want {
+			t.Errorf("outside the directory, %s:\n%s\nwant:\n%s", subject, h, want)
+		}
+	}
+	// A single file looks beside itself alone.
+	if h := besideHint(here, "work/inv/template.html", &request.Body{Shape: request.Document}, "logo.png"); h != "" {
+		t.Errorf("a document looked further than beside itself: %s", h)
 	}
 
 	// A URL the server would not fetch.
@@ -479,13 +510,13 @@ func TestRenderRefusals(t *testing.T) {
 	}{
 		{"invalid_request", exitcode.Refused, []string{"platen render: A field is wrong: tempalte_id is not a field;", "(invalid_request)\n"}},
 		{"template_invalid", exitcode.MalformedInput, []string{
-			"platen render: The template is not valid Liquid: html, line 2, column 10: if is never closed: endif is missing (template_invalid)\n" +
+			"platen render: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)\n" +
 				"at t/template.html:2:10\n"}},
 		{"invalid_json", exitcode.MalformedInput, []string{"(invalid_json)\n"}},
 		{"rate_limited", exitcode.Limit, []string{"(rate_limited)\ntry again in 2 s\n"}},
 		{"quota_exhausted.byhand", exitcode.Limit, []string{"(quota_exhausted)\ntry again in 28702 s\n`platen validate` spends none of the day"}},
-		{"body_too_large.byhand", exitcode.Refused, []string{
-			"platen render: The request is too large: this plan takes a body of 1048576 bytes (body_too_large)\n" +
+		{"body_too_large", exitcode.Refused, []string{
+			"platen render: The request is too large: the body passes the 1048576 bytes this plan takes (body_too_large)\n" +
 				"the body is 2.0 MB as sent; its largest parts are big.bin 2.0 MB, html 28 bytes, data 2 bytes; a file is sent in base64, a third larger than it is on disk\n"}},
 		{"render_failed.byhand", exitcode.Unavailable, []string{"(render_failed)\n"}},
 		{"unauthorized", exitcode.Auth, []string{"(unauthorized)\nno key was sent; give one in PLATEN_KEY\n"}},

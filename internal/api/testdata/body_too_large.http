@@ -1,0 +1,7 @@
+HTTP 413
+cache-control: no-store
+content-type: application/problem+json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
+
+{"type":"https://pdf.littleguy.dev/docs/errors#body_too_large","title":"The request is too large","status":413,"detail":"the body passes the 1048576 bytes this plan takes","code":"body_too_large","request_id":"recorded0request"}

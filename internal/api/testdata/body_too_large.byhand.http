@@ -1,8 +1,0 @@
-# Written by hand, not recorded: it takes a body past a megabyte to make
-# the live API give this answer. The title is the server's, as
-# /v1/capabilities lists it; the detail's words are written here.
-HTTP 413
-cache-control: no-store
-content-type: application/problem+json
-
-{"type":"https://pdf.littleguy.dev/docs/errors#body_too_large","title":"The request is too large","status":413,"detail":"this plan takes a body of 1048576 bytes","code":"body_too_large","request_id":"recorded0request"}

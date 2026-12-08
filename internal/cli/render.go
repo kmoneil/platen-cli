@@ -29,7 +29,11 @@ var renderCommand = Command{
 		"needs -o. stdout is the path written, one line.\n" +
 		"\n" +
 		"--png draws one page as a picture: --page says which, from 1, and --scale\n" +
-		"how large. A picture is a document made, as a PDF is.\n" +
+		"how large. A picture is a document made, as a PDF is; for a look that\n" +
+		"spends nothing, `platen validate INPUT --draft FILE.png`.\n" +
+		"\n" +
+		"The sheet is letter unless the document's CSS says another: for A4,\n" +
+		"`@page { size: A4 }`. `platen validate` says which it is.\n" +
 		"\n" +
 		"Each warning the server finds is a line on stderr, as a compiler writes\n" +
 		"one: `warning CODE FILE:LINE:COLUMN: MESSAGE`. The document is still\n" +

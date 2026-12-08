@@ -489,11 +489,19 @@ func errorLines(command string, e *Error) string {
 		b.WriteString(" " + command)
 	}
 	b.WriteString(": ")
+	where := place(e.File, e.Line, e.Column)
+	detail := e.Detail
+	if where != "" && e.File != "" && e.Line != nil && e.Column != nil {
+		// The server opens a template error with its place in the HTML
+		// it was sent. The next line says it in the file it came from,
+		// so it is said once. The report's detail keeps the server's.
+		detail = strings.TrimPrefix(detail, fmt.Sprintf("html, line %d, column %d: ", *e.Line, *e.Column))
+	}
 	switch {
 	case e.Code == CodeUsage:
 		b.WriteString(oneLine(e.Detail))
-	case e.Title != "" && e.Detail != "":
-		b.WriteString(oneLine(e.Title) + ": " + oneLine(e.Detail))
+	case e.Title != "" && detail != "":
+		b.WriteString(oneLine(e.Title) + ": " + oneLine(detail))
 	default:
 		b.WriteString(oneLine(e.Title + e.Detail))
 	}
@@ -501,7 +509,7 @@ func errorLines(command string, e *Error) string {
 		b.WriteString(" (" + oneLine(e.Code) + ")")
 	}
 	b.WriteString("\n")
-	if where := place(e.File, e.Line, e.Column); where != "" {
+	if where != "" {
 		b.WriteString("at " + where + "\n")
 	}
 	if e.RetryAfter > 0 {

@@ -470,3 +470,33 @@ func TestASheetInAFewWords(t *testing.T) {
 		}
 	}
 }
+
+// A template error's place is said once on stderr, in the file it came
+// from; the server's own "html, line N, column M" opens the detail only
+// where there is no file to name, and the JSON keeps it always.
+func TestAPlacedErrorNamesItsPlaceOnce(t *testing.T) {
+	n := func(i int) *int { return &i }
+	const detail = "html, line 2, column 10: if is never closed; line 5, column 3: there is no filter called x"
+	for file, want := range map[string]string{
+		"inv/template.html": "platen validate: T: if is never closed; line 5, column 3: there is no filter called x (template_invalid)\nat inv/template.html:2:10\n",
+		"letter.html":       "platen validate: T: if is never closed; line 5, column 3: there is no filter called x (template_invalid)\nat letter.html:2:10\n",
+		// A request read from stdin: its `html` is the only name there is.
+		"html": "platen validate: T: if is never closed; line 5, column 3: there is no filter called x (template_invalid)\nat html:2:10\n",
+		"":     "platen validate: T: " + detail + " (template_invalid)\nat 2:10\n",
+	} {
+		e := &Error{Code: "template_invalid", Title: "T", Detail: detail, File: file, Line: n(2), Column: n(10)}
+		if got := errorLines("validate", e); got != want {
+			t.Errorf("file %q:\n%s\nwant:\n%s", file, got, want)
+		}
+		var out bytes.Buffer
+		Write(&out, nil, true, Report{Command: "validate", Error: e})
+		if !strings.Contains(out.String(), `"detail":"`+detail+`"`) {
+			t.Errorf("the object's detail is not the server's: %s", out.String())
+		}
+	}
+	// Another place than the error's own is not its place: left as it is.
+	e := &Error{Code: "template_invalid", Title: "T", Detail: "html, line 9, column 1: x", File: "a.html", Line: n(2), Column: n(10)}
+	if got := errorLines("validate", e); !strings.Contains(got, "T: html, line 9, column 1: x") {
+		t.Errorf("%s", got)
+	}
+}

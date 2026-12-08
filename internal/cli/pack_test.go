@@ -310,6 +310,13 @@ func TestExamplesIntoADirectoryThenValidate(t *testing.T) {
 	if r.code != exitOK || r.stdout != "pn\n" || !strings.Contains(r.stderr, "so these are the ones built into platen") {
 		t.Fatalf("%+v", r)
 	}
+	// The example's date is pinned, which its new owner is told at the time.
+	if want := "note: pn/platen.json sets the document's date (`document.created_at`) to 2026-12-03, so the example makes the same bytes every time; for a document of your own, take that out and it is dated when it is made\n"; !strings.Contains(r.stderr, want) {
+		t.Errorf("no note of the pinned date:\n%s", r.stderr)
+	}
+	if n := pinnedDateNote([]byte(`{"html":"<p>"}`), "d"); n != "" {
+		t.Errorf("a note with no date set: %s", n)
+	}
 	if got := listing(t, dir); got != "pn/platen.json pn/template.html" {
 		t.Errorf("written: %s", got)
 	}

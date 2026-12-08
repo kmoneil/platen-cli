@@ -179,36 +179,34 @@ page-2.png
   exist.
 - `-o -` writes the bytes to stdout, for a pipe. Input from stdin needs
   `-o`.
-- The file is written whole or not at all. A refusal or a failure
-  leaves a file that was there untouched, and an output that cannot be
-  written is found before the server is asked, so it costs no document.
+- The file is written whole or not at all: a refusal leaves a file
+  that was there untouched, and an output that cannot be written costs
+  no document.
 
 One page as a picture: `--png`, with `--page N` (from 1; the first
 without it) and `--scale S` (the picture's pixels to a CSS pixel, 0.1
-to 4; 1 is 96 dpi, 0.25 a thumbnail). `--page` and `--scale` without a
-PNG are a usage error.
+to 4; 1 is 96 dpi, 0.25 a thumbnail).
 
 The options that go over any input and replace that part of it:
 
 - `--data FILE`: the template's data, a JSON object. `--data march.json`
   draws the same template with other data.
-- `--css FILE`: a style sheet.
+- `--css FILE`: a style sheet, read before the document's own styles,
+  which win a tie.
 - `--file PATH`: a file the document loads, named by its path from the
   document; `--file NAME=PATH` says the name; a directory is sent
   whole. May be given again.
 - `--locale TAG`, `--time-zone ZONE`: how numbers, money and dates are
   written (`platen skill template`).
 - `--created-at TIME`: the date the PDF says it was made, as
-  `2026-12-03T09:00:00Z`. Set it, and the same input gives the same
-  bytes every time, so the `sha256` in the `--json` report can be
-  compared between runs. Without it the date is now, and the bytes
-  differ.
+  `2026-12-03T09:00:00Z`. Set it (an example's `platen.json` does),
+  and the same input gives the same bytes every time. Without it the
+  date is now: take it out of a document of your own.
 - `--strict`: a warning makes nothing (exit 5).
 
 ```console
 $ platen render docs/invoice.html --data docs/order.json --strict
 warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
-hint: invoice.numbr; did you mean `invoice.number`?
 platen render: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)
 nothing was made and nothing counted; fix each warning, or draw it without --strict
 ...
@@ -248,7 +246,7 @@ place:
 ```console
 $ platen validate broken
 not valid: The template is not valid Liquid (template_invalid)
-platen validate: The template is not valid Liquid: html, line 2, column 10: if is never closed: endif is missing (template_invalid)
+platen validate: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)
 at broken/template.html:2:10
 see https://pdf.littleguy.dev/docs/errors#template_invalid
 $ echo $?
@@ -399,8 +397,10 @@ no warning and exit 0, and a `hint:` line on stderr says so. A
   does, and `number` the same without a currency.
   `{{ invoice.date | date: format: "long" }}` writes a date the
   locale's way, in the time zone. `--locale de-CH` and
-  `--time-zone Europe/Zurich` (or `platen.json`) set them; without
-  them, `en`, and each time as it was written.
+  `--time-zone Europe/Zurich` (or `platen.json`) set them. Without a
+  locale it is `en`, which writes dates the US way (`December 1,
+  2026`); `en-GB` writes `1 December 2026`. The zone moves a time
+  written with an offset or `Z`; a bare date stays as written.
 - `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
   `{{ report.sales | chart: width: 640, height: 360 }}` draws a chart
@@ -433,12 +433,14 @@ draws: `platen examples NAME -d DIR`.
   letter. `platen capabilities page` lists the names.
 - Page numbers (`page-numbers`): a margin box inside `@page` holds
   them. `@bottom-center { content: "Page " counter(page) " of "
-  counter(pages) }`. There are sixteen boxes around a page, named by
-  where they sit: `@top-left`, `@top-center`, `@top-right`,
-  `@bottom-left`, `@left-middle`, `@right-middle` and the rest.
+  counter(pages) }`. Sixteen boxes sit around a page: `@top-left`,
+  `@top-center`, `@top-right`, `@bottom-left`, `@left-middle` and the
+  rest.
 - Running headers (`running-header`), two ways. `h2 { string-set:
   section content() }` copies a heading's text, and `@top-right {
-  content: string(section) }` prints the one the page is under.
+  content: string(section) }` prints the first one set on the page,
+  or the last before it. `string(section, start)` prints the one the
+  page opens under, and nothing before the first.
   `.brand { position: running(brand) }` lifts a whole element out of
   the page, and `@top-left { content: element(brand) }` puts it in
   every header.
@@ -485,7 +487,7 @@ for each by its name: `<img src="logo.png">`,
 
 The server has a few font families of its own (Inter, and metric
 matches for Arial, Times and Courier among them), so `font-family:
-sans-serif` or `Arial` draws without sending anything.
+sans-serif` or `Arial` draws with nothing sent and no `@font-face`.
 `platen capabilities fonts` lists them, with the names each answers
 to. A script none of them covers (Hindi, Thai) needs a font sent with
 the request, in a `@font-face` rule; a letter no font has is a
@@ -502,7 +504,7 @@ An error has a `code`, which is what to branch on. The server's:
 | template_invalid | 3 | the template is not valid Liquid (a tag never closed, a filter that is not one); fix it at the line and column |
 | template_failed | 6 | the template stopped before it finished; the detail says where and why |
 | invalid_request | 6 | a field is wrong or not one the server has; the detail names it |
-| body_too_large | 6 | the request is past the plan's size; the hint names its largest parts. Send smaller images |
+| body_too_large | 6 | past the plan's size; the hint names its largest parts. Send smaller images |
 | too_many_files | 6 | more files than the plan takes |
 | too_many_pages | 6 | more pages than the plan makes; `validate` says how many it has |
 | render_too_large | 6 | the document needs too much memory to draw; fewer or smaller images |
@@ -514,8 +516,8 @@ An error has a `code`, which is what to branch on. The server's:
 | rate_limited | 7 | too many requests too fast; wait the seconds the error says |
 | quota_exhausted | 7 | no documents left for now; the error says when. `validate` still works |
 | unauthorized | 8 | the server refused the key sent; send the right one, or none |
-| overloaded | 9 | the server is busy; try again in a moment |
-| render_failed | 9 | the server failed to draw; the same call may work later |
+| overloaded | 9 | the server is busy; try again soon |
+| render_failed | 9 | the server failed to draw; try again later |
 
 platen's own, for what it finds before or without the server:
 
@@ -528,8 +530,8 @@ platen's own, for what it finds before or without the server:
 | malformed_input | 3 | text that is not the shape it must be: data that is a list, a key `platen.json` does not have |
 | network | 9 | the server could not be reached |
 | bad_answer | 9 | what came back was not the server's answer (a proxy's page) |
-| key_over_http | 8 | a key would go over plain http to another machine: use https, or unset the key |
-| credentials_unsafe | 8 | the credentials file is open to other users; the error gives the command that fixes it |
+| key_over_http | 8 | a key would go over plain http: use https, or unset it |
+| credentials_unsafe | 8 | the credentials file is open to other users; the error gives the fix |
 | credentials_unreadable | 8 | the credentials file is not platen's JSON; fix it, or remove it |
 
 A warning never stops a document. Each code, and what to change:

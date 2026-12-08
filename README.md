@@ -55,6 +55,9 @@ A warning never stops a document: it is made, with a gap where the
 warning points, and the exit status is 4. `--strict` makes any warning a
 failure, with nothing made and nothing counted.
 
+The sheet is letter unless the document's CSS says another: for A4, write
+`@page { size: A4 }`. validate's line says which it is.
+
 | Command | What it does |
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png` |

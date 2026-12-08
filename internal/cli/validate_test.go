@@ -84,7 +84,7 @@ func TestValidateNotValid(t *testing.T) {
 	}{
 		{"validate_invalid", nil, exitcode.MalformedInput,
 			"not valid: The template is not valid Liquid (template_invalid)\n",
-			"platen validate: The template is not valid Liquid: html, line 2, column 10: if is never closed: endif is missing (template_invalid)\n" +
+			"platen validate: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)\n" +
 				"at docs/invoice.html:2:10\n" +
 				"see https://pdf.littleguy.dev/docs/errors#template_invalid\n", `}`},
 		{"validate_strict", []string{"--strict"}, exitcode.StrictRefusal,
