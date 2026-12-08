@@ -204,9 +204,8 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 		Sheet:           sheet(a.Sheet),
 		StandIns:        standIns(a.StandIns),
 	}, body.Places)
-	if n := standInNote(rep.StandIns); n != "" {
-		rep.Notes = append(rep.Notes, n)
-	}
+	// The stand-ins are in the report; the note of them is validate's,
+	// which comes first, and is not said again with every document.
 	if len(rep.Warnings) > 0 || rep.WarningsDropped > 0 {
 		// 0 and 4 always mean a document was written.
 		rep.Exit = exitcode.Warnings
@@ -225,6 +224,11 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 	return rep
 }
 
+// tooManyPagesHint is what to do about a document past the plan's pages.
+// The server stops at the cap and does not say how many there would be,
+// so no count is promised.
+const tooManyPagesHint = "the server stops at the cap, so it does not say how many pages there are: shorten the document, or make it in parts; `platen validate` checks each and spends none of the day"
+
 // refused finishes the report of a request the server would not draw:
 // its places are given their file, and its hint is made from what the
 // server said and what was sent.
@@ -241,7 +245,7 @@ func refused(inv *Invocation, input string, body *request.Body, rep report.Repor
 	case "body_too_large":
 		rep.Error.Hint = largest(body)
 	case "too_many_pages":
-		rep.Error.Hint = "`platen validate` says how many pages a document has, and spends none of the day"
+		rep.Error.Hint = tooManyPagesHint
 	}
 	return rep
 }

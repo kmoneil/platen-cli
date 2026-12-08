@@ -159,6 +159,9 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 		Sheet:           sheet(v.Sheet),
 		StandIns:        standIns(v.StandIns),
 	}
+	if v.Valid {
+		rep.Bytes, rep.SHA256 = v.Size, v.SHA256
+	}
 	if n := standInNote(rep.StandIns); n != "" && v.Valid {
 		rep.Notes = append(rep.Notes, n)
 	}
@@ -174,6 +177,9 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 		rep.Exit, rep.Error = verdictError(v.Refused)
 		if h := filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
 			rep.Error.Hint = h
+		}
+		if rep.Error.Code == "too_many_pages" && rep.Error.Hint == "" {
+			rep.Error.Hint = tooManyPagesHint
 		}
 		rep.Text = fmt.Sprintf("not valid: %s (%s)\n", rep.Error.Title, rep.Error.Code)
 	case n > 0:

@@ -226,7 +226,7 @@ document to know, returns nothing, and spends none of the day: only
 the minute's rate.
 
 `--draft FILE.png` also writes a page as a picture with DRAFT over it,
-to look at: `--page N` chooses it and `--scale S` its size, 1 at most.
+to look at: `--page N` chooses it and `--scale S` its size.
 
 stdout is one line:
 
@@ -237,7 +237,7 @@ stdout is one line:
 After the pages is the first page's sheet: a name (`A4 landscape`) or
 a size (`80 x 178 mm`). `letter (default)` means no `@page` rule set a
 size: for A4, write `@page { size: A4 }`. A `note:` on stderr names a
-font the server draws in another (`Georgia is drawn in Gelasio`).
+font the server draws in its own (`Georgia in Gelasio`).
 
 The exit is the one render would give: 0, 4 with warnings, and
 otherwise that of what is wrong. The reason is on stderr with its
@@ -506,7 +506,7 @@ An error has a `code`, which is what to branch on. The server's:
 | invalid_request | 6 | a field is wrong or not one the server has; the detail names it |
 | body_too_large | 6 | past the plan's size; the hint names its largest parts. Send smaller images |
 | too_many_files | 6 | more files than the plan takes |
-| too_many_pages | 6 | more pages than the plan makes; `validate` says how many it has |
+| too_many_pages | 6 | more pages than the plan makes; shorten it |
 | render_too_large | 6 | the document needs too much memory to draw; fewer or smaller images |
 | render_timeout | 6 | the document took too long to draw; make it shorter or simpler |
 | document_refused | 6 | the server could not draw this document |
@@ -590,7 +590,8 @@ the command worked or not. The exit status is the same as without it.
   null, `landscape`, `width_mm`, `height_mm`, and `default`, true when
   no `@page` rule set a size), and `stand_ins` when a font the document
   names is drawn by another (`named`, `family`).
-- validate adds `valid` and `pages`. examples adds `examples` and, for
+- validate adds `valid`, `pages`, and the `bytes` and `sha256` a render
+  would write. examples adds `examples` and, for
   one, `request`. pack adds `request`. capabilities adds
   `capabilities`, the server's whole answer. test adds `tests`, a
   directory each: its `input`, its `result`, the `drawn` and the `held`

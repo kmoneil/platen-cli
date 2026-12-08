@@ -167,7 +167,10 @@ Ten fields are always there:
 - `limits`: what is `left` of each limit and the seconds until it `resets_in`; null when the server said nothing.
 - `error`: null, or `code`, `title`, `detail`, `hint`, `status`, `retry_after`, `docs` and `request_id`, and `file`, `line` and `column` when it has a place.
 
-`render` and `validate` add `sheet`, the paper the document is on
+`validate` adds the `bytes` and `sha256` of the file a render would
+write, the same from run to run when the document's date is set, so a
+template can be compared before and after a change with no document
+spent. `render` and `validate` add `sheet`, the paper the document is on
 (`name`, `landscape`, `width_mm`, `height_mm`, and `default` when the
 document set no size), and `stand_ins` when a font it names is drawn by
 another (`named`, `family`).
@@ -186,6 +189,11 @@ failure count nothing. After a document is made, a line on stderr says
 what is left (`19 of the day's documents are left`): the count is the
 address's, so whoever else draws from it spends it too. When a limit is
 reached, the error says how long to wait.
+
+A document has limits of its own too: its pages (5 without an account),
+the size of the request, and the time it takes to draw. One past them is
+refused, exit 6, and `platen validate` finds that out without spending a
+document.
 
 platen never draws a document itself, and never draws offline. Every
 document is drawn by the server, so it is the same document from the

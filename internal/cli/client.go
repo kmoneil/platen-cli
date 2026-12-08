@@ -226,22 +226,31 @@ func standIns(from []api.StandIn) []report.StandIn {
 // standInNote is the note for a document whose fonts are drawn by
 // others. The server does not warn of it, since the document draws, and
 // it is what a reader who named the font would not see in a verdict of
-// "valid": "" when there are none.
+// "valid". Names that one family draws are said together, and the whole
+// is one short line: it is said on every validation of such a document.
+// "" when there are none.
 func standInNote(from []report.StandIn) string {
-	if len(from) == 0 {
+	var families []string
+	named := map[string][]string{}
+	for _, s := range from {
+		if _, ok := named[s.Family]; !ok {
+			families = append(families, s.Family)
+		}
+		named[s.Family] = append(named[s.Family], s.Named)
+	}
+	parts := make([]string, len(families))
+	for i, f := range families {
+		n := named[f]
+		names := n[0]
+		if len(n) > 1 {
+			names = strings.Join(n[:len(n)-1], ", ") + " and " + n[len(n)-1]
+		}
+		parts[i] = names + " in " + f
+	}
+	if len(parts) == 0 {
 		return ""
 	}
-	parts := make([]string, len(from))
-	for i, s := range from {
-		parts[i] = s.Named + " is drawn in " + s.Family
-		if i > 0 {
-			parts[i] = s.Named + " in " + s.Family
-		}
-	}
-	if len(parts) == 1 {
-		return parts[0] + ", the server's font for it"
-	}
-	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1] + ", the server's fonts for them"
+	return "drawn in the server's fonts: " + strings.Join(parts, "; ")
 }
 
 // credentials is where a key for a server is looked for: PLATEN_KEY in

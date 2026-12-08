@@ -62,6 +62,12 @@ type Report struct {
 	// document, and of how many pages (0 when it would not).
 	Valid *bool `json:"valid,omitempty"`
 	Pages *int  `json:"pages,omitempty"`
+	// Bytes and SHA256 are `validate`'s too: the size and the hash of the
+	// file a render of the same input would write, left out when it
+	// would write none. They are the same from one run to the next only
+	// when the document's date is set (document.created_at).
+	Bytes  *int64  `json:"bytes,omitempty"`
+	SHA256 *string `json:"sha256,omitempty"`
 
 	// Sheet is the paper of the document a render made or a validation
 	// would: its first page's, or a PNG's own page's. StandIns is each

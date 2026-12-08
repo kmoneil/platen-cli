@@ -40,7 +40,7 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 	r = in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "invoice", "--json")
 	want := `{"platen":1,"command":"validate","exit":0,"outputs":[],"warnings":[],"warnings_dropped":0,"render_ms":12,` +
 		`"renderer":"1353c24+f7+l10+cldr49.0.0+tz2026f+zc2159613+ekb1d197e",` +
-		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,` +
+		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,"bytes":6410,"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c",` +
 		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
@@ -63,7 +63,7 @@ func TestValidateShowsEveryWarning(t *testing.T) {
 		`"exit":4,`,
 		`{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","file":"docs/invoice.html","line":1,"column":16}`,
 		`"error":null,"hints":[`,
-		`"valid":true,"pages":1,"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}`,
+		`"valid":true,"pages":1,"bytes":12820,"sha256":"b6044997ceb96776790d0129ec4775a0926c6eeebe263dfe601c86188892f115","sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}`,
 	} {
 		if !strings.Contains(r.stdout, part) {
 			t.Errorf("the object lacks %s:\n%s", part, r.stdout)
@@ -99,9 +99,10 @@ func TestValidateNotValid(t *testing.T) {
 			"platen validate: The document has no such page: the document has 1 page, so there is no page 9 (page_not_found)\n" +
 				"--page counts from 1; `platen validate` says how many pages the document has\n" +
 				"see https://pdf.littleguy.dev/docs/errors#page_not_found\n", `,"format":"png","page":9,"scale":0.5}`},
-		{"validate_too_many_pages.byhand", nil, exitcode.Refused,
+		{"validate_too_many_pages", nil, exitcode.Refused,
 			"not valid: The document has too many pages (too_many_pages)\n",
-			"platen validate: The document has too many pages: the document has 31 pages, and this plan makes 25 (too_many_pages)\n" +
+			"platen validate: The document has too many pages: the document has more than the 5 pages this plan draws (too_many_pages)\n" +
+				"the server stops at the cap, so it does not say how many pages there are: shorten the document, or make it in parts; `platen validate` checks each and spends none of the day\n" +
 				"see https://pdf.littleguy.dev/docs/errors#too_many_pages\n", `}`},
 	}
 	for _, c := range cases {
@@ -223,17 +224,17 @@ func TestValidateSaysTheSheetAndTheStandIns(t *testing.T) {
 		{
 			`"sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]`,
 			"valid, 1 page, A4 landscape\n",
-			"note: Georgia is drawn in Gelasio, the server's font for it\n",
-			`"valid":true,"pages":1,"sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]}`,
+			"note: drawn in the server's fonts: Georgia in Gelasio\n",
+			`"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c","sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]}`,
 		},
 		{
-			`"sheet":{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"},{"named":"Calibri","family":"Carlito"},{"named":"Arial","family":"Liberation Sans"}]`,
+			`"sheet":{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"},{"named":"Calibri","family":"Carlito"},{"named":"Arial","family":"Liberation Sans"},{"named":"Helvetica","family":"Liberation Sans"}]`,
 			"valid, 1 page, 80 x 178 mm\n",
-			"note: Georgia is drawn in Gelasio, Calibri in Carlito and Arial in Liberation Sans, the server's fonts for them\n",
+			"note: drawn in the server's fonts: Georgia in Gelasio; Calibri in Carlito; Arial and Helvetica in Liberation Sans\n",
 			`"sheet":{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false},"stand_ins":[{"named":"Georgia",`,
 		},
 		// A server that says neither, as one before 2026-12-08 did.
-		{`"none":0`, "valid, 1 page\n", "", `"valid":true,"pages":1}`},
+		{`"none":0`, "valid, 1 page\n", "", `"valid":true,"pages":1,"bytes":6410,"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c"}`},
 	} {
 		rec := apitest.Load(t, "validate_clean")
 		if !bytes.Contains(rec.Body, []byte(sheetOf)) {
