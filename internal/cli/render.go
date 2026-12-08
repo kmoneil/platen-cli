@@ -201,6 +201,7 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 		RenderMs:        &a.RenderMs,
 		Renderer:        &a.Renderer,
 		Limits:          limits(a.Limits),
+		KeyFrom:         inv.keyFrom,
 		Sheet:           sheet(a.Sheet),
 		StandIns:        standIns(a.StandIns),
 	}, body.Places)
@@ -225,9 +226,9 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 }
 
 // tooManyPagesHint is what to do about a document past the plan's pages.
-// The server stops at the cap and does not say how many there would be,
-// so no count is promised.
-const tooManyPagesHint = "the server stops at the cap, so it does not say how many pages there are: shorten the document, or make it in parts; `platen validate` checks each and spends none of the day"
+// The error above it says how many pages the document has (platen t136),
+// so the hint does not say it again.
+const tooManyPagesHint = "shorten the document, or make it in parts each within the plan's pages; `platen validate` says how many pages each has, and spends none of the day"
 
 // refused finishes the report of a request the server would not draw:
 // its places are given their file, and its hint is made from what the

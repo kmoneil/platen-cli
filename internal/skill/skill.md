@@ -105,15 +105,15 @@ id. `platen skill errors` says what each code means and what to change.
 Without an account an address makes 20 documents a day and 10 requests
 a minute, each from a body of up to 1 MB, of up to 5 pages, drawn
 within 3 seconds. Only a document made counts toward the day: a
-validate, a refusal and a failure count nothing of it. So validate as
-often as needed, and render once. After a render, a line on stderr says
-what is left: `19 of the day's documents are left`. The count is the
-address's, and others at the same address spend it too, so it may fall
-by more than was made here. When a limit is reached the error
-says how long to wait (exit 7); a wait of up to 10 seconds platen sits
-through itself, twice at most. `platen capabilities plans` gives every
-plan's limits as the server has them now. A key, for whoever has
-one, goes in `PLATEN_KEY`; one the server refuses is exit 8.
+validate, a refusal and a failure count nothing. So validate freely;
+render once. After a render, a line on stderr says what is left:
+`19 of the day's documents are left`. The count is the address's:
+others there spend it too, so it may fall by more than was made here.
+When a limit is reached the error says how long to wait (exit 7); a
+wait of up to 10 seconds platen sits through itself, twice at most.
+`platen capabilities plans` gives every plan's limits as the server
+has them now. A key goes in `PLATEN_KEY`. One the server refuses is
+exit 8; one it holds to no limit has no count, and that line says so.
 
 Nothing outside the request is fetched: an image or a font at an
 `https:` URL is not loaded. Download it and send it as a file.

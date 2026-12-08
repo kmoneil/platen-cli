@@ -101,8 +101,8 @@ func TestValidateNotValid(t *testing.T) {
 				"see https://pdf.littleguy.dev/docs/errors#page_not_found\n", `,"format":"png","page":9,"scale":0.5}`},
 		{"validate_too_many_pages", nil, exitcode.Refused,
 			"not valid: The document has too many pages (too_many_pages)\n",
-			"platen validate: The document has too many pages: the document has more than the 5 pages this plan draws (too_many_pages)\n" +
-				"the server stops at the cap, so it does not say how many pages there are: shorten the document, or make it in parts; `platen validate` checks each and spends none of the day\n" +
+			"platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n" +
+				"shorten the document, or make it in parts each within the plan's pages; `platen validate` says how many pages each has, and spends none of the day\n" +
 				"see https://pdf.littleguy.dev/docs/errors#too_many_pages\n", `}`},
 	}
 	for _, c := range cases {

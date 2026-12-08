@@ -116,6 +116,9 @@ type Invocation struct {
 	// notes is what building each request noted (request.Body's Notes),
 	// put on the command's report, whatever report it makes.
 	notes []string
+	// keyFrom is where the key sent with the last request came from, ""
+	// when none went: the name of a place, never the key.
+	keyFrom string
 }
 
 // usagef is the report of a mistake in how the command was called.

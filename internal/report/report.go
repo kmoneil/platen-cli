@@ -51,6 +51,10 @@ type Report struct {
 	// limit's name ("minute", "day"), as the answer's RateLimit header
 	// had it; null when the server said nothing of them.
 	Limits map[string]Limit `json:"limits"`
+	// KeyFrom is where the key a render was sent with came from, "" when
+	// none went: for the line that says why an answer named no limit.
+	// Never the key, and not in --json, whose null limits say it.
+	KeyFrom string `json:"-"`
 	// Error is why the run failed, null when it did not.
 	Error *Error `json:"error"`
 
@@ -403,11 +407,17 @@ func writeText(stdout, stderr io.Writer, r Report) {
 // the month's for a plan that counts by the month. Only --json said it
 // before, and a limit of twenty a day is one to see without asking. It is
 // the limit's count, which others at the same address spend too, so it
-// is not worded as this run's own. "" when the server named no such
-// limit, and for every other command: only a render spends one.
+// is not worded as this run's own. A render sent with a key whose answer
+// named no limit at all (an operator's key, which no count holds) says
+// that, since the guide promises a line and agents went looking for it.
+// "" when the server named no such limit without a key, and for every
+// other command: only a render spends one.
 func leftLine(r Report) string {
 	if r.Command != "render" || r.Error != nil || len(r.Outputs) == 0 {
 		return ""
+	}
+	if len(r.Limits) == 0 && r.KeyFrom != "" {
+		return "no count of what is left: the server named no limit for the key from " + r.KeyFrom
 	}
 	for _, span := range []string{"day", "month"} {
 		l, ok := r.Limits[span]

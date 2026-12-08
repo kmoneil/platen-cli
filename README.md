@@ -187,8 +187,9 @@ documents a day. The plans and their numbers are on the
 a document made counts toward the day: a validate, a refusal and a
 failure count nothing. After a document is made, a line on stderr says
 what is left (`19 of the day's documents are left`): the count is the
-address's, so whoever else draws from it spends it too. When a limit is
-reached, the error says how long to wait.
+address's, so whoever else draws from it spends it too. A key the server
+holds to no limit has no count, and the line says that instead. When a
+limit is reached, the error says how long to wait.
 
 A document has limits of its own too: its pages (5 without an account),
 the size of the request, and the time it takes to draw. One past them is

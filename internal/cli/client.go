@@ -77,6 +77,7 @@ func (o *netOptions) client(inv *Invocation) (*api.Client, *report.Report) {
 	// sent, and never kept in a report.
 	creds := inv.credentials()
 	c.Authorize = func(req *http.Request) (string, error) {
+		inv.keyFrom = ""
 		found, err := creds.For(base)
 		if err != nil || found == nil {
 			return "", err
@@ -85,6 +86,7 @@ func (o *netOptions) client(inv *Invocation) (*api.Client, *report.Report) {
 			return "", err
 		}
 		req.Header.Set("Authorization", found.Key.Header())
+		inv.keyFrom = found.From
 		return found.From, nil
 	}
 	if !inv.JSON {

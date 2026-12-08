@@ -61,17 +61,25 @@ func TestAKeyFromTheEnvironmentGoesWithEveryRequest(t *testing.T) {
 }
 
 // A holder's answer has no RateLimit fields: the document is written all
-// the same, and nothing is said of a day that is not counted.
+// the same, and the line the guide promises after a render says why there
+// is no count, where the key came from, and never the key. Without a key,
+// an answer that names no limit gets no line: there is nothing to say why.
 func TestAnAnswerWithNoLimitsIsStillADocument(t *testing.T) {
 	rec := apitest.Load(t, "render_clean")
 	rec.Header.Del("RateLimit")
 	rec.Header.Del("RateLimit-Policy")
-	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec), cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
-	if r := w.run(table, "render", "invoice"); r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != "" {
+	url := serveBody(t, rec)
+	w := &world{env: map[string]string{api.EnvBaseURL: url, cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
+	want := "no count of what is left: the server named no limit for the key from PLATEN_KEY\n"
+	if r := w.run(table, "render", "invoice"); r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != want || leaks(r.stderr) {
 		t.Errorf("%+v", r)
 	}
-	if r := w.run(table, "render", "invoice", "--json"); !strings.Contains(r.stdout, `"limits":null`) {
-		t.Errorf("limits: %s", r.stdout)
+	if r := w.run(table, "render", "invoice", "--json"); !strings.Contains(r.stdout, `"limits":null`) || r.stderr != "" {
+		t.Errorf("limits: %s, stderr %q", r.stdout, r.stderr)
+	}
+	bare := &world{env: map[string]string{api.EnvBaseURL: url}, dir: files(t, invoiceTree), config: t.TempDir()}
+	if r := bare.run(table, "render", "invoice"); r.code != exitOK || r.stderr != "" {
+		t.Errorf("no key: %+v", r)
 	}
 }
 
