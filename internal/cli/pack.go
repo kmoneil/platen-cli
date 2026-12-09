@@ -159,6 +159,9 @@ func unpackInto(inv *Invocation, raw []byte, shown, dir string, force bool) repo
 	}
 	replaced, rep := checkDirectory(root, shownDir, plan.Parts, force)
 	if rep != nil {
+		if inv.tool && rep.Error != nil && rep.Error.Hint == notEmptyHint {
+			rep.Error.Hint = "name a new directory, or give `force` as true to write into this one, replacing files of the same names"
+		}
 		return *rep
 	}
 	out := report.Report{Text: shownDir + "\n"}
@@ -230,7 +233,7 @@ func checkDirectory(root, shown string, parts []request.Part, force bool) (repla
 		r := report.Report{Exit: exitcode.File, Error: &report.Error{
 			Code: report.CodeUnwritableOutput, Title: "The directory is not empty",
 			Detail: fmt.Sprintf("%s holds %s already, and nothing was written", shown, count(len(entries), "file")),
-			Hint:   "name a new directory with -d, or add --force to write into this one, replacing files of the same names",
+			Hint:   notEmptyHint,
 		}}
 		return nil, &r
 	}
@@ -332,3 +335,8 @@ func checkPart(root, shown, name string) (was bool, rep *report.Report) {
 	}
 	return true, nil
 }
+
+// notEmptyHint is what to do about a directory that is not empty, as a
+// command's run is told it; a tool's caller is told it in the tool's
+// arguments (unpackInto).
+const notEmptyHint = "name a new directory with -d, or add --force to write into this one, replacing files of the same names"

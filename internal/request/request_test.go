@@ -2,6 +2,7 @@ package request
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -1089,5 +1090,92 @@ func TestCSSLastGoesAtTheEndOfTheDocument(t *testing.T) {
 	}
 	if _, e := build(t, root, "{}", "a.html", Options{Data: "-", CSSLast: "-"}); e == nil || e.Detail != "stdin can be read once, and both --data and --css-last ask for it" {
 		t.Errorf("stdin twice: %+v", e)
+	}
+}
+
+// over is Options.Over from each part's JSON.
+func over(parts map[string]string) map[string]json.RawMessage {
+	out := make(map[string]json.RawMessage, len(parts))
+	for k, v := range parts {
+		out[k] = json.RawMessage(v)
+	}
+	return out
+}
+
+// Parts held in memory (an MCP tool's arguments) make a request by
+// themselves, over an empty one, as they were written.
+func TestPartsInMemoryAreARequest(t *testing.T) {
+	body := mustBuild(t, "", "{}", "-", Options{Over: over(map[string]string{
+		"html":      `"<h1>{{ n }}</h1>"`,
+		"css":       `"h1{}"`,
+		"data":      `{"n": 1250.50, "id": 9007199254740993123}`,
+		"locale":    `"de-CH"`,
+		"time_zone": `"Europe/Zurich"`,
+		"strict":    `true`,
+		"document":  `{"created_at": "2026-12-03T09:00:00Z"}`,
+		"files":     `[{"name": "logo.png", "data": "` + b64(logo) + `", "content_type": "image/png"}]`,
+	})})
+	want := `{"html":"<h1>{{ n }}</h1>","css":"h1{}","data":{"n":1250.50,"id":9007199254740993123},"locale":"de-CH","time_zone":"Europe/Zurich",` +
+		`"files":[{"name":"logo.png","data":"` + b64(logo) + `","content_type":"image/png"}],"strict":true,"document":{"created_at":"2026-12-03T09:00:00Z"}}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	if body.Shape != Whole || body.Places != (Places{HTML: "html", CSS: "css", Data: "data"}) {
+		t.Errorf("shape %s, places %+v", body.Shape, body.Places)
+	}
+}
+
+// Over an input, each part goes as the option of that part does: files
+// join the input's own, the document's keys go over the input's, and a
+// file read from the disk wins its name.
+func TestPartsInMemoryGoOverAnInput(t *testing.T) {
+	root := tree(t, map[string]string{
+		"t/template.html": "<p>{{ a }}</p>",
+		"t/style.css":     "p{}",
+		"t/data.json":     `{"a": 1}`,
+		"t/platen.json":   `{"locale": "en-GB", "document": {"created_at": "2026-01-01T00:00:00Z"}}`,
+		"t/logo.png":      "old",
+		"new/seal.svg":    "disk",
+		"r.json":          `{"html": "<p>", "document": {"created_at": "2026-01-01T00:00:00Z", "title": "kept"}, "files": [{"name": "logo.png", "data": "b2xk"}]}`,
+	})
+	parts := over(map[string]string{
+		"data":     `{"a": 3}`,
+		"css":      `"p{color:red}"`,
+		"document": `{"created_at": "2026-03-01T00:00:00Z"}`,
+		"files":    `[{"name": "seal.svg", "data": "` + b64("memory") + `"}, {"name": "stamp.png", "data": "` + b64("stamp") + `"}]`,
+	})
+	body := mustBuild(t, root, "", "t", Options{Over: parts, Files: []string{"seal.svg=new/seal.svg"}})
+	want := `{"html":"<p>{{ a }}</p>","css":"p{color:red}","data":{"a":3},"locale":"en-GB",` +
+		`"files":[{"name":"logo.png","data":"` + b64("old") + `"},{"name":"seal.svg","data":"` + b64("disk") + `"},{"name":"stamp.png","data":"` + b64("stamp") + `"}],` +
+		`"document":{"created_at":"2026-03-01T00:00:00Z"}}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("over a directory:\n got %s\nwant %s", got, want)
+	}
+	if body.Places != (Places{HTML: "t/template.html", CSS: "css", Data: "data"}) {
+		t.Errorf("places %+v", body.Places)
+	}
+
+	body = mustBuild(t, root, "", "r.json", Options{Over: parts})
+	want = `{"html":"<p>","css":"p{color:red}","data":{"a":3},` +
+		`"files":[{"name":"logo.png","data":"b2xk"},{"name":"seal.svg","data":"` + b64("memory") + `"},{"name":"stamp.png","data":"` + b64("stamp") + `"}],` +
+		`"document":{"created_at":"2026-03-01T00:00:00Z","title":"kept"}}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("over a request:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestPartsInMemoryThatAreNotAsTheServerTakesThem(t *testing.T) {
+	for name, c := range map[string]struct{ stdin, part, value, want string }{
+		"files not a list":       {`{}`, "files", `{"name": "a"}`, "`files` must be a list of files"},
+		"a file with a path":     {`{}`, "files", `[{"name": "a.png", "path": "a.png"}]`, "file 1 of `files` has `path`"},
+		"a file with no data":    {`{}`, "files", `[{"name": "a.png"}]`, "file 1 of `files` must have a `name` and its `data` in base64"},
+		"document not an object": {`{}`, "document", `"2026"`, "`document` is a JSON object"},
+		"over a bad document":    {`{"document": 3}`, "document", `{"created_at": "2026-03-01T00:00:00Z"}`, "`document` goes over the input's own, and the input's `document` is not a JSON object"},
+		"over bad files":         {`{"files": 3}`, "files", `[]`, "`files` joins the input's own, and `files` must be a list of files"},
+	} {
+		_, e := build(t, "", c.stdin, "-", Options{Over: over(map[string]string{"html": `"<p>"`, c.part: c.value})})
+		if e == nil || e.Exit != exitcode.MalformedInput || e.Code != report.CodeMalformedInput || !strings.Contains(e.Detail, c.want) || e.Hint != nothingSent {
+			t.Errorf("%s: got %+v, want a detail with %q", name, e, c.want)
+		}
 	}
 }

@@ -210,12 +210,13 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 	switch {
 	case !v.Valid:
 		rep.Exit, rep.Error = verdictError(v.Refused)
-		if h := filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
+		if h := inv.filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
 			rep.Error.Hint = h
 		}
 		if rep.Error.Code == "too_many_pages" && rep.Error.Hint == "" {
 			rep.Error.Hint = tooManyPagesHint
 		}
+		inv.reword(rep.Error)
 		rep.Text = fmt.Sprintf("not valid: %s (%s)\n", rep.Error.Title, rep.Error.Code)
 	case n > 0:
 		rep.Exit = exitcode.Warnings

@@ -188,6 +188,7 @@ func TestNoCommandPrintsTheKey(t *testing.T) {
 		"unpack":       {"unpack", "request.json", "-d", "unpacked"},
 		"capabilities": {"capabilities", "--fresh"},
 		"test":         {"test", "invoice"},
+		"mcp":          {"mcp"},
 		"skill":        {"skill", "--all"},
 		"version":      {"version"},
 		"help":         {"help", "render"},

@@ -242,7 +242,7 @@ func refused(inv *Invocation, input string, body *request.Body, rep report.Repor
 	if rep.Error == nil {
 		return rep
 	}
-	if h := filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
+	if h := inv.filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
 		rep.Error.Hint = h
 	}
 	switch rep.Error.Code {
@@ -251,7 +251,41 @@ func refused(inv *Invocation, input string, body *request.Body, rep report.Repor
 	case "too_many_pages":
 		rep.Error.Hint = tooManyPagesHint
 	}
+	inv.reword(rep.Error)
 	return rep
+}
+
+// toolHints is hints and tooManyPagesHint as a tool's caller is told
+// them: the same, in the tools' names and arguments, since an agent that
+// has only the tools has no command to run and no option to give.
+var toolHints = map[string]string{
+	"quota_exhausted": "validate_document spends none of the day: it still says what a render would be",
+	"strict_failed":   "nothing was made and nothing counted; fix each warning, or draw it without `strict`",
+	"page_not_found":  "`page` counts from 1; validate_document says how many pages the document has",
+	"png_too_large":   "draw it at a lower `scale`",
+	"too_many_pages":  "shorten the document, or make it in parts each within the plan's pages; validate_document says how many pages each has, and spends none of the day",
+}
+
+// reword gives a refusal's hint in a tool's words (toolHints) when a
+// tool's call is being answered and the hint is the command line's for
+// that code. A hint made for this refusal alone is left as it is.
+func (inv *Invocation) reword(e *report.Error) {
+	if !inv.tool || e == nil {
+		return
+	}
+	if h, ok := toolHints[e.Code]; ok && (e.Hint == hints[e.Code] || e.Hint == tooManyPagesHint) {
+		e.Hint = h
+	}
+}
+
+// filterHint is filterHint for a command's run, and nothing for a tool's
+// call: it names a command, and what a filter was called with wrongly the
+// server's own words already say.
+func (inv *Invocation) filterHint(e *report.Error) string {
+	if inv.tool {
+		return ""
+	}
+	return filterHint(e)
 }
 
 // largest names the three largest parts of a body and their sizes as

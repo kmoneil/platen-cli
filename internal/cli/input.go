@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"math"
@@ -161,7 +162,7 @@ func placed(rep report.Report, places request.Places) report.Report {
 // error is what to read.
 func drawnHints(inv *Invocation, input string, body *request.Body, ws []report.Warning) []string {
 	hints := hintsFor(inv, input, body, ws)
-	if h := noDataHint(input, body); h != "" {
+	if h := noDataHint(inv, input, body); h != "" {
 		hints = append([]string{h}, hints...)
 	}
 	return hints
@@ -188,7 +189,11 @@ func hintsFor(inv *Invocation, input string, body *request.Body, ws []report.War
 			add(besideHint(inv, input, body, w.Subject))
 		case "resource_refused":
 			if s := strings.ToLower(w.Subject); strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") {
-				add("nothing outside the request is fetched: download " + w.Subject + " and send it with --file")
+				how := "with --file"
+				if inv.tool {
+					how = "in `files`"
+				}
+				add("nothing outside the request is fetched: download " + w.Subject + " and send it " + how)
 			}
 		}
 	}
@@ -200,7 +205,7 @@ func hintsFor(inv *Invocation, input string, body *request.Body, ws []report.War
 // the braces are printed, with no warning, since nothing was read as a
 // template. A document that means its braces (one that shows a template)
 // gets the hint too, and may pass it by.
-func noDataHint(input string, body *request.Body) string {
+func noDataHint(inv *Invocation, input string, body *request.Body) string {
 	if _, ok := body.Field("data"); ok {
 		return ""
 	}
@@ -209,13 +214,37 @@ func noDataHint(input string, body *request.Body) string {
 		return ""
 	}
 	h := "the document has {{ }} or {% %} and no data was sent, so it is drawn as it is, braces and all: give the data with --data FILE"
-	switch body.Shape {
-	case request.Directory:
+	if inv.tool {
+		h = "the document has {{ }} or {% %} and no data was sent, so it is drawn as it is, braces and all: give the data as `data`"
+	}
+	switch {
+	case body.Shape == request.Directory:
 		h += ", or as " + filepath.ToSlash(filepath.Join(input, "data.json"))
-	case request.Whole:
+	case body.Shape == request.Whole && !inv.tool:
 		h += ", or as the request's `data`"
 	}
 	return h + " ({} is data enough for it to be read as a template)"
+}
+
+// sendFile is how to send the file at path that the document loads as
+// name, "" when it loads it by its own path from the document: the
+// command's --file, or an entry of a tool's `files`.
+func (inv *Invocation) sendFile(name, path string) string {
+	if !inv.tool {
+		if name == "" {
+			return "add `--file " + path + "`"
+		}
+		return "add `--file " + name + "=" + path + "`"
+	}
+	entry := map[string]string{"path": path}
+	if name != "" {
+		entry["name"] = name
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(entry)
+	return "add " + strings.TrimSpace(out.String()) + " to `files`"
 }
 
 // besideHint is the hint for a file the document asked for and the
@@ -253,7 +282,7 @@ func besideHint(inv *Invocation, input string, body *request.Body, subject strin
 	if body.Shape == request.Directory {
 		return given + " is in the directory and was not sent: platen.json's `files` leaves it out, or its name is one that is passed over (a dot file, a PDF, samples/)"
 	}
-	return given + " is beside " + filepath.ToSlash(input) + " and was not sent; add `--file " + given + "`"
+	return given + " is beside " + filepath.ToSlash(input) + " and was not sent; " + inv.sendFile("", given)
 }
 
 // outsideHint is the hint for a file a template directory's document
@@ -268,7 +297,7 @@ func outsideHint(inv *Invocation, input, subject string) string {
 		if st, err := os.Stat(inv.path(filepath.FromSlash(found))); err != nil || st.IsDir() {
 			continue
 		}
-		return found + " is outside " + in + "/, so it was not sent: copy it into " + in + "/, or add `--file " + subject + "=" + found + "`"
+		return found + " is outside " + in + "/, so it was not sent: copy it into " + in + "/, or " + inv.sendFile(subject, found)
 	}
 	return ""
 }

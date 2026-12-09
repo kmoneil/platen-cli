@@ -119,6 +119,10 @@ type Invocation struct {
 	// keyFrom is where the key sent with the last request came from, ""
 	// when none went: the name of a place, never the key.
 	keyFrom string
+	// tool is whether an MCP tool's call is being answered (`platen mcp`):
+	// what to do next is then said in the tools' arguments, where a
+	// command's run names its options.
+	tool bool
 }
 
 // usagef is the report of a mistake in how the command was called.
@@ -144,6 +148,7 @@ var table = []Command{
 	unpackCommand,
 	capabilitiesCommand,
 	testCommand,
+	mcpCommand,
 	skillCommand,
 	versionCommand,
 	helpCommand,

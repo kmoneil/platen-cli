@@ -4,6 +4,24 @@ What changed in each release, for someone deciding whether to take it.
 The release workflow publishes a version's section as that release's
 notes, and will not publish a version without one (RELEASING.md).
 
+## [Unreleased]
+
+### Added
+
+- `platen mcp` serves platen to an AI agent with no shell, as three
+  tools over the Model Context Protocol on stdin and stdout:
+  `validate_document`, `render_document` and `document_reference`. A
+  tool takes the document as the API's request does (`html`, `css`,
+  `data`, `files` and the rest), or as `path`, a template directory or a
+  file on the machine. `validate_document` with `draft` returns a
+  picture of a page, or of every page, for the agent to look at, and
+  spends none of the day's documents. `render_document` writes the PDF,
+  or one page as a PNG, to the file `output` names. What a tool says to
+  do next is in its own arguments, not the command line's options.
+  `platen help mcp` has the lines that add it to Claude Code and to a
+  client configured in JSON; a key goes in the server's environment as
+  `PLATEN_KEY`.
+
 ## [0.1.1] - 2026-12-09
 
 ### Added

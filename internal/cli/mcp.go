@@ -1,0 +1,732 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/kmoneil/platen-cli/internal/api"
+	"github.com/kmoneil/platen-cli/internal/buildinfo"
+	"github.com/kmoneil/platen-cli/internal/exitcode"
+	"github.com/kmoneil/platen-cli/internal/mcp"
+	"github.com/kmoneil/platen-cli/internal/near"
+	"github.com/kmoneil/platen-cli/internal/report"
+	"github.com/kmoneil/platen-cli/internal/request"
+)
+
+var mcpCommand = Command{
+	Name:    "mcp",
+	Summary: "serve the document tools to an AI agent over MCP, on stdin and stdout",
+	Help: "Serves three tools over the Model Context Protocol, for a client that\n" +
+		"starts platen itself, and so for an agent with no shell:\n" +
+		"\n" +
+		"  validate_document    what a render would be, warnings and all, nothing\n" +
+		"                       made; with draft, a picture of a page to look at\n" +
+		"  render_document      the PDF, or one page as a PNG, written to a file\n" +
+		"  document_reference   the examples, and one as a request to start from\n" +
+		"\n" +
+		"A tool takes the document as the API's request does (html, css, data,\n" +
+		"locale, time_zone, files, strict, document), or as path: a template\n" +
+		"directory, a document or a request on this machine, which the other\n" +
+		"arguments go over as a command's options do. A relative path starts at\n" +
+		"the directory platen was started in. validate_document spends none of\n" +
+		"the day's documents, with a draft or without; render_document spends\n" +
+		"one.\n" +
+		"\n" +
+		"It speaks the protocol's 2026-07-28 revision and the 2025 ones with\n" +
+		"initialize. stdout is the protocol's alone; stderr is the log.\n" +
+		"\n" +
+		"To add it to Claude Code:\n" +
+		"\n" +
+		"  claude mcp add platen -- platen mcp\n" +
+		"\n" +
+		"To a client configured in JSON:\n" +
+		"\n" +
+		"  {\"mcpServers\": {\"platen\": {\"command\": \"platen\", \"args\": [\"mcp\"]}}}\n" +
+		"\n" +
+		"A key goes in the server's environment as PLATEN_KEY:\n" +
+		"`claude mcp add platen -e PLATEN_KEY=... -- platen mcp`, or\n" +
+		"\"env\": {\"PLATEN_KEY\": \"...\"} beside \"args\".",
+	Bind: func(fs *flag.FlagSet) Run {
+		net := bindNet(fs)
+		return func(ctx context.Context, inv *Invocation) report.Report {
+			if len(inv.Args) > 0 {
+				return inv.usagef("takes no arguments, and was given: %s", strings.Join(inv.Args, " "))
+			}
+			if inv.JSON {
+				return inv.usagef("speaks JSON-RPC on stdout, and --json would write there too: leave it out")
+			}
+			c, rep := net.client(inv)
+			if rep != nil {
+				return *rep
+			}
+			srv := &mcp.Server{
+				Name:         "platen",
+				Version:      buildinfo.Version(),
+				Instructions: mcpInstructions,
+				Tools:        documentTools(inv, c),
+				Log:          inv.Stderr,
+			}
+			if err := srv.Serve(ctx, inv.Stdin, inv.Stdout); err != nil {
+				return report.Report{Exit: exitcode.File, Error: &report.Error{
+					Code:   report.CodeUnreadableInput,
+					Title:  "The MCP stream could not be read",
+					Detail: "stdin: " + err.Error(),
+				}}
+			}
+			// Nothing to print: stdout was the protocol's.
+			return report.Report{}
+		}
+	},
+}
+
+// mcpInstructions is what the client is told platen is for, and how to
+// start.
+const mcpInstructions = "platen makes a PDF from HTML and CSS, or from a Liquid template and the data that fills it, " +
+	"drawn by pdf.littleguy.dev with CSS for print: page numbers, running headers, footnotes. " +
+	"Start with document_reference: with no name it lists working documents of each kind, and with one it gives " +
+	"that document's request, whose fields are the other tools' arguments. " +
+	"validate_document says what a render would be (how many pages, on which sheet, and each warning with its line and column) " +
+	"and makes nothing, so it spends none of the day's documents; with draft it also returns a picture of a page, " +
+	"or of every page, to look at. render_document writes the PDF to a file, and counts toward the day's limit. " +
+	"So validate until it is clean, look at a draft, then render once. " +
+	"Give the document as html (with css, data and files), or as path: a template directory or a file on this machine. " +
+	"Nothing is fetched from the web: an image or a font travels in files."
+
+// The arguments a tool takes, a property a line. requestArgs is the
+// document as the API's request has it, and path, which only a server on
+// the caller's machine can take: the site's own MCP endpoint copies the
+// rest, their names and their words, so a change here is one to make
+// there too.
+const (
+	requestArgs = `"html": {"type": "string", "description": "The document, as HTML in UTF-8. With data, it is a Liquid template. Give this, or path."},
+	"css": {"type": "string", "description": "A style sheet for the document, read before the document's own styles, which win a tie with it."},
+	"data": {"type": "object", "description": "What fills the template. Giving it, even empty, is what makes the document a template."},
+	"locale": {"type": "string", "description": "How the template's numbers, money and dates are written: de-CH, en-GB. Without it, en, the US way."},
+	"time_zone": {"type": "string", "description": "The zone a time written with an offset is shown in, as Europe/Berlin. Without it, each time as it was written."},
+	"files": {"type": "array", "description": "What the document loads by a relative URL: images, fonts, style sheets. Each is an object: name and data (its bytes in base64), or path, a file or a directory on this machine, with name when the document loads it by another name than its path from the document. Nothing is fetched from the web.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "data": {"type": "string"}, "content_type": {"type": "string"}, "path": {"type": "string"}}, "additionalProperties": false}},
+	"strict": {"type": "boolean", "description": "true to make nothing, and count nothing, when the document has a warning."},
+	"document": {"type": "object", "description": "What the PDF says of itself: {\"created_at\": \"2026-12-03T09:00:00Z\"} is its date. Set, the same arguments give the same bytes every time; without it, the date is now.", "properties": {"created_at": {"type": "string"}}},
+	"path": {"type": "string", "description": "In place of html: a template directory (template.html, and beside it style.css, data.json, platen.json and the files the document loads), an HTML document, or a request in a .json file, on this machine. The other arguments go over it and replace that part: data draws the same template with other data."}`
+
+	renderArgs = `"output": {"type": "string", "description": "The file to write, on this machine: .pdf, or .png for one page as a picture. A file already there is replaced."},
+	"page": {"type": "integer", "description": "For a .png, the page to draw, from 1: the first without it."},
+	"scale": {"type": "number", "description": "For a .png, its pixels to a CSS pixel: 1, which is 96 dpi, without it; 0.25 is a thumbnail."}`
+
+	validateArgs = `"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
+	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
+	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."}`
+
+	referenceArgs = `"name": {"type": "string", "description": "An example's name, such as invoice, receipt or page-numbers. Leave it out for the list."},
+	"directory": {"type": "string", "description": "With name, write the example into this directory on this machine as files to edit, a template directory, which path then takes. Without it, the example comes back as a request."},
+	"force": {"type": "boolean", "description": "With directory, write into a directory that is not empty."}`
+)
+
+// schema is a tool's inputSchema: an object with the properties given,
+// and no other.
+func schema(required string, properties ...string) json.RawMessage {
+	return json.RawMessage(`{
+	"type": "object",
+	"properties": {
+	` + strings.Join(properties, ",\n\t") + `
+	},
+	"required": [` + required + `],
+	"additionalProperties": false
+}`)
+}
+
+var (
+	renderSchema    = schema(`"output"`, requestArgs, renderArgs)
+	validateSchema  = schema(``, requestArgs, validateArgs)
+	referenceSchema = schema(``, referenceArgs)
+)
+
+// toolbox answers the tools' calls for one `platen mcp`, a call at a
+// time: the server answers each before it reads the next, so the one
+// Invocation they share is never two calls' at once.
+type toolbox struct {
+	inv *Invocation
+	c   *api.Client
+}
+
+// documentTools is the three tools, asking the server through c.
+func documentTools(inv *Invocation, c *api.Client) []mcp.Tool {
+	inv.tool = true
+	t := &toolbox{inv: inv, c: c}
+	return []mcp.Tool{
+		{
+			Name:  "validate_document",
+			Title: "Check a document",
+			Description: "Says what a render of a document would be, and makes nothing: valid or not, how many pages, " +
+				"on which sheet, and each warning with its line and column in the HTML. With draft it also returns " +
+				"a picture of a page, or of every page, marked DRAFT, to look at. It spends none of the day's " +
+				"documents, with a draft or without: validate until it is clean, then render once.",
+			InputSchema: validateSchema,
+			Annotations: map[string]bool{"readOnlyHint": true, "openWorldHint": true},
+			Call:        t.validate,
+		},
+		{
+			Name:  "render_document",
+			Title: "Make a document",
+			Description: "Makes the PDF and writes it to output, a file on this machine, and answers with where it is, " +
+				"its pages, sheet, size and hash, each warning the server found, and what is left of the day's documents. " +
+				"An output that ends in .png is one page as a picture instead. Either counts toward the day's limit, " +
+				"which validate_document does not.",
+			InputSchema: renderSchema,
+			Annotations: map[string]bool{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true},
+			Call:        t.render,
+		},
+		{
+			Name:  "document_reference",
+			Title: "Start from a working document",
+			Description: "With no name, lists the examples: whole documents of a kind (invoice, receipt, statement), " +
+				"and small ones that each show one thing the template language or CSS for print does. With a name, " +
+				"gives that example's request, whose fields are the arguments of validate_document and render_document, " +
+				"to change rather than write from nothing; or, with directory, writes it there as files to edit.",
+			InputSchema: referenceSchema,
+			Annotations: map[string]bool{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true},
+			Call:        t.reference,
+		},
+	}
+}
+
+// validate is validate_document: the verdict, and with draft the picture.
+func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result {
+	const tool = "validate_document"
+	a := readArgs(tool, raw, validateSchema)
+	body, input, rep := t.body(tool, a)
+	draft, page, scale := a.draft(), a.whole("page"), a.number("scale")
+	switch {
+	case a.bad != "":
+		return mcp.Failed(a.bad)
+	case rep != nil:
+		return t.failed(tool, *rep)
+	case draft == "" && (page != nil || scale != nil):
+		return mcp.Failed(tool + ": page and scale are a draft's: give draft, as page or all, for a picture to look at")
+	case draft == "all" && page != nil:
+		return mcp.Failed(tool + ": a draft of all is every page on one sheet, and page chooses one: give one of them")
+	}
+	switch draft {
+	case "page":
+		body.Set("draft", []byte("true"))
+	case "all":
+		body.Set("draft", []byte(`"all"`))
+	}
+	if page != nil {
+		body.Set("page", []byte(strconv.Itoa(*page)))
+	}
+	if scale != nil {
+		body.Set("scale", []byte(strconv.FormatFloat(*scale, 'g', -1, 64)))
+	}
+	out, v := verdict(ctx, t.inv, t.c, input, body)
+	if v == nil {
+		return t.failed(tool, out)
+	}
+	out.Notes = append(t.inv.notes, out.Notes...)
+	if !v.Valid {
+		// The verdict is the answer, so the call did not fail: the error's
+		// own lines say why, under the words a verdict opens with.
+		out.Command, out.Text = tool, ""
+		return mcp.Result{Content: []mcp.Content{mcp.Text(
+			strings.Replace(said(out), "platen "+tool+": ", "not valid: ", 1))}}
+	}
+	content := []mcp.Content{}
+	if draft != "" {
+		d := v.Draft
+		switch {
+		case d == nil || len(d.PNG) == 0:
+			asked := &pageOptions{}
+			asked.page.v = page
+			out.Notes = append(out.Notes, strings.Replace(noDraft(v.Pages, asked, draft == "all"), "; `--page N` draws one page", "; a draft of page draws one page", 1))
+		case d.Pages > 1:
+			content = append(content, mcp.Image(d.PNG, "image/png"))
+			out.Text += fmt.Sprintf("draft of pages %d to %d of %d, %d to a row, in the picture: %d by %d pixels\n",
+				d.Page, d.Page+d.Pages-1, v.Pages, d.Columns, d.Width, d.Height)
+		default:
+			content = append(content, mcp.Image(d.PNG, "image/png"))
+			out.Text += fmt.Sprintf("draft of page %d of %d, in the picture: %d by %d pixels\n", d.Page, v.Pages, d.Width, d.Height)
+		}
+	}
+	return mcp.Result{Content: append(content, mcp.Text(out.Text+said(out)))}
+}
+
+// render is render_document: the document, written to a file.
+func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
+	const tool = "render_document"
+	a := readArgs(tool, raw, renderSchema)
+	body, input, rep := t.body(tool, a)
+	output, page, scale := a.text("output"), a.whole("page"), a.number("scale")
+	switch {
+	case a.bad != "":
+		return mcp.Failed(a.bad)
+	case rep != nil:
+		return t.failed(tool, *rep)
+	case output == nil || *output == "":
+		return mcp.Failed(tool + ": output is the file to write the document to, as invoice.pdf: a document made with nowhere to go is one of the day's spent for nothing")
+	case *output == "-":
+		return mcp.Failed(tool + ": output is a file on this machine: the document's bytes do not come back in the answer")
+	}
+	dest := destination{path: *output}
+	switch strings.ToLower(filepath.Ext(*output)) {
+	case ".pdf":
+		dest.format = "pdf"
+	case ".png":
+		dest.format = "png"
+	default:
+		return mcp.Failed(fmt.Sprintf("%s: output is %s, and the file's extension is the format: platen writes .pdf, and .png for one page as a picture", tool, *output))
+	}
+	switch {
+	case dest.format != "png" && (page != nil || scale != nil):
+		return mcp.Failed(tool + ": page and scale are for one page as a picture: name the output .png; for a look that spends none of the day, validate_document with draft")
+	case input != "-" && overInput(t.inv, input, *output):
+		return mcp.Failed(fmt.Sprintf("%s: the document would be written over its own input, %s: name another output", tool, *output))
+	}
+	(&pageOptions{page: optPage{v: page}, scale: optFloat{v: scale}}).apply(body, dest.format)
+	out := render(ctx, t.inv, t.c, input, body, dest)
+	if out.Error != nil {
+		return t.failed(tool, out)
+	}
+	out.Notes = append(t.inv.notes, out.Notes...)
+	// The command's name, for the line that says what is left of the day.
+	out.Command = "render"
+	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out) + said(out))}}
+}
+
+// written is the lines that say what render_document wrote: where, as a
+// whole path, since the caller may not know where platen was started;
+// what it is; and its hash, which is the same for the same arguments
+// when the document's date is set.
+func (t *toolbox) written(rep report.Report) string {
+	o := rep.Outputs[0]
+	where := t.inv.path(o.Path)
+	if abs, err := filepath.Abs(where); err == nil {
+		where = abs
+	}
+	var b strings.Builder
+	if o.Format == "png" && o.Page != nil && o.Width != nil && o.Height != nil {
+		fmt.Fprintf(&b, "wrote %s: page %d of %d as a PNG, %d by %d pixels", where, *o.Page, o.Pages, *o.Width, *o.Height)
+	} else {
+		fmt.Fprintf(&b, "wrote %s: a PDF of %s", where, count(o.Pages, "page"))
+	}
+	if rep.Sheet != nil {
+		b.WriteString(" on " + rep.Sheet.String())
+	}
+	fmt.Fprintf(&b, ", %s\nsha256 %s\n", count(int(o.Bytes), "byte"), o.SHA256)
+	if n := len(rep.Warnings) + rep.WarningsDropped; n > 0 {
+		fmt.Fprintf(&b, "%s, and the document was written all the same:\n", count(n, "warning"))
+	}
+	return b.String()
+}
+
+// reference is document_reference: the list, one example's request, or
+// the example written as a template directory. When the built-in
+// examples stood in for the server's, a second text says so, which
+// leaves the first a request to copy whole.
+func (t *toolbox) reference(ctx context.Context, raw json.RawMessage) mcp.Result {
+	const tool = "document_reference"
+	a := readArgs(tool, raw, referenceSchema)
+	name, dir, force := a.text("name"), a.text("directory"), a.flag("force")
+	switch {
+	case a.bad != "":
+		return mcp.Failed(a.bad)
+	case name == nil && (dir != nil || force != nil):
+		return mcp.Failed(tool + ": directory writes one example as files: give its name, as invoice")
+	case dir == nil && force != nil:
+		return mcp.Failed(tool + ": force goes with directory")
+	case dir != nil && *dir == "":
+		return mcp.Failed(tool + ": directory is where to write the example, as invoice")
+	}
+	t.inv.notes = nil
+	src := &exampleSource{inv: t.inv, c: t.c}
+	index := src.index(ctx)
+	var text string
+	switch {
+	case name == nil:
+		var rows [][]string
+		for _, e := range index {
+			rows = append(rows, []string{e.Slug, e.Group, count(e.Pages, "page"), firstSentence(e.About)})
+		}
+		var b strings.Builder
+		b.WriteString("Each example is a working request: call document_reference with its name (the first column) for it.\n\n")
+		writeColumns(&b, rows)
+		text = b.String()
+	default:
+		e, ok := index.Find(*name)
+		if !ok {
+			return mcp.Failed(fmt.Sprintf("%s: no example is called `%s`%s\ndocument_reference with no name lists them",
+				tool, *name, near.DidYouMean(near.Nearest(*name, index.Slugs()))))
+		}
+		request, err := src.request(ctx, e)
+		if err != nil {
+			return t.failed(tool, failure(err, t.c.BaseURL))
+		}
+		about := fmt.Sprintf("%s (%s, %s): %s", e.Slug, e.Group, count(e.Pages, "page"), e.About)
+		if dir == nil {
+			text = about + "\nIts fields are the arguments of validate_document and render_document. Change its words and its data, and keep what draws:\n\n" + string(request)
+			break
+		}
+		out := unpackInto(t.inv, request, e.Slug, *dir, force != nil && *force)
+		if out.Error != nil {
+			return t.failed(tool, out)
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "%s\nWritten to %s as a template directory, files to edit; give it as path to validate_document and render_document:\n\n",
+			about, strings.TrimSpace(out.Text))
+		for _, o := range out.Outputs {
+			b.WriteString("  " + o.Path + "\n")
+		}
+		if n := pinnedDateNote(request, *dir); n != "" {
+			b.WriteString("\n" + n + "\n")
+		}
+		text = b.String() + strings.ReplaceAll(out.Aside, "platen mcp: ", "")
+	}
+	content := []mcp.Content{mcp.Text(text)}
+	if note := src.aside(report.Report{}).Aside; note != "" {
+		note = strings.TrimSpace(strings.TrimPrefix(note, "platen examples: "))
+		content = append(content, mcp.Text(strings.ToUpper(note[:1])+note[1:]+".\n"))
+	}
+	return mcp.Result{Content: content}
+}
+
+// body is the request a call's arguments make, and the INPUT it was read
+// from: the path, or - for a document given whole in the arguments. The
+// report is why it could not be made, in which case nothing was sent;
+// what is wrong with the arguments themselves is left in a.bad.
+func (t *toolbox) body(tool string, a *toolArgs) (*request.Body, string, *report.Report) {
+	t.inv.notes = nil
+	over := map[string]json.RawMessage{}
+	for _, name := range []string{"html", "css", "locale", "time_zone"} {
+		if a.text(name) != nil {
+			// As it was written: a string's escapes are the caller's.
+			over[name] = a.fields[name]
+		}
+	}
+	if a.flag("strict") != nil {
+		over["strict"] = a.fields["strict"]
+	}
+	for _, name := range []string{"data", "document"} {
+		if raw := a.object(name); raw != nil {
+			over[name] = raw
+		}
+	}
+	listed, local, nameless := a.files()
+	if listed != nil {
+		over["files"] = listed
+	}
+	path := a.text("path")
+	_, html := over["html"]
+	switch {
+	case a.bad != "":
+		return nil, "", nil
+	case path == nil && !html:
+		a.bad = tool + ": give the document as html, or as path, a template directory or a file on this machine; document_reference gives a working one to start from"
+	case path != nil && html:
+		a.bad = tool + ": path and html both say the document: give one of them. The other arguments go over a path: data draws the same template with other data"
+	case path != nil && (*path == "" || *path == "-"):
+		a.bad = tool + ": path is a template directory or a file on this machine"
+	}
+	if a.bad != "" {
+		return nil, "", nil
+	}
+	// A document given whole is laid over an empty request, read as one
+	// from stdin is; a path is read as the command reads its INPUT.
+	input, stdin := "-", "{}"
+	if path != nil {
+		input, stdin = *path, ""
+	}
+	body, err := request.Build(request.Source{Dir: t.inv.Dir, Stdin: strings.NewReader(stdin)}, input,
+		request.Options{Over: over, Files: local})
+	if err == nil {
+		t.inv.notes = append(t.inv.notes, body.Notes...)
+		return body, input, nil
+	}
+	var e *request.Error
+	if !errors.As(err, &e) {
+		return nil, "", &report.Report{Exit: exitcode.File, Error: &report.Error{Code: report.CodeUnreadableInput, Title: "The input could not be read", Detail: err.Error()}}
+	}
+	detail := e.Detail
+	for _, p := range nameless {
+		// The one mistake in how a file was named that is said in the
+		// command's own option: here it is an entry with no name.
+		if rest, ok := strings.CutPrefix(detail, "--file "+p+" is outside "); ok {
+			where, _, _ := strings.Cut(rest, ", so the document has no name to load it by")
+			detail = fmt.Sprintf("the file at path %s is outside %s, so the document has no name to load it by: give its entry in `files` a name, as the document writes it", p, where)
+		}
+	}
+	return nil, "", &report.Report{Exit: e.Exit, Error: &report.Error{
+		Code: e.Code, Title: e.Title, Detail: detail, Hint: e.Hint,
+		File: e.File, Line: e.Line, Column: e.Column,
+	}}
+}
+
+// failed is a failed report as a tool's refusal: its error in the lines
+// stderr would have, the wait and what to do next among them.
+func (t *toolbox) failed(tool string, rep report.Report) mcp.Result {
+	rep.Command, rep.Text = tool, ""
+	rep.Notes = append(t.inv.notes, rep.Notes...)
+	return mcp.Failed(said(rep))
+}
+
+// said is what a command's run would write to stderr of a report: a line
+// for each note, warning and hint, what is left of the day after a
+// render, and an error's own lines.
+func said(rep report.Report) string {
+	var b strings.Builder
+	report.Write(io.Discard, &b, false, rep)
+	return b.String()
+}
+
+// toolArgs is a tool call's arguments, each read by its name as the kind
+// of value the tool takes there. bad is the first thing wrong with them,
+// "" while nothing is: a call with anything wrong sends nothing.
+type toolArgs struct {
+	tool   string
+	fields map[string]json.RawMessage
+	bad    string
+}
+
+// readArgs reads a call's arguments, which are an object with no
+// property the tool's schema does not have. One that is null is one not
+// given.
+func readArgs(tool string, raw, schema json.RawMessage) *toolArgs {
+	a := &toolArgs{tool: tool}
+	if err := json.Unmarshal(raw, &a.fields); err != nil || a.fields == nil {
+		a.bad = tool + ": the arguments are a JSON object, and were given " + kindOf(raw)
+		return a
+	}
+	var s struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	_ = json.Unmarshal(schema, &s)
+	known := make([]string, 0, len(s.Properties))
+	for name := range s.Properties {
+		known = append(known, name)
+	}
+	sort.Strings(known)
+	given := make([]string, 0, len(a.fields))
+	for name := range a.fields {
+		given = append(given, name)
+	}
+	sort.Strings(given)
+	for _, name := range given {
+		if string(bytes.TrimSpace(a.fields[name])) == "null" {
+			delete(a.fields, name)
+			continue
+		}
+		if _, ok := s.Properties[name]; !ok && a.bad == "" {
+			a.bad = fmt.Sprintf("%s has no argument called `%s`%s; its arguments are %s",
+				tool, name, near.DidYouMean(near.Nearest(name, known)), strings.Join(known, ", "))
+		}
+	}
+	return a
+}
+
+// wrong notes an argument that is not the kind the tool takes there.
+func (a *toolArgs) wrong(name, want string) {
+	if a.bad == "" {
+		a.bad = fmt.Sprintf("%s: %s is %s, and was given %s", a.tool, name, want, kindOf(a.fields[name]))
+	}
+}
+
+// text is an argument that is a string, nil when it was not given.
+func (a *toolArgs) text(name string) *string {
+	raw, ok := a.fields[name]
+	if !ok {
+		return nil
+	}
+	var s string
+	if kindOf(raw) != "a string" || json.Unmarshal(raw, &s) != nil {
+		a.wrong(name, "a string")
+		return nil
+	}
+	return &s
+}
+
+// flag is an argument that is true or false, nil when it was not given.
+func (a *toolArgs) flag(name string) *bool {
+	raw, ok := a.fields[name]
+	if !ok {
+		return nil
+	}
+	var b bool
+	if json.Unmarshal(raw, &b) != nil {
+		a.wrong(name, "true or false")
+		return nil
+	}
+	return &b
+}
+
+// whole is an argument that is a whole number, nil when it was not given.
+func (a *toolArgs) whole(name string) *int {
+	raw, ok := a.fields[name]
+	if !ok {
+		return nil
+	}
+	n, err := strconv.Atoi(string(bytes.TrimSpace(raw)))
+	if err != nil {
+		a.wrong(name, "a whole number")
+		return nil
+	}
+	return &n
+}
+
+// number is an argument that is a number, nil when it was not given.
+func (a *toolArgs) number(name string) *float64 {
+	raw, ok := a.fields[name]
+	if !ok {
+		return nil
+	}
+	var f float64
+	if kindOf(raw) != "a number" || json.Unmarshal(raw, &f) != nil {
+		a.wrong(name, "a number")
+		return nil
+	}
+	return &f
+}
+
+// object is an argument that is a JSON object, as it was written, nil
+// when it was not given. One sent as a string of JSON is read as the
+// JSON it holds: an agent sends one so now and then.
+func (a *toolArgs) object(name string) json.RawMessage {
+	raw, ok := a.fields[name]
+	if !ok {
+		return nil
+	}
+	raw = bytes.TrimSpace(raw)
+	var s string
+	if kindOf(raw) == "a string" && json.Unmarshal(raw, &s) == nil {
+		if held := bytes.TrimSpace([]byte(s)); kindOf(held) == "an object" && json.Valid(held) {
+			return held
+		}
+	}
+	if kindOf(raw) != "an object" {
+		a.wrong(name, "an object")
+		return nil
+	}
+	return raw
+}
+
+// draft is validate_document's draft: "page", "all", or "" for none. The
+// API's own values, true and false, are read as page and none.
+func (a *toolArgs) draft() string {
+	raw, ok := a.fields["draft"]
+	if !ok {
+		return ""
+	}
+	switch string(bytes.TrimSpace(raw)) {
+	case `"page"`, `true`:
+		return "page"
+	case `"all"`:
+		return "all"
+	case `false`:
+		return ""
+	}
+	if a.bad == "" {
+		a.bad = a.tool + ": draft is page, for one page, or all, for every page on one sheet"
+	}
+	return ""
+}
+
+// files reads the files argument. listed is the entries that carry their
+// bytes, as the API takes them, nil when there is none. local is each
+// entry read from this machine by its path, as --file takes one: PATH,
+// or NAME=PATH; nameless is the paths of those with no name.
+func (a *toolArgs) files() (listed json.RawMessage, local, nameless []string) {
+	raw, ok := a.fields["files"]
+	if !ok {
+		return nil, nil, nil
+	}
+	var entries []json.RawMessage
+	if kindOf(raw) != "a list" || json.Unmarshal(raw, &entries) != nil {
+		a.wrong("files", "a list")
+		return nil, nil, nil
+	}
+	var carried []string
+	for i, raw := range entries {
+		var entry map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &entry); err != nil || entry == nil {
+			a.refuse("file %d of files is an object: a name and its data in base64, or a path on this machine", i+1)
+			return nil, nil, nil
+		}
+		if _, onDisk := entry["path"]; !onDisk {
+			// The request package reads these as the server does, and
+			// says what is wrong with one in the server's words.
+			carried = append(carried, string(raw))
+			continue
+		}
+		var path, name string
+		for key, value := range entry {
+			var s string
+			switch {
+			case key == "data":
+				a.refuse("file %d of files has a path and data: its bytes come from one of them", i+1)
+			case key != "path" && key != "name":
+				a.refuse("file %d of files has %s, and a file read from this machine has a path and, to say what the document loads it by, a name", i+1, key)
+			case json.Unmarshal(value, &s) != nil || s == "":
+				a.refuse("file %d of files has a %s that is not a string", i+1, key)
+			case key == "path":
+				path = s
+			default:
+				name = s
+			}
+		}
+		switch {
+		case a.bad != "":
+			return nil, nil, nil
+		case name == "" && strings.Contains(path, "="):
+			a.refuse("file %d of files has = in its path, so it needs a name: what the document loads it by", i+1)
+		case strings.Contains(name, "="):
+			a.refuse("file %d of files has = in its name, which a file read from this machine cannot have", i+1)
+		case name == "":
+			local, nameless = append(local, path), append(nameless, path)
+		default:
+			if err := request.ValidName(name); err != nil {
+				a.refuse("file %d of files is named %s, and %s", i+1, name, err)
+			}
+			local = append(local, name+"="+path)
+		}
+	}
+	if a.bad != "" {
+		return nil, nil, nil
+	}
+	if len(carried) > 0 {
+		listed = json.RawMessage("[" + strings.Join(carried, ",") + "]")
+	}
+	return listed, local, nameless
+}
+
+// refuse notes what is wrong with the arguments, when nothing was yet.
+func (a *toolArgs) refuse(format string, v ...any) {
+	if a.bad == "" {
+		a.bad = a.tool + ": " + fmt.Sprintf(format, v...)
+	}
+}
+
+// kindOf is what a JSON value is, in the words a refusal says it in.
+func kindOf(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return "nothing"
+	}
+	switch raw[0] {
+	case '{':
+		return "an object"
+	case '[':
+		return "a list"
+	case '"':
+		return "a string"
+	case 't', 'f':
+		return "true or false"
+	case 'n':
+		return "null"
+	}
+	return "a number"
+}

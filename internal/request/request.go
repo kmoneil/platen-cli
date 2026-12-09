@@ -84,6 +84,15 @@ type Options struct {
 	// Locale, TimeZone and CreatedAt are sent as they were typed.
 	Locale, TimeZone, CreatedAt *string
 	Strict                      *bool
+	// Over is parts of the request held in memory, each a field of the
+	// request as the API takes it and its value as JSON, where the
+	// options above name files: an MCP tool's arguments. Each goes over
+	// the input as the option of that part does. `files` joins the
+	// input's own, each by its name; the keys of `document` go over the
+	// input's document; any other field replaces the input's. They are
+	// laid before the options above, so of two files of one name the one
+	// Files reads from the disk is sent.
+	Over map[string]json.RawMessage
 }
 
 // Places is the file each part of the body was read from, as its path was
@@ -465,6 +474,9 @@ func (b *builder) whole(input string) error {
 
 // flags lays what the options say over the body.
 func (b *builder) flags(opt Options) error {
+	if err := b.over(opt.Over); err != nil {
+		return err
+	}
 	if opt.Data != "" {
 		data, shown, err := b.read(opt.Data, "--data")
 		if err != nil {
@@ -553,20 +565,81 @@ func (b *builder) cssLast(given string) error {
 	return nil
 }
 
+// over lays parts held in memory over the body (Options.Over), in the
+// order of their names, so that the same parts make the same body.
+func (b *builder) over(parts map[string]json.RawMessage) error {
+	names := make([]string, 0, len(parts))
+	for name := range parts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		raw := parts[name]
+		switch name {
+		case "files":
+			list, err := readFiles(raw)
+			if err != nil {
+				return &Error{
+					Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The files are not as the server takes them",
+					Detail: err.Error(), Hint: nothingSent,
+				}
+			}
+			if err := b.ownFiles("`files` joins the input's own"); err != nil {
+				return err
+			}
+			for _, f := range list {
+				b.files[f.Name] = f.File
+			}
+		case "document":
+			var given map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &given); err != nil || given == nil {
+				return &Error{
+					Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The document is not an object",
+					Detail: "`document` is a JSON object, as {\"created_at\": \"2026-12-03T09:00:00Z\"}",
+					Hint:   nothingSent,
+				}
+			}
+			if err := b.inDocument(given, "`document` goes over the input's own"); err != nil {
+				return err
+			}
+		default:
+			b.body.fields[name] = raw
+			switch name {
+			case "html":
+				b.body.Places.HTML = name
+			case "css":
+				b.body.Places.CSS = name
+			case "data":
+				b.body.Places.Data = name
+			}
+		}
+	}
+	return nil
+}
+
 // createdAt sets document.created_at, and leaves whatever else the
 // document object holds.
 func (b *builder) createdAt(at string) error {
+	return b.inDocument(map[string]json.RawMessage{"created_at": quote(at)}, "--created-at sets document.created_at")
+}
+
+// inDocument lays keys over the body's document object, and leaves
+// whatever else it holds. what is who asks, for the error of an input
+// whose document is not an object.
+func (b *builder) inDocument(given map[string]json.RawMessage, what string) error {
 	doc := map[string]json.RawMessage{}
 	if raw, ok := b.body.fields["document"]; ok {
 		if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
 			return &Error{
 				Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The request's document is not an object",
-				Detail: "--created-at sets document.created_at, and the input's `document` is not a JSON object",
+				Detail: what + ", and the input's `document` is not a JSON object",
 				Hint:   nothingSent,
 			}
 		}
 	}
-	doc["created_at"] = quote(at)
+	for k, v := range given {
+		doc[k] = v
+	}
 	keys := make([]string, 0, len(doc))
 	for k := range doc {
 		keys = append(keys, k)
@@ -613,7 +686,7 @@ func (b *builder) file(spec string) error {
 			return err
 		}
 	}
-	if err := b.ownFiles(); err != nil {
+	if err := b.ownFiles("--file adds to the input's `files`"); err != nil {
 		return err
 	}
 	if !st.IsDir() {
@@ -719,8 +792,9 @@ func (b *builder) nameFromBase(onDisk, given string) (string, error) {
 }
 
 // ownFiles makes the body's files ones this build may add to. A whole
-// request's own are read out of it first, so a --file joins them.
-func (b *builder) ownFiles() error {
+// request's own are read out of it first, so a --file joins them. what is
+// who adds, for the error of an input whose files cannot be read.
+func (b *builder) ownFiles(what string) error {
 	if b.files != nil {
 		return nil
 	}
@@ -733,7 +807,7 @@ func (b *builder) ownFiles() error {
 	if err != nil {
 		return &Error{
 			Exit: exitcode.MalformedInput, Code: report.CodeMalformedInput, Title: "The request's files are not as the server takes them",
-			Detail: "--file adds to the input's `files`, and " + err.Error(),
+			Detail: what + ", and " + err.Error(),
 			Hint:   nothingSent,
 		}
 	}

@@ -110,6 +110,7 @@ before them, as a template's own style sheet does.
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
 | `platen capabilities` | what the server draws, and each plan's limits, a section at a time |
 | `platen test` | each template directory against the document it holds, for CI; `--update` holds it |
+| `platen mcp` | the same as three tools over MCP, for an agent with no shell |
 | `platen skill` | the guide for AI agents, built in |
 | `platen version` | the version and the build |
 | `platen help` | the commands, a command's options, and the exit statuses |
@@ -179,6 +180,37 @@ This writes `platen/SKILL.md` there: when to use platen, and to run
 `platen skill`. It holds no copy of the guide, so an upgrade leaves
 nothing stale. Where `platen` there is a link, it refuses rather than
 write into what the link points to.
+
+An agent with no shell uses platen as tools. `platen mcp` serves three of
+them over the Model Context Protocol, on stdin and stdout, to a client
+that starts it:
+
+```sh
+claude mcp add platen -- platen mcp
+```
+
+or, for a client configured in JSON:
+
+```json
+{"mcpServers": {"platen": {"command": "platen", "args": ["mcp"]}}}
+```
+
+- `validate_document` says what a render would be, each warning with its
+  line and column, and makes nothing. With `draft` it returns a picture
+  of a page, or of every page, for the agent to look at. It spends none
+  of the day's documents.
+- `render_document` writes the PDF, or one page as a PNG, to the file
+  `output` names, and answers with where it is, its pages, size and hash,
+  and the warnings.
+- `document_reference` lists the examples, and gives one as a request to
+  start from or writes it as a template directory.
+
+A tool takes the document as the API's request does (`html`, `css`,
+`data`, `locale`, `time_zone`, `files`, `strict`, `document`), or as
+`path`: a template directory, a document or a request on that machine,
+which the other arguments go over. An entry of `files` is a name and its
+bytes in base64, or a `path` to read. A key goes in the server's
+environment as `PLATEN_KEY`; `platen help mcp` shows where.
 
 ## Exit status
 
