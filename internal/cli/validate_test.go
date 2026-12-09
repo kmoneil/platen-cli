@@ -273,10 +273,103 @@ func TestValidateWritesADraft(t *testing.T) {
 	}
 	r = in(s, dir).run(table, "validate", "invoice", "--draft", "look.png", "--json")
 	sum := sha256.Sum256(png)
-	want := `"outputs":[{"path":"look.png","format":"png","bytes":` + strconv.Itoa(len(png)) + `,"pages":1,"sha256":"` + hex.EncodeToString(sum[:]) + `","page":1,"width":204,"height":264,"draft":true}]`
+	want := `"outputs":[{"path":"look.png","format":"png","bytes":` + strconv.Itoa(len(png)) + `,"pages":1,"sha256":"` + hex.EncodeToString(sum[:]) + `","page":1,"width":204,"height":264,"draft":true,"shown":1,"columns":1}]`
 	if r.code != exitOK || !strings.Contains(r.stdout, want) || r.stderr != "" {
 		t.Errorf("the object lacks %s:\n%.400s", want, r.stdout)
 	}
+}
+
+// --page all with --draft asks for every page on one sheet: `draft` is
+// "all" and no page is sent, since the server refuses one beside it. The
+// second line says which pages and how many to a row, and the output how
+// many it shows.
+func TestValidateWritesADraftOfEveryPage(t *testing.T) {
+	s := serveRecordings(t, "validate_draft_all")
+	dir := files(t, invoiceTree)
+	r := in(s, dir).run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "0.25")
+	if r.code != exitOK || r.stdout != "valid, 3 pages, letter (default)\ndraft of pages 1 to 3 of 3, 2 to a row: sheet.png\n" || r.stderr != "" {
+		t.Fatalf("%+v", r)
+	}
+	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":"all","scale":0.25}`; len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || !sameJSON(t, s.sent[0].body, want) {
+		t.Errorf("sent %+v, want %s", s.sent, want)
+	}
+	png, err := os.ReadFile(filepath.Join(dir, "sheet.png"))
+	if err != nil || !bytes.HasPrefix(png, []byte("\x89PNG\r\n")) {
+		t.Fatalf("the sheet: %v, %.8q", err, png)
+	}
+	r = in(s, dir).run(table, "validate", "invoice", "--draft", "sheet.png", "--page=all", "--json")
+	if want := `"pages":3,"sha256":"` + pngHash(png) + `","page":1,"width":414,"height":534,"draft":true,"shown":3,"columns":2}]`; r.code != exitOK || !strings.Contains(r.stdout, want) || r.stderr != "" {
+		t.Errorf("the object lacks %s:\n%.400s", want, r.stdout)
+	}
+
+	// A request that asks for the sheet itself is sent as it is, and
+	// --page N beside it asks for the one page.
+	dir = files(t, map[string]string{"request.json": `{"html":"<p>x</p>","draft":"all"}`})
+	for argv, want := range map[string]string{
+		"":         `{"html":"<p>x</p>","draft":"all"}`,
+		"--page 2": `{"html":"<p>x</p>","draft":true,"page":2}`,
+	} {
+		s = serveRecordings(t, "validate_draft_all")
+		r = in(s, dir).run(table, append([]string{"validate", "request.json", "--draft", "sheet.png"}, strings.Fields(argv)...)...)
+		if r.code != exitOK || len(s.sent) != 1 || !sameJSON(t, s.sent[0].body, want) {
+			t.Errorf("%q: %+v, sent %+v, want %s", argv, r, s.sent, want)
+		}
+	}
+}
+
+// A sheet is drawn at the scale asked for only when the whole of it fits
+// the plan's pixels: a lower one is said, and so is a sheet that fits at
+// none. --page all is a draft's alone, and is refused before the server
+// is asked.
+func TestValidateSaysWhatASheetCouldNotBe(t *testing.T) {
+	rec := apitest.Load(t, "validate_draft_all")
+	if !bytes.Contains(rec.Body, []byte(`"scale":0.25,"width"`)) {
+		t.Fatalf("the recording's draft is not at 0.25")
+	}
+	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":0.25,"width"`), []byte(`"scale":0.21,"width"`), 1)
+	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+	r := w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "0.5")
+	if r.code != exitOK || r.stderr != "note: the sheet is at scale 0.21, not 0.5: the most at which it fits the plan's pixels\n" {
+		t.Errorf("a lower scale: %+v", r)
+	}
+	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all"); r.code != exitOK || r.stderr != "" {
+		t.Errorf("no scale asked for: %+v", r)
+	}
+
+	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, apitest.Load(t, "validate_clean"))}, dir: files(t, invoiceTree)}
+	r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all")
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "note: no draft was written: a sheet of the document's 1 page fits the plan's pixels at no scale; `--page N` draws one page\n" {
+		t.Errorf("no sheet: %+v", r)
+	}
+	if got := listing(t, w.dir); strings.Contains(got, "sheet") {
+		t.Errorf("a file was written with no draft: %s", got)
+	}
+
+	s := serveRecordings(t, "validate_draft_all")
+	w = in(s, w.dir)
+	const want = "`--page all` is a draft's, every page on one sheet: `platen validate INPUT --draft FILE.png --page all`"
+	for _, argv := range [][]string{
+		{"validate", "invoice", "--page", "all"},
+		{"validate", "invoice", "--png", "--page", "all"},
+		{"render", "invoice", "--png", "--page", "all"},
+		{"render", "invoice", "-o", "a.png", "--page", "all"},
+	} {
+		if r := w.run(table, argv...); r.code != exitUsage || !strings.Contains(r.stderr, want) {
+			t.Errorf("%v: %+v", argv, r)
+		}
+	}
+	if r := w.run(table, "validate", "invoice", "--draft", "a.png", "--page", "some"); r.code != exitUsage || !strings.Contains(r.stderr, "option `--page` does not take \"some\": want a whole number, or all for a draft of every page") {
+		t.Errorf("--page some: %+v", r)
+	}
+	if len(s.sent) != 0 {
+		t.Errorf("the server was asked: %+v", s.sent)
+	}
+}
+
+// pngHash is the SHA-256 of data, in hex.
+func pngHash(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // No draft, no file: a page the document does not have is said in a

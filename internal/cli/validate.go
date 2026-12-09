@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/kmoneil/platen-cli/internal/api"
@@ -34,6 +35,12 @@ var validateCommand = Command{
 		"\n" +
 		"    platen validate invoice --draft look.png --page 2\n" +
 		"\n" +
+		"--page all draws every page, up to 20, side by side on one sheet: the\n" +
+		"headers, footers and page numbers of a whole document in one look. Its\n" +
+		"scale is --scale or the most at which the sheet fits the plan's pixels.\n" +
+		"\n" +
+		"    platen validate report --draft sheet.png --page all\n" +
+		"\n" +
 		"It takes what `platen render` takes, --png, --page and --scale too, so a\n" +
 		"page that is not there or a picture too large is known before a document\n" +
 		"is spent.\n" +
@@ -50,8 +57,8 @@ var validateCommand = Command{
 
 func bindValidate(fs *flag.FlagSet) Run {
 	in := bindInput(fs)
-	page := bindPage(fs)
-	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size")
+	page := bindPage(fs, true)
+	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size, and --page all is every page on one sheet")
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
 		input, bad := oneInput(inv, "the template to check")
@@ -70,6 +77,9 @@ func bindValidate(fs *flag.FlagSet) Run {
 		if page.png || asksForPNG(body) {
 			format = "png"
 		}
+		if page.page.all && *draft == "" {
+			return inv.usagef("%s", allIsADrafts)
+		}
 		if format != "png" && *draft == "" && (page.page.v != nil || page.scale.v != nil) {
 			return inv.usagef("--page and --scale are for one page as a picture: add --draft FILE for a look at it, or --png to check what `render --png` would make")
 		}
@@ -80,19 +90,23 @@ func bindValidate(fs *flag.FlagSet) Run {
 		if why := draftPath(inv, input, *draft); why != "" {
 			return inv.usagef("%s", why)
 		}
-		asked := 1
-		if page.page.v != nil {
-			asked = *page.page.v
-		}
-		return validateDraft(ctx, inv, c, input, body, *draft, asked)
+		return validateDraft(ctx, inv, c, input, body, *draft, page)
 	}
 }
 
 // validateDraft asks for the verdict and a draft of the page asked for,
-// and writes the draft to path when the server drew one: it draws none
-// for a document that is not valid, or that has no such page.
-func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body, path string, asked int) report.Report {
-	body.Set("draft", []byte("true"))
+// or of every page on one sheet, and writes the draft to path when the
+// server drew one: it draws none for a document that is not valid, that
+// has no such page, or whose sheet fits the plan's pixels at no scale.
+func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body, path string, page *pageOptions) report.Report {
+	// A request that asks for the sheet itself is sent as it is.
+	own, _ := body.Field("draft")
+	all := page.page.all || (string(own) == `"all"` && page.page.v == nil)
+	if all {
+		body.Set("draft", []byte(`"all"`))
+	} else {
+		body.Set("draft", []byte("true"))
+	}
 	// The file is opened before the server is asked, as render's is.
 	file, err := create(inv.path(path))
 	if err != nil {
@@ -105,7 +119,7 @@ func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input st
 	}
 	d := v.Draft
 	if d == nil || len(d.PNG) == 0 {
-		out.Notes = append(out.Notes, fmt.Sprintf("no draft was written: the document has %s, and page %d was asked for", count(v.Pages, "page"), asked))
+		out.Notes = append(out.Notes, noDraft(v.Pages, page, all))
 		return out
 	}
 	if err := file.commit(d.PNG); err != nil {
@@ -114,10 +128,31 @@ func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input st
 	sum := sha256.Sum256(d.PNG)
 	out.Outputs = []report.Output{{
 		Path: path, Format: "png", Bytes: int64(len(d.PNG)), Pages: v.Pages, SHA256: hex.EncodeToString(sum[:]),
-		Page: &d.Page, Width: &d.Width, Height: &d.Height, Draft: true,
+		Page: &d.Page, Width: &d.Width, Height: &d.Height, Draft: true, Shown: d.Pages, Columns: d.Columns,
 	}}
-	out.Text += fmt.Sprintf("draft of page %d of %d: %s\n", d.Page, v.Pages, path)
+	if d.Pages > 1 {
+		out.Text += fmt.Sprintf("draft of pages %d to %d of %d, %d to a row: %s\n", d.Page, d.Page+d.Pages-1, v.Pages, d.Columns, path)
+	} else {
+		out.Text += fmt.Sprintf("draft of page %d of %d: %s\n", d.Page, v.Pages, path)
+	}
+	// A sheet is drawn at the scale asked for only when it fits.
+	if s := page.scale.v; all && s != nil && d.Scale > 0 && d.Scale < *s {
+		out.Notes = append(out.Notes, fmt.Sprintf("the sheet is at scale %s, not %s: the most at which it fits the plan's pixels",
+			strconv.FormatFloat(d.Scale, 'g', -1, 64), strconv.FormatFloat(*s, 'g', -1, 64)))
+	}
 	return out
+}
+
+// noDraft is the note for a valid document the server drew no draft of.
+func noDraft(pages int, page *pageOptions, all bool) string {
+	if all {
+		return fmt.Sprintf("no draft was written: a sheet of the document's %s fits the plan's pixels at no scale; `--page N` draws one page", count(pages, "page"))
+	}
+	asked := 1
+	if page.page.v != nil {
+		asked = *page.page.v
+	}
+	return fmt.Sprintf("no draft was written: the document has %s, and page %d was asked for", count(pages, "page"), asked)
 }
 
 // draftPath is what is wrong with where a draft is to be written, "" for

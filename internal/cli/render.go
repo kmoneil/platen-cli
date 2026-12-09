@@ -50,7 +50,7 @@ var renderCommand = Command{
 func bindRender(fs *flag.FlagSet) Run {
 	out := fs.String("o", "", "write the document to `file`, .pdf or .png, or - for stdout")
 	in := bindInput(fs)
-	page := bindPage(fs)
+	page := bindPage(fs, false)
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
 		input, bad := oneInput(inv, "the template to draw")
@@ -107,6 +107,9 @@ func destinationOf(inv *Invocation, input, out string, page *pageOptions, own bo
 	format := "pdf"
 	if page.png || own {
 		format = "png"
+	}
+	if page.page.all {
+		return destination{}, allIsADrafts
 	}
 	switch {
 	case out == "" && input == "-":

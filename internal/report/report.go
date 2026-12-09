@@ -137,6 +137,11 @@ type Output struct {
 	// DRAFT over it, for looking at, and not a document. Left out
 	// otherwise.
 	Draft bool `json:"draft,omitempty"`
+	// Shown is how many pages a draft shows, from Page on, and Columns
+	// how many of them a row has: 1 and 1 for one page, more for the
+	// sheet `--page all` asks for. Left out of what is not a draft.
+	Shown   int `json:"shown,omitempty"`
+	Columns int `json:"columns,omitempty"`
 }
 
 // Warning is one thing the server found in the document. Code, Message,

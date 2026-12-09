@@ -4,6 +4,17 @@ What changed in each release, for someone deciding whether to take it.
 The release workflow publishes a version's section as that release's
 notes, and will not publish a version without one (RELEASING.md).
 
+## Unreleased
+
+### Added
+
+- `platen validate INPUT --draft FILE.png --page all` writes every page,
+  up to 20, side by side on one sheet with DRAFT across each: the
+  headers, footers and page numbers of a whole document in one look,
+  for none of the day's documents. The second line of stdout says which
+  pages and how many to a row, and with `--json` the draft's output has
+  `shown` and `columns`.
+
 ## [0.1.0] - 2026-12-08
 
 The first release: a command line for pdf.littleguy.dev, which draws

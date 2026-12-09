@@ -244,8 +244,9 @@ type Verdict struct {
 	Sheet    *Sheet    `json:"sheet"`
 	StandIns []StandIn `json:"stand_ins"`
 	// Draft is a page as a picture, marked DRAFT, when the request asked
-	// for one with `draft`: nil without it, when not Valid, and for a
-	// page the document does not have.
+	// for one with `draft`, or every page on one sheet for `"all"`: nil
+	// without it, when not Valid, for a page the document does not have,
+	// and for a sheet that fits the plan's pixels at no scale.
 	Draft *Draft `json:"draft"`
 	// Size and SHA256 are those of the file a render of the same body
 	// would answer, nil when it is not valid. With document.created_at
@@ -258,12 +259,20 @@ type Verdict struct {
 	Limits []RateLimit `json:"-"`
 }
 
-// Draft is one page of a document as a PNG with DRAFT written over it:
-// for looking at, and never the document.
+// Draft is one page of a document as a PNG with DRAFT written over it,
+// or every page so marked, side by side on one sheet: for looking at,
+// and never the document.
 type Draft struct {
 	PNG []byte `json:"png"`
-	// Page is the page it shows, from 1, and Width and Height its pixels.
-	Page   int     `json:"page"`
+	// Page is the page it shows, from 1, and a sheet's first; Width and
+	// Height are its pixels.
+	Page int `json:"page"`
+	// Pages is how many pages it shows, up to 20 for a sheet, and
+	// Columns how many of them a row has: 1 and 1 for one page.
+	Pages   int `json:"pages"`
+	Columns int `json:"columns"`
+	// Scale is the one it was drawn at: for a sheet, lowered from the
+	// one asked for until the whole of it fits the plan's pixels.
 	Scale  float64 `json:"scale"`
 	Width  int     `json:"width"`
 	Height int     `json:"height"`

@@ -83,8 +83,9 @@ Between the first command and the second, edit the files in `receipt/`:
 A validate makes nothing and counts toward no limit, so run it until it
 says `valid` with no warnings, then render once. To see a page before
 a document is spent, `platen validate receipt --draft look.png` writes
-one as a picture with DRAFT across it. Each warning is a line
-on stderr that says where, as a compiler's does:
+one as a picture with DRAFT across it, and `--page all` every page,
+side by side on one sheet. Each warning is a line on stderr that says
+where, as a compiler's does:
 
     warning field_missing receipt/template.html:26:69: the data has no receipt.cashir; nothing was printed for it
 
@@ -103,7 +104,7 @@ before them, as a template's own style sheet does.
 | Command | What it does |
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png` |
-| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page |
+| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
@@ -216,7 +217,9 @@ Ten fields are always there:
 `validate` adds the `bytes` and `sha256` of the file a render would
 write, the same from run to run when the document's date is set, so a
 template can be compared before and after a change with no document
-spent. `render` and `validate` add `sheet`, the paper the document is on
+spent. The output `--draft` wrote has `draft`, true, and `shown` and
+`columns`: how many pages the picture shows, and how many of them to a
+row. `render` and `validate` add `sheet`, the paper the document is on
 (`name`, `landscape`, `width_mm`, `height_mm`, and `default` when the
 document set no size), and `stand_ins` when a font it names is drawn by
 another (`named`, `family`).

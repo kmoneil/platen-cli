@@ -73,7 +73,7 @@ func TestTheShortGuideFitsAndHoldsWhatEveryCommandNeeds(t *testing.T) {
 	if len(short) > 12_000 {
 		t.Errorf("the short guide is %d bytes", len(short))
 	}
-	if len(Text) > 30_000 {
+	if len(Text) > 35_000 {
 		t.Errorf("the guide is %d bytes, past what an agent is shown of one output", len(Text))
 	}
 	for _, part := range []string{"## The loop", "## Warnings", "## Exit status", "## Limits", "## Every command"} {

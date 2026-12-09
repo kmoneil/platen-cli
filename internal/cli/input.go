@@ -96,14 +96,21 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 // pageOptions are the options that ask for one page as a picture.
 type pageOptions struct {
 	png   bool
-	page  optInt
+	page  optPage
 	scale optFloat
 }
 
-func bindPage(fs *flag.FlagSet) *pageOptions {
+// bindPage declares them on a command's options. drafts is whether the
+// command writes drafts, which is where `--page all` means something.
+func bindPage(fs *flag.FlagSet, drafts bool) *pageOptions {
 	o := &pageOptions{}
+	o.page.drafts = drafts
+	usage := "with a PNG, the page to draw, from 1 (`n`)"
+	if drafts {
+		usage = "with a PNG or --draft, the page to draw, from 1; with --draft, all is every page on one sheet (`n`)"
+	}
 	fs.BoolVar(&o.png, "png", false, "one page as a PNG picture, not the PDF")
-	fs.Var(&o.page, "page", "with a PNG, the page to draw, from 1 (`n`)")
+	fs.Var(&o.page, "page", usage)
 	fs.Var(&o.scale, "scale", "with a PNG, its pixels to a CSS pixel: 1 is 96 dpi, 0.25 a thumbnail (`s`)")
 	return o
 }
@@ -317,24 +324,46 @@ func (o *optBool) Set(s string) error {
 
 func (o *optBool) IsBoolFlag() bool { return true }
 
-// optInt is a whole number that may be left unset.
-type optInt struct{ v *int }
+// optPage is the page a picture shows, which may be left unset: a whole
+// number, or `all`, which only a draft takes (every page on one sheet).
+type optPage struct {
+	v   *int
+	all bool
+	// drafts is whether the command writes drafts, and so whether a
+	// value it cannot read is told of `all`.
+	drafts bool
+}
 
-func (o *optInt) String() string {
-	if o == nil || o.v == nil {
+func (o *optPage) String() string {
+	switch {
+	case o == nil:
+		return ""
+	case o.all:
+		return "all"
+	case o.v == nil:
 		return ""
 	}
 	return strconv.Itoa(*o.v)
 }
 
-func (o *optInt) Set(s string) error {
+func (o *optPage) Set(s string) error {
+	if s == "all" {
+		o.v, o.all = nil, true
+		return nil
+	}
 	n, err := strconv.Atoi(s)
+	if err != nil && o.drafts {
+		return errors.New("want a whole number, or all for a draft of every page")
+	}
 	if err != nil {
 		return errors.New("want a whole number")
 	}
-	o.v = &n
+	o.v, o.all = &n, false
 	return nil
 }
+
+// allIsADrafts is what to say of `--page all` where no draft is asked for.
+const allIsADrafts = "`--page all` is a draft's, every page on one sheet: `platen validate INPUT --draft FILE.png --page all`"
 
 // optFloat is a number that may be left unset.
 type optFloat struct{ v *float64 }

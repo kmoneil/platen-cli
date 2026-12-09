@@ -37,8 +37,9 @@ invoice.pdf
 3. `platen validate DIR` until it prints `valid` with no warnings. A
    validate makes nothing and spends none of the day's documents.
 4. `platen validate DIR --draft look.png` writes page 1 as a picture
-   with DRAFT over it (`--page 2` for another): open it and read it. It
-   spends none of the day either, so look whenever the layout moved.
+   with DRAFT over it (`--page 2` for another, `--page all` for every
+   page on one sheet): open it and read it. It spends none of the day
+   either, so look whenever the layout moved.
 5. `platen render DIR` once. It writes `DIR.pdf` in the working
    directory, or the file `-o` names, and prints the path.
 
@@ -227,7 +228,9 @@ document to know, returns nothing, and spends none of the day: only
 the minute's rate.
 
 `--draft FILE.png` also writes a page as a picture with DRAFT over it,
-to look at: `--page N` chooses it and `--scale S` its size.
+to look at: `--page N` chooses it and `--scale S` its size. `--page
+all` is every page, up to 20, on one sheet: a document's headers and
+page numbers in one look.
 
 stdout is one line:
 
@@ -575,7 +578,8 @@ the command worked or not. The exit status is the same as without it.
 
 - `platen` is the object's version, 1. `exit` is the exit status.
 - `outputs`: each file written. `page`, `width` and `height` are set
-  for a PNG. `sha256` is the hash of the bytes.
+  for a PNG. `sha256` is the hash of the bytes. A draft adds `draft`,
+  `shown` (the pages it shows) and `columns`.
 - `warnings`: `file`, `line` and `column` say where; `line` is null
   for one with no place, and `subject` says what it is about.
   `warnings_dropped` is how many more there were than the server
