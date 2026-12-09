@@ -15,6 +15,19 @@ notes, and will not publish a version without one (RELEASING.md).
   pages and how many to a row, and with `--json` the draft's output has
   `shown` and `columns`.
 
+### Changed on the server
+
+Both since 2026-12-09, whatever version of platen asks:
+
+- A PNG is written in the least form that holds its pixels, so the file
+  `render --png` writes is smaller, and its `sha256` and size moved
+  once; the pixels are the same. A PDF is byte for byte as before, so
+  what `platen test` holds still matches.
+- A `font-family` list is read only as far as its first family the
+  server has, and past that one only for a character it does not draw.
+  A name after it is no longer told as a stand-in or as a
+  `font_not_found` warning, so some documents have fewer of each.
+
 ## [0.1.0] - 2026-12-08
 
 The first release: a command line for pdf.littleguy.dev, which draws

@@ -492,9 +492,11 @@ The server has a few font families of its own (Inter, and metric
 matches for Arial, Times and Courier among them), so `font-family:
 sans-serif` or `Arial` draws with nothing sent and no `@font-face`.
 `platen capabilities fonts` lists them, with the names each answers
-to. A script none of them covers (Hindi, Thai) needs a font sent with
+to. A script none of them covers (Hindi, say) needs a font sent with
 the request, in a `@font-face` rule; a letter no font has is a
-`glyph_not_found` warning.
+`glyph_not_found` warning. A `font-family` list is read only as far as
+the first family the server has, or the next for a character that one
+lacks: a name past it is no stand-in and no `font_not_found`.
 
 ## When it fails: platen errors
 

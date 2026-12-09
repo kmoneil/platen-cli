@@ -160,10 +160,10 @@ func TestRenderOnePageAsAPicture(t *testing.T) {
 	if !bytes.HasPrefix(a.Bytes, []byte("\x89PNG\r\n\x1a\n")) {
 		t.Errorf("the bytes do not open as a PNG: % x", a.Bytes[:min(8, len(a.Bytes))])
 	}
-	if a.Format != "png" || a.Page != 1 || a.Pages != 1 || a.Width != 204 || a.Height != 264 || len(a.Bytes) != 1533 {
+	if a.Format != "png" || a.Page != 1 || a.Pages != 1 || a.Width != 204 || a.Height != 264 || len(a.Bytes) != 758 {
 		t.Errorf("answer: %s, page %d of %d, %dx%d, %d bytes", a.Format, a.Page, a.Pages, a.Width, a.Height, len(a.Bytes))
 	}
-	if a.SHA256 != "9df1c527b2c3b6c8aae417932a9ed61ade831948fdc68e4d95e6ca1945489df8" {
+	if a.SHA256 != "c997709be4b1f2984438a545fd23b6c4f3c4f0897d77152bfe6268067d860a15" {
 		t.Errorf("sha256 %s", a.SHA256)
 	}
 }

@@ -60,7 +60,7 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 		"errors":   {"  code              status  title\n", "  strict_failed     422     The document has warnings, and strict is set\n"},
 		// The plans are columns and their limits rows.
 		"plans": {"                  anonymous  free ", "  per_day         20         none ", "  price_usd       0          0 "},
-		"css":   {"  sections\n    pass  name ", "\n  kinds\n    keyword\n      verified inherit, initial, revert, revert-layer, unset\n", "    property\n      verified 581; open 60\n"},
+		"css":   {"  sections\n    pass  name ", "\n  kinds\n    keyword\n      verified inherit, initial, revert, revert-layer, unset\n", "    property\n      verified 584; open 57\n"},
 	} {
 		r := at(s).run(table, "capabilities", section)
 		if r.code != exitOK || r.stderr != "" {

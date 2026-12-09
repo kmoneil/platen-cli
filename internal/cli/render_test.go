@@ -251,7 +251,7 @@ func TestRenderOnePageAsAPicture(t *testing.T) {
 	s := serveRecordings(t, "render_png")
 	r := in(s, dir).run(table, "render", "invoice", "--png", "--page", "2", "--scale", "0.25", "-o", "page-2.png", "--json")
 	_, sum := recorded(t, "render_png")
-	want := `"outputs":[{"path":"page-2.png","format":"png","bytes":1533,"pages":1,"sha256":"` + sum + `","page":1,"width":204,"height":264}]`
+	want := `"outputs":[{"path":"page-2.png","format":"png","bytes":758,"pages":1,"sha256":"` + sum + `","page":1,"width":204,"height":264}]`
 	if r.code != exitOK || !strings.Contains(r.stdout, want) {
 		t.Errorf("exit %d:\n%s\nwant it to hold:\n%s", r.code, r.stdout, want)
 	}
