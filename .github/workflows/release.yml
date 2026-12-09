@@ -1,7 +1,8 @@
 # A tag is the release. Pushing v0.1.0 checks the tagged commit again,
 # builds platen for Linux, macOS and Windows on amd64 and arm64, and
 # publishes the six archives with their checksums and build provenance as
-# the GitHub release, the tag's section of CHANGELOG.md as its notes. None
+# the GitHub release, the tag's section of CHANGELOG.md as its notes, then
+# tells the Homebrew tap and the Scoop bucket (announce.yml). None
 # of it can be withdrawn once someone has fetched it, so nothing is trusted
 # from an earlier run: a tag can sit on a commit that never had a green one.
 # RELEASING.md has the steps around it.
@@ -134,3 +135,18 @@ jobs:
           # v0.2.0-rc.1 and the like are marked as prereleases.
           case $TAG in *-*) flags+=(--prerelease) ;; esac
           gh release create "$TAG" "${flags[@]}" dist/*.tar.gz dist/*.zip dist/checksums.txt
+
+  # Homebrew and Scoop: kmoneil/homebrew-tap and kmoneil/scoop-bucket move to
+  # the release themselves once told. After publish, and so never on a dry
+  # run, whose publish is skipped.
+  announce:
+    name: tell the tap and the bucket
+    needs: publish
+    # A prerelease is not something brew or scoop installs, and the bumps
+    # refuse one.
+    if: ${{ !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/announce.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      TAP_PLATEN: ${{ secrets.TAP_PLATEN }}

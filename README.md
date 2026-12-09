@@ -18,7 +18,26 @@ invoice.png
 
 ## Install
 
-Download the archive for your system from the
+With Homebrew, on macOS or Linux:
+
+```sh
+brew install kmoneil/tap/platen
+```
+
+With Scoop, on Windows:
+
+```powershell
+scoop bucket add kmoneil https://github.com/kmoneil/scoop-bucket
+scoop install kmoneil/platen
+```
+
+Each installs the agent skill too. Scoop writes it into
+`~\.agents\skills\platen` and `~\.claude\skills\platen`. Homebrew keeps
+it with the formula, since it writes nothing in your home directory, and
+`brew info platen` prints the lines that link it there once; every upgrade
+then brings the skill with the binary.
+
+Or download the archive for your system from the
 [latest release](https://github.com/kmoneil/platen-cli/releases/latest):
 Linux, macOS and Windows, each on amd64 and arm64. Each holds `platen`
 (`platen.exe` on Windows), the licence and this README. With the GitHub
@@ -44,8 +63,6 @@ Or with Go 1.26.11 or newer (an older Go fetches the one it needs):
 ```sh
 go install github.com/kmoneil/platen-cli/cmd/platen@latest
 ```
-
-Homebrew and Scoop are to come.
 
 ## The loop
 

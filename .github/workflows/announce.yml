@@ -1,0 +1,67 @@
+# Tells kmoneil/homebrew-tap and kmoneil/scoop-bucket that a release exists,
+# with a `platen-released` dispatch to each. Their bump-platen.yml
+# rewrites the formula or the manifest, checks every digest and its build
+# provenance, installs it (brew on macOS, Scoop on Windows) and only then moves
+# their main. release.yml runs this once a release is published; by hand, for
+# a release whose dispatch was missed or failed:
+#
+#   gh workflow run announce.yml -f tag=v0.1.0
+#
+# Run twice for one tag, the second does nothing there: the bump finds the
+# formula already pointing at it.
+name: announce
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      TAP_PLATEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release to announce, as v0.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # One job each, so that a red says which of the two was not told. By the
+  # time this runs the release is out and cannot be withdrawn, so a red here
+  # never means the release is bad: it means brew or scoop still installs the
+  # previous one, and the message says the command that fixes that.
+  tell:
+    name: tell ${{ matrix.repo }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [kmoneil/homebrew-tap, kmoneil/scoop-bucket]
+    steps:
+      - name: dispatch platen-released
+        env:
+          # Not github.token: that is scoped to this repository and cannot
+          # dispatch to another. TAP_PLATEN is a fine-grained token for the
+          # tap and the bucket alone, with Contents: read and write.
+          GH_TOKEN: ${{ secrets.TAP_PLATEN }}
+          REPO: ${{ matrix.repo }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          fix="  gh workflow run bump-platen.yml --repo ${REPO} -f tag=${TAG}"
+          if [ -z "$GH_TOKEN" ]; then
+            echo "TAP_PLATEN is not set, so ${REPO} was not told of ${TAG}." >&2
+            echo "To move it to ${TAG} by hand:" >&2
+            echo "$fix" >&2
+            exit 1
+          fi
+          if ! gh api "repos/${REPO}/dispatches" -f event_type=platen-released -f "client_payload[tag]=${TAG}"; then
+            echo "${REPO} refused the dispatch: TAP_PLATEN has to reach it with Contents: read and write." >&2
+            echo "To move it to ${TAG} by hand:" >&2
+            echo "$fix" >&2
+            exit 1
+          fi
+          echo "asked ${REPO} to bump platen to ${TAG}"

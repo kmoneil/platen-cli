@@ -86,8 +86,29 @@ $ platen_0.1.0_darwin_arm64/platen version
 A red release check does not unpublish anything: the release is out, and
 the red says what someone on that system meets. Fix it in a patch release.
 
-Homebrew and Scoop are not published yet; until they are, the archives
-and `go install` are the ways in.
+## Homebrew and Scoop
+
+Once the release is published, its `announce` job (`announce.yml`) sends
+`platen-released` to kmoneil/homebrew-tap and kmoneil/scoop-bucket. Each
+runs its `bump-platen.yml`: it rewrites `platen.rb` or `bucket/platen.json`,
+re-derives every digest from the archive it downloads, checks each
+archive's build provenance against this repository's `release.yml`,
+installs the result (brew on macOS, Scoop on Windows) and checks that it
+says the tag, and only then moves its `main`. A pre-release is not
+announced, and a bump never moves either one back to an older tag.
+
+The dispatch needs the `TAP_PLATEN` secret here: a fine-grained token for
+the tap and the bucket alone, with Contents: read and write. Without it,
+or if it is refused, `announce` goes red with the command that does the
+same by hand:
+
+```console
+$ gh workflow run announce.yml -f tag=v0.1.0
+$ gh workflow run bump-platen.yml --repo kmoneil/homebrew-tap -f tag=v0.1.0
+```
+
+A red `announce` does not mean the release is bad. It means `brew install`
+or `scoop install` still gets the previous one.
 
 ## What ships
 
