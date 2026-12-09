@@ -850,7 +850,7 @@ func TestMistakesInTheFlagsAreUsage(t *testing.T) {
 		{"-", "{}", Options{Data: "-"}, "stdin can be read once, and both INPUT and --data ask for it"},
 		{"a.html", "{}", Options{Data: "-", CSS: "-"}, "stdin can be read once, and both --data and --css ask for it"},
 		// One data file: only render takes a directory of them.
-		{"a.html", "", Options{Data: "t"}, "--data t is a directory: give one data file; `platen render` takes a directory of them, and makes a document for each"},
+		{"a.html", "", Options{Data: "t"}, "--data t is a directory: give one data file; `platen render` and `platen validate` take a directory of them, a document each"},
 	}
 	for _, c := range cases {
 		_, e := build(t, root, c.stdin, c.input, c.opt)

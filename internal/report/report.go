@@ -169,16 +169,24 @@ type Input struct {
 	Warnings []Warning `json:"warnings"`
 	// Error is why it was not made, null when it was.
 	Error *Error `json:"error"`
+	// Pages and Sheet are a valid verdict's, in a validate of several:
+	// how many pages the document would have, and the sheet its first is
+	// on. Left out of a render's row.
+	Pages *int   `json:"pages,omitempty"`
+	Sheet *Sheet `json:"sheet,omitempty"`
 }
 
 // What became of an input of a render of several.
 const (
 	// ResultMade: the document was written.
 	ResultMade = "made"
+	// ResultValid: validate's, for a document a render would make.
+	ResultValid = "valid"
 	// ResultUnchanged: --changed found its document newer than every
 	// file it is made from, and nothing was asked.
 	ResultUnchanged = "unchanged"
-	// ResultFailed: it was not made; Error says why.
+	// ResultFailed: it was not made, or validate found it would not be;
+	// Error says why.
 	ResultFailed = "failed"
 	// ResultNotAsked: the run stopped before it, and the server was never
 	// asked for it.

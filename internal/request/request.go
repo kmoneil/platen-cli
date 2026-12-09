@@ -483,7 +483,7 @@ func (b *builder) flags(opt Options) error {
 	}
 	if opt.Data != "" {
 		if st, err := os.Stat(b.resolve(opt.Data)); opt.Data != "-" && err == nil && st.IsDir() {
-			return usage(fmt.Sprintf("--data %s is a directory: give one data file; `platen render` takes a directory of them, and makes a document for each", opt.Data))
+			return usage(fmt.Sprintf("--data %s is a directory: give one data file; `platen render` and `platen validate` take a directory of them, a document each", opt.Data))
 		}
 		data, shown, err := b.read(opt.Data, "--data")
 		if err != nil {

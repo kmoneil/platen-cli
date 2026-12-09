@@ -66,10 +66,6 @@ func renderSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page 
 	if bad != nil {
 		return *bad
 	}
-	each := "inputs"
-	if s.data != "" {
-		each = "documents"
-	}
 	switch {
 	case out != "" && len(docs) > 1:
 		return inv.usagef("-o names the file of one input, and %d were given: write several into a directory with -d DIR", len(docs))
@@ -77,18 +73,14 @@ func renderSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page 
 		return inv.usagef("-o and -d both say where the document goes: give one")
 	case out != "":
 		return inv.usagef("--changed compares the document named after its input with the input's files: leave out -o, and give -d DIR for another directory")
-	case s.jobs < 1 || s.jobs > maxJobs:
-		return inv.usagef("--jobs is how many documents to ask for at once, from 1 to %d", maxJobs)
 	case page.page.all:
 		return inv.usagef("%s", allIsADrafts)
-	case len(docs) > 1 && (in.data == "-" || in.css == "-" || in.cssLast == "-"):
-		return inv.usagef("stdin can be read once, and %d %s would each read it: give the file by its name", len(docs), each)
+	}
+	if bad := s.mistaken(inv, in, docs, "render it by itself, with -o"); bad != nil {
+		return *bad
 	}
 	seen := map[string]string{}
 	for _, p := range docs {
-		if p.from == "-" {
-			return inv.usagef("stdin (-) is an input alone: render it by itself, with -o")
-		}
 		// In lower case: on macOS and Windows, a.pdf and A.pdf are one file.
 		key := strings.ToLower(stem(inv, p.input))
 		if first, ok := seen[key]; ok {
@@ -106,15 +98,70 @@ func renderSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page 
 		}
 	}
 	run := &batchRun{ctx: ctx, inv: inv, c: c, in: in, page: page, s: s, pace: newPacer(inv.Env)}
-	run.plans = make([]planned, len(docs))
+	return run.start(docs)
+}
+
+// validateSeveral is validate with several inputs, or one under --data
+// DIR: a verdict for each, paced as render's run is, with no file
+// written and none of the day spent, so it is not counted first.
+func validateSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page *pageOptions, net *netOptions, draft string, s several) report.Report {
+	docs, bad := documentsOf(inv, "", s)
+	if bad != nil {
+		return *bad
+	}
+	switch {
+	case draft != "":
+		return inv.usagef("--draft writes one picture, of one document: give one INPUT, and --data one file")
+	case page.page.all:
+		return inv.usagef("%s", allIsADrafts)
+	case !page.png && (page.page.v != nil || page.scale.v != nil):
+		return inv.usagef("--page and --scale are for one page as a picture: add --png to check what `render --png` would make of each")
+	}
+	if bad := s.mistaken(inv, in, docs, "check it by itself"); bad != nil {
+		return *bad
+	}
+	c, rep := net.client(inv)
+	if rep != nil {
+		return *rep
+	}
+	run := &batchRun{ctx: ctx, inv: inv, c: c, in: in, page: page, s: s, pace: newPacer(inv.Env), check: true}
+	return run.start(docs)
+}
+
+// mistaken is what is wrong, for render and validate alike, with how a
+// run of several was asked for, nil for nothing. alone is what to do
+// with stdin as an INPUT.
+func (s several) mistaken(inv *Invocation, in *inputOptions, docs []planned, alone string) *report.Report {
+	each := "inputs"
+	if s.data != "" {
+		each = "documents"
+	}
+	var bad report.Report
+	switch {
+	case s.jobs < 1 || s.jobs > maxJobs:
+		bad = inv.usagef("--jobs is how many documents to ask for at once, from 1 to %d", maxJobs)
+	case len(docs) > 1 && (in.data == "-" || in.css == "-" || in.cssLast == "-"):
+		bad = inv.usagef("stdin can be read once, and %d %s would each read it: give the file by its name", len(docs), each)
+	case slices.ContainsFunc(docs, func(p planned) bool { return p.from == "-" }):
+		bad = inv.usagef("stdin (-) is an input alone: %s", alone)
+	default:
+		return nil
+	}
+	return &bad
+}
+
+// start plans each document, which stops at a mistake in how the run was
+// asked for before anything is sent, and asks for them.
+func (r *batchRun) start(docs []planned) report.Report {
+	r.plans = make([]planned, len(docs))
 	for i, doc := range docs {
-		p, bad := run.plan(doc)
+		p, bad := r.plan(doc)
 		if bad != nil {
 			return *bad
 		}
-		run.plans[i] = p
+		r.plans[i] = p
 	}
-	return run.all()
+	return r.all()
 }
 
 // documentsOf is the documents a render of several makes, named and not
@@ -163,7 +210,8 @@ func documentsOf(inv *Invocation, out string, s several) ([]planned, *report.Rep
 	return docs, nil
 }
 
-// batchRun is a render of several as its workers share it.
+// batchRun is a render of several, or a validate of several, as its
+// workers share it.
 type batchRun struct {
 	ctx  context.Context
 	inv  *Invocation
@@ -172,6 +220,8 @@ type batchRun struct {
 	page *pageOptions
 	s    several
 	pace *pacer
+	// check is validate's run: a verdict for each, and no document.
+	check bool
 
 	plans []planned
 	// rows and made are each input's, each written by the one worker
@@ -207,6 +257,14 @@ func (r *batchRun) plan(p planned) (planned, *report.Report) {
 			return p, rep
 		}
 		p.failed = rep
+		return p, nil
+	}
+	if r.check {
+		// No file: the format is what the verdict is of.
+		p.dest.format = "pdf"
+		if r.page.png || asksForPNG(body) {
+			p.dest.format = "png"
+		}
 		return p, nil
 	}
 	dest, why := destinationOf(sub, p.input, "", r.page, asksForPNG(body))
@@ -315,7 +373,9 @@ func (r *batchRun) all() report.Report {
 		}
 	}
 	r.heedTheServer()
-	if len(ask) > 1 {
+	// A validation spends none of the day, so validate's run is not
+	// counted against it.
+	if len(ask) > 1 && !r.check {
 		short := r.count(ask)
 		for _, i := range short {
 			todo = without(todo, i)
@@ -482,10 +542,13 @@ func (r *batchRun) one(i int) {
 		w.Input = p.input
 		row.Warnings = append(row.Warnings, w)
 	}
-	if rep.Exit == exitcode.OK || rep.Exit == exitcode.Warnings {
-		row.Result, row.Output = report.ResultMade, p.dest.path
-	} else {
+	switch {
+	case rep.Exit != exitcode.OK && rep.Exit != exitcode.Warnings:
 		row.Result, row.Error = report.ResultFailed, rep.Error
+	case r.check:
+		row.Result, row.Pages, row.Sheet = report.ResultValid, rep.Pages, rep.Sheet
+	default:
+		row.Result, row.Output = report.ResultMade, p.dest.path
 	}
 	r.rows[i], r.made[i] = row, rep
 	if row.Result == report.ResultFailed && (r.s.failFast || stopsTheRun(row)) {
@@ -510,7 +573,12 @@ func (r *batchRun) ask(p planned, send func() bool) (report.Report, bool) {
 		r.pace.done()
 		return report.Report{}, false
 	}
-	rep := render(r.ctx, sub, r.c, p.from, body, p.dest)
+	var rep report.Report
+	if r.check {
+		rep = validate(r.ctx, sub, r.c, p.from, body)
+	} else {
+		rep = render(r.ctx, sub, r.c, p.from, body, p.dest)
+	}
 	r.pace.done()
 	rep.Notes = append(sub.notes, rep.Notes...)
 	return rep, true
@@ -530,13 +598,17 @@ func (r *batchRun) skipped(i int) bool {
 	if r.s.failFast && !stopsTheRun(*stop) {
 		why = "--fail-fast stopped the run at " + at
 	}
+	again := "run it again once that is fixed: --changed skips each document already made"
+	if r.check {
+		again = "run it again once that is fixed"
+	}
 	r.rows[i] = report.Input{
 		Input: r.plans[i].input, Result: report.ResultNotAsked, Exit: stop.Exit, Warnings: []report.Warning{},
 		Error: &report.Error{
 			Code:   report.CodeNotAsked,
 			Title:  "Not asked for",
 			Detail: why,
-			Hint:   "run it again once that is fixed: --changed skips each document already made",
+			Hint:   again,
 		},
 	}
 	return true
@@ -604,6 +676,11 @@ func (r *batchRun) report() report.Report {
 	for i, row := range r.rows {
 		codes[i] = row.Exit
 		gather(&rep, row, r.made[i])
+		if r.made[i].Valid != nil {
+			// A verdict, valid or not, is a line of validate's stdout, as
+			// validate of one writes it, after whose it is.
+			text.WriteString(row.Input + ": " + r.made[i].Text)
+		}
 		switch row.Result {
 		case report.ResultMade:
 			text.WriteString(row.Output + "\n")
@@ -642,7 +719,13 @@ func (r *batchRun) report() report.Report {
 func gather(rep *report.Report, row report.Input, made report.Report) {
 	rep.Warnings = append(rep.Warnings, row.Warnings...)
 	rep.WarningsDropped += made.WarningsDropped
-	rep.Notes = append(rep.Notes, made.Notes...)
+	for _, n := range made.Notes {
+		// Of one template drawn over many data files, a note of its fonts
+		// is the same for each: it is said once.
+		if !slices.Contains(rep.Notes, n) {
+			rep.Notes = append(rep.Notes, n)
+		}
+	}
 	for _, h := range made.Hints {
 		// A hint is about one input, and need not name it.
 		rep.Hints = append(rep.Hints, row.Input+": "+h)

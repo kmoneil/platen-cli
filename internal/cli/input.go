@@ -60,6 +60,18 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	return o
 }
 
+// dataDir is --data when it names a directory, of whose files render and
+// validate make a document each; "" otherwise.
+func (o *inputOptions) dataDir(inv *Invocation) string {
+	if o.data == "" || o.data == "-" {
+		return ""
+	}
+	if st, err := os.Stat(inv.path(o.data)); err != nil || !st.IsDir() {
+		return ""
+	}
+	return o.data
+}
+
 // body reads INPUT as the options say and returns the request it makes,
 // or the report of why it could not be made, in which case nothing has
 // been sent.

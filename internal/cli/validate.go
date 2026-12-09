@@ -19,7 +19,7 @@ import (
 var validateCommand = Command{
 	Name:    "validate",
 	Summary: "say what a render would be, warnings and all, with nothing made",
-	Args:    "INPUT",
+	Args:    "INPUT...",
 	Help: "Sends INPUT to the server, which says whether a render would make a\n" +
 		"document, of how many pages, and with which warnings. Nothing is made\n" +
 		"and none of the day's documents is spent: only the minute's rate. It is\n" +
@@ -51,7 +51,15 @@ var validateCommand = Command{
 		"`@page { size: ... }` gets. Each warning is a line on stderr, as a\n" +
 		"compiler writes one: `warning CODE FILE:LINE:COLUMN: MESSAGE`. The exit\n" +
 		"is the one render would give: 0, 4 with warnings, and otherwise that of\n" +
-		"what is wrong, said on stderr with its file, line and column.",
+		"what is wrong, said on stderr with its file, line and column.\n" +
+		"\n" +
+		"Several INPUTs, or --data DIR (one document for each .json file in DIR,\n" +
+		"as render takes it), are checked each, a line of stdout each after its\n" +
+		"name: `customers/acme.json: valid, 1 page, letter (default)`. It is the\n" +
+		"free look at a set before render spends the day on it. The run keeps\n" +
+		"to the server's pace, the exit is the worst, --fail-fast stops at the\n" +
+		"first that is not valid, and --jobs asks for up to 4 at once. With\n" +
+		"--json, `inputs` has a row for each. --draft is for one document.",
 	Bind: bindValidate,
 }
 
@@ -59,8 +67,15 @@ func bindValidate(fs *flag.FlagSet) Run {
 	in := bindInput(fs)
 	page := bindPage(fs, true)
 	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size, and --page all is every page on one sheet")
+	var s several
+	fs.IntVar(&s.jobs, "jobs", 1, "with several inputs, how many to ask for at once, up to 4 (`n`)")
+	fs.BoolVar(&s.failFast, "fail-fast", false, "with several inputs, stop at the first that is not valid")
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
+		s.data = in.dataDir(inv)
+		if len(inv.Args) > 1 || (len(inv.Args) == 1 && s.data != "") {
+			return validateSeveral(ctx, inv, in, page, net, *draft, s)
+		}
 		input, bad := oneInput(inv, "the template to check")
 		if bad != nil {
 			return *bad

@@ -82,9 +82,7 @@ func bindRender(fs *flag.FlagSet) Run {
 	page := bindPage(fs, false)
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
-		if st, err := os.Stat(inv.path(in.data)); in.data != "" && in.data != "-" && err == nil && st.IsDir() {
-			s.data = in.data
-		}
+		s.data = in.dataDir(inv)
 		if len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.dir != "" || s.changed || s.data != "")) {
 			return renderSeveral(ctx, inv, in, page, net, *out, s)
 		}

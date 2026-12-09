@@ -128,7 +128,8 @@ input. `platen help COMMAND` lists a command's options.
 - `platen render INPUT...`: make the PDF; `--png` for one page as a
   picture; several inputs with `-d DIR`, paced; one template over a
   directory of data files with `--data DIR`.
-- `platen validate INPUT`: what a render would be, nothing made.
+- `platen validate INPUT...`: what a render would be, nothing made;
+  several inputs, or `--data DIR`, a verdict each.
 - `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
 - `platen unpack REQUEST -d DIR`: a JSON request as files to edit.
@@ -194,8 +195,8 @@ to 4; 1 is 96 dpi, 0.25 a thumbnail).
 The options that go over any input and replace that part of it:
 
 - `--data FILE`: the template's data, a JSON object. `--data march.json`
-  draws the same template with other data. `--data DIR` is render's: a
-  document for each data file in DIR (below).
+  draws the same template with other data. `--data DIR`, for render and
+  validate: a document for each data file in DIR (below).
 - `--css FILE`: a style sheet, read before the document's own styles,
   which win a tie. `--css-last FILE` goes after them and wins: print
   rules over a page not to be edited.
@@ -256,7 +257,8 @@ of several as above, and each row, warning and failure names its data
 file (`warning field_missing statement/template.html:4:9 in
 customers/globex.json: ...`). Keep the data out of the template
 directory, or in its `samples/`, since every other file in it is sent
-with each document.
+with each document. `platen validate statement/ --data customers/`
+checks each first, for none of the day.
 
 ## Check a template: platen validate
 
@@ -298,6 +300,13 @@ $ echo $?
 The page count is worth reading: a plan has a limit of pages, and
 `--page N` past the last is refused. With `--strict`, a document with
 a warning is `not valid` (exit 5).
+
+Several inputs, or `--data DIR` as render takes it, are checked each:
+a set before render spends the day on it. stdout is a verdict line
+each after its input's name (`customers/acme.json: valid, 1 page,
+letter (default)`), the run keeps to the server's pace, and the exit
+is the worst. `--fail-fast` and `--jobs N` are render's; `--draft` is
+for one document.
 
 ## Start from an example: platen examples
 
@@ -645,7 +654,9 @@ the command worked or not. The exit status is the same as without it.
 - render of several adds `inputs`, a row each: its `input`, its
   `result` (`made`, `unchanged`, `failed`, `not_asked`), the `exit` it
   would have alone, its `output`, its `warnings` and its `error`. Each
-  of `outputs` and `warnings` then has `input` too.
+  of `outputs` and `warnings` then has `input` too. validate of several
+  has the same rows, with `result` `valid` (with `pages` and `sheet`),
+  `failed` for one that is not, or `not_asked`.
 
 Branch on `exit` and on `error.code`; show `error.detail`.
 

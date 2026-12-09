@@ -104,7 +104,7 @@ before them, as a template's own style sheet does.
 | Command | What it does |
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png`; several inputs into `-d DIR` |
-| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet |
+| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet; several inputs, or `--data DIR`, a verdict each |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
@@ -174,7 +174,9 @@ platen render statement/ --data customers/ -d out   # out/acme.pdf, out/globex.p
 
 Each row, warning and failure names its data file. Keep the data out of
 the template directory, or in its `samples/`, since every other file in
-a template directory is sent with each document.
+a template directory is sent with each document. `platen validate` takes
+the same inputs, several or `--data DIR`, and checks each for none of the
+day: a set's dry run before render spends it.
 
 ## In CI
 

@@ -41,9 +41,10 @@ type limited struct {
 	day     int
 	refused int
 	paths   []string
-	// rendered is the body of each render asked for, in the order asked.
-	rendered []string
-	slept    []time.Duration
+	// rendered and validated are the body of each render and each
+	// validation asked for, in the order asked.
+	rendered, validated []string
+	slept               []time.Duration
 }
 
 func serveLimited(t *testing.T, burst int, every time.Duration, day int) *limited {
@@ -80,6 +81,14 @@ func serveLimited(t *testing.T, burst int, every time.Duration, day int) *limite
 		}
 		s.tokens--
 		if r.URL.Path == "/v1/validate" {
+			s.validated = append(s.validated, string(body))
+			for key, answer := range s.fails {
+				if strings.HasPrefix(answer, "validate_") && bytes.Contains(body, []byte(key)) {
+					header()
+					apitest.Load(t, answer).Write(w)
+					return
+				}
+			}
 			header()
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(verdict.Body)
@@ -512,10 +521,10 @@ func TestADataDirectoryIsRefusedWhereItCannotGo(t *testing.T) {
 			"--data empty has no .json file in it to draw statement with"},
 		{[]string{"render", "statement", "--data", "customers", "--css", "-"},
 			"stdin can be read once, and 2 documents would each read it"},
-		{[]string{"validate", "statement", "--data", "customers"},
-			"--data customers is a directory: give one data file; `platen render` takes a directory of them, and makes a document for each"},
+		{[]string{"validate", "statement", "other.html", "--data", "customers"},
+			"--data customers draws one INPUT once for each .json file in it, and 2 were given: statement other.html"},
 		{[]string{"pack", "statement", "--data", "customers"},
-			"--data customers is a directory: give one data file"},
+			"--data customers is a directory: give one data file; `platen render` and `platen validate` take a directory of them, a document each"},
 	} {
 		s := serveLimited(t, 10, time.Second, 40)
 		r := s.run(dir, c.args...)
@@ -569,6 +578,132 @@ func TestChangedOverADataDirectory(t *testing.T) {
 		touch(change, old)
 		for _, doc := range []string{"out/acme.pdf", "out/globex.pdf"} {
 			touch(doc, later.Add(-time.Minute))
+		}
+	}
+}
+
+// The done line of t74: validate of several inputs says each one's
+// verdict, a line each, paced as render's run is, and spends none of the
+// day: no validation first to count it, and no render.
+func TestValidateOfSeveralInputsSaysEachVerdict(t *testing.T) {
+	tree, names := documents(7)
+	dir := files(t, tree)
+	s := serveLimited(t, 5, 6*time.Second, 40)
+	r := s.run(dir, append([]string{"validate"}, names...)...)
+	var want strings.Builder
+	for _, name := range names {
+		want.WriteString(name + ": valid, 1 page, letter (default)\n")
+	}
+	// The day's count is render's to say, which spends it.
+	said := "platen validate: keeping to the server's pace: the next document is asked for in 6 s, and so on\n"
+	if r.code != exitOK || r.stdout != want.String() || r.stderr != said {
+		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s\nwant:\n%s%s", r.code, r.stdout, r.stderr, want.String(), said)
+	}
+	if s.refused != 0 || len(s.validated) != 7 || len(s.rendered) != 0 || s.day != 40 {
+		t.Errorf("%d refused, %d validated, %d rendered, %d of the day left", s.refused, len(s.validated), len(s.rendered), s.day)
+	}
+
+	// --json: a row each, with its pages and sheet, and no file.
+	s = serveLimited(t, 10, time.Second, 40)
+	r = s.run(dir, "validate", "d01.html", "d02.html", "--json")
+	var rep struct {
+		Exit   int `json:"exit"`
+		Inputs []struct {
+			Input, Result, Output string
+			Exit                  int
+			Pages                 int
+			Sheet                 *struct{ Name string }
+		} `json:"inputs"`
+		Outputs []json.RawMessage `json:"outputs"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &rep); err != nil || r.stderr != "" {
+		t.Fatalf("%v\n%s\n%s", err, r.stdout, r.stderr)
+	}
+	if rep.Exit != 0 || len(rep.Inputs) != 2 || len(rep.Outputs) != 0 {
+		t.Fatalf("%s", r.stdout)
+	}
+	for _, row := range rep.Inputs {
+		if row.Result != "valid" || row.Exit != 0 || row.Output != "" || row.Pages != 1 || row.Sheet == nil || row.Sheet.Name != "letter" {
+			t.Errorf("row %+v", row)
+		}
+	}
+}
+
+// One input's verdict is its own: a template that is not valid is its
+// row's failure, said on stderr as validate of one says it, and the rest
+// are checked; the exit is the worst.
+func TestValidateOfSeveralSaysWhichIsNotValid(t *testing.T) {
+	dir := files(t, map[string]string{"a.html": "<p>a</p>", "b.html": "<p>{% if x %}</p>", "c.html": "<h1>{{ invoice.numbr }}</h1>"})
+	s := serveLimited(t, 10, time.Second, 40)
+	s.fails = map[string]string{"{% if x %}": "validate_invalid", "invoice.numbr": "validate_warnings"}
+	r := s.run(dir, "validate", "a.html", "b.html", "c.html", "missing.html")
+	wantOut := "a.html: valid, 1 page, letter (default)\n" +
+		"b.html: not valid: The template is not valid Liquid (template_invalid)\n" +
+		"c.html: valid, 1 page, letter (default), 2 warnings\n"
+	if r.code != exitcode.MalformedInput.Int() || r.stdout != wantOut {
+		t.Errorf("exit %d\nstdout:\n%s\nwant:\n%s", r.code, r.stdout, wantOut)
+	}
+	for _, part := range []string{
+		"warning field_missing c.html:1:16: ",
+		"warning resource_not_found logo.png in c.html: ",
+		"platen validate: The template is not valid Liquid: ",
+		"at b.html:2:10\n",
+		"platen validate: The input could not be read: missing.html: no such file or directory (unreadable_input)\n",
+	} {
+		if !strings.Contains(r.stderr, part) {
+			t.Errorf("stderr lacks %q:\n%s", part, r.stderr)
+		}
+	}
+	if len(s.validated) != 3 {
+		t.Errorf("validated %d", len(s.validated))
+	}
+
+	// --fail-fast stops at the first that is not valid.
+	s = serveLimited(t, 10, time.Second, 40)
+	s.fails = map[string]string{"{% if x %}": "validate_invalid"}
+	r = s.run(dir, "validate", "a.html", "b.html", "c.html", "--fail-fast")
+	if r.code != exitcode.MalformedInput.Int() || len(s.validated) != 2 ||
+		!strings.Contains(r.stderr, "1 input not asked for (c.html): --fail-fast stopped the run at b.html") {
+		t.Errorf("exit %d, validated %d\n%s", r.code, len(s.validated), r.stderr)
+	}
+}
+
+// A month's statements checked before a document is spent: validate takes
+// --data DIR as render does, each request with its own data.
+func TestValidateOverEachDataFileOfADirectory(t *testing.T) {
+	dir := files(t, statements())
+	s := serveLimited(t, 10, time.Second, 40)
+	s.fails = map[string]string{"Globex": "validate_warnings"}
+	r := s.run(dir, "validate", "statement", "--data", "customers")
+	acme, globex := filepath.Join("customers", "acme.json"), filepath.Join("customers", "globex.json")
+	wantOut := acme + ": valid, 1 page, letter (default)\n" + globex + ": valid, 1 page, letter (default), 2 warnings\n"
+	if r.code != exitcode.Warnings.Int() || r.stdout != wantOut ||
+		!strings.Contains(r.stderr, "warning field_missing "+filepath.Join("statement", "template.html")+":1:16 in "+globex+": ") {
+		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+	if len(s.validated) != 2 || !strings.Contains(s.validated[0], "Acme") || !strings.Contains(s.validated[1], "Globex") {
+		t.Errorf("validated %q", s.validated)
+	}
+}
+
+// What validate of several cannot do is said before anything is sent.
+func TestValidateOfSeveralRefusesWhatItCannotDo(t *testing.T) {
+	tree, names := documents(2)
+	dir := files(t, tree)
+	for _, c := range []struct {
+		args []string
+		says string
+	}{
+		{append([]string{"validate", "--draft", "look.png"}, names...), "--draft writes one picture, of one document: give one INPUT, and --data one file"},
+		{append([]string{"validate", "--page", "2"}, names...), "--page and --scale are for one page as a picture: add --png to check what `render --png` would make of each"},
+		{append([]string{"validate", "--data", "-"}, names...), "stdin can be read once, and 2 inputs would each read it"},
+		{[]string{"validate", "d01.html", "-"}, "stdin (-) is an input alone: check it by itself"},
+		{append([]string{"validate", "--jobs", "5"}, names...), "--jobs is how many "},
+	} {
+		s := serveLimited(t, 10, time.Second, 40)
+		r := s.run(dir, c.args...)
+		if r.code != exitcode.Usage.Int() || !strings.Contains(r.stderr, c.says) || len(s.paths) != 0 {
+			t.Errorf("%v: exit %d, asked %v\nstderr: %s\nwant: %s", c.args, r.code, s.paths, r.stderr, c.says)
 		}
 	}
 }

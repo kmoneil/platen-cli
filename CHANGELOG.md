@@ -42,6 +42,13 @@ notes, and will not publish a version without one (RELEASING.md).
   paced and counted as above, and each row, warning and failure names
   its data file. Elsewhere `--data` still takes one file, and says so
   when given a directory.
+- `platen validate` takes several inputs, or `--data DIR`, as render
+  does, and says each one's verdict on a line of its own after its
+  name: the set's dry run, for none of the day's documents, before a
+  render spends them. It keeps to the server's pace, the exit is the
+  worst, and it takes `--fail-fast` and `--jobs`. With `--json`,
+  `inputs` has a row for each, whose `result` is `valid` (with `pages`
+  and `sheet`), `failed` or `not_asked`.
 
 ### Changed
 
