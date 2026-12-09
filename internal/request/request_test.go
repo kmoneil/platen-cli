@@ -828,7 +828,6 @@ func TestWhatCannotBeReadIsSaidInOneText(t *testing.T) {
 		{"nope/", Options{}, "nope/: no such file or directory"},
 		{"a.html", Options{Data: "nope.json"}, "nope.json: no such file or directory"},
 		{"a.html", Options{CSS: "t"}, "t: is a directory"},
-		{"a.html", Options{Data: "t"}, "t: is a directory"},
 		{"t", Options{}, "t/style.css: is a directory"},
 	}
 	for _, c := range cases {
@@ -850,6 +849,8 @@ func TestMistakesInTheFlagsAreUsage(t *testing.T) {
 		{"t", "", Options{As: "html"}, "--as says what a file or stdin is, and t is a directory"},
 		{"-", "{}", Options{Data: "-"}, "stdin can be read once, and both INPUT and --data ask for it"},
 		{"a.html", "{}", Options{Data: "-", CSS: "-"}, "stdin can be read once, and both --data and --css ask for it"},
+		// One data file: only render takes a directory of them.
+		{"a.html", "", Options{Data: "t"}, "--data t is a directory: give one data file; `platen render` takes a directory of them, and makes a document for each"},
 	}
 	for _, c := range cases {
 		_, e := build(t, root, c.stdin, c.input, c.opt)

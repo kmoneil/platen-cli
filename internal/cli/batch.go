@@ -37,27 +37,42 @@ type several struct {
 	// changed skips an input whose document is newer than every file it
 	// is made from.
 	changed bool
+	// data is --data when it names a directory: the one INPUT is drawn
+	// once for each data file in it. "" otherwise.
+	data string
 }
 
-// planned is one input of a render of several before anything is sent:
-// where its document goes, and whether there is anything to ask.
+// planned is one document of a render of several before anything is
+// sent: what it is made from, where it goes, and whether there is
+// anything to ask.
 type planned struct {
-	input string
-	dest  destination
+	// input is what its row, its warnings and its failure name, and what
+	// the document is named after: the INPUT, or under --data DIR its data
+	// file. from is the INPUT it is drawn from, and data its own data file
+	// under --data DIR, "" otherwise.
+	input, from, data string
+	dest              destination
 	// unchanged is --changed's verdict; failed is why the input could not
 	// be read, nil when it could.
 	unchanged bool
 	failed    *report.Report
 }
 
-// renderSeveral is render with several inputs, or one under -d or
-// --changed. What is wrong with how they were asked for is said before
-// anything is sent, and so is what cannot be read.
+// renderSeveral is render with several inputs, or one under -d, --changed
+// or --data DIR. What is wrong with how they were asked for is said
+// before anything is sent, and so is what cannot be read.
 func renderSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page *pageOptions, net *netOptions, out string, s several) report.Report {
-	inputs := inv.Args
+	docs, bad := documentsOf(inv, out, s)
+	if bad != nil {
+		return *bad
+	}
+	each := "inputs"
+	if s.data != "" {
+		each = "documents"
+	}
 	switch {
-	case out != "" && len(inputs) > 1:
-		return inv.usagef("-o names the file of one input, and %d were given: write several into a directory with -d DIR", len(inputs))
+	case out != "" && len(docs) > 1:
+		return inv.usagef("-o names the file of one input, and %d were given: write several into a directory with -d DIR", len(docs))
 	case out != "" && s.dir != "":
 		return inv.usagef("-o and -d both say where the document goes: give one")
 	case out != "":
@@ -66,20 +81,20 @@ func renderSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page 
 		return inv.usagef("--jobs is how many documents to ask for at once, from 1 to %d", maxJobs)
 	case page.page.all:
 		return inv.usagef("%s", allIsADrafts)
-	case len(inputs) > 1 && (in.data == "-" || in.css == "-" || in.cssLast == "-"):
-		return inv.usagef("stdin can be read once, and %d inputs would each read it: give the file by its name", len(inputs))
+	case len(docs) > 1 && (in.data == "-" || in.css == "-" || in.cssLast == "-"):
+		return inv.usagef("stdin can be read once, and %d %s would each read it: give the file by its name", len(docs), each)
 	}
 	seen := map[string]string{}
-	for _, input := range inputs {
-		if input == "-" {
+	for _, p := range docs {
+		if p.from == "-" {
 			return inv.usagef("stdin (-) is an input alone: render it by itself, with -o")
 		}
 		// In lower case: on macOS and Windows, a.pdf and A.pdf are one file.
-		key := strings.ToLower(stem(inv, input))
+		key := strings.ToLower(stem(inv, p.input))
 		if first, ok := seen[key]; ok {
-			return inv.usagef("%s and %s would both be written as %s: render them in two runs with -d, or rename one", first, input, stem(inv, input))
+			return inv.usagef("%s and %s would both be written as %s: render them in two runs with -d, or rename one", first, p.input, stem(inv, p.input))
 		}
-		seen[key] = input
+		seen[key] = p.input
 	}
 	c, rep := net.client(inv)
 	if rep != nil {
@@ -91,15 +106,61 @@ func renderSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page 
 		}
 	}
 	run := &batchRun{ctx: ctx, inv: inv, c: c, in: in, page: page, s: s, pace: newPacer(inv.Env)}
-	run.plans = make([]planned, len(inputs))
-	for i, input := range inputs {
-		p, bad := run.plan(input)
+	run.plans = make([]planned, len(docs))
+	for i, doc := range docs {
+		p, bad := run.plan(doc)
 		if bad != nil {
 			return *bad
 		}
 		run.plans[i] = p
 	}
 	return run.all()
+}
+
+// documentsOf is the documents a render of several makes, named and not
+// yet read: one for each INPUT, or under --data DIR one for each data
+// file in DIR, each drawn from the one INPUT.
+func documentsOf(inv *Invocation, out string, s several) ([]planned, *report.Report) {
+	if s.data == "" {
+		docs := make([]planned, len(inv.Args))
+		for i, input := range inv.Args {
+			docs[i] = planned{input: input, from: input}
+		}
+		return docs, nil
+	}
+	input, why := inv.Args[0], ""
+	switch {
+	case len(inv.Args) > 1:
+		why = fmt.Sprintf("--data %s draws one INPUT once for each .json file in it, and %d were given: %s", s.data, len(inv.Args), strings.Join(inv.Args, " "))
+	case input == "-":
+		why = fmt.Sprintf("stdin can be read once, and --data %s draws INPUT once for each .json file in it: give the template by its name", s.data)
+	case out != "":
+		why = fmt.Sprintf("-o names the file of one document, and --data %s makes one for each .json file in it: write them into a directory with -d DIR", s.data)
+	}
+	if why != "" {
+		bad := inv.usagef("%s", why)
+		return nil, &bad
+	}
+	entries, err := os.ReadDir(inv.path(s.data))
+	if err != nil {
+		return nil, &report.Report{Exit: exitcode.File, Error: &report.Error{
+			Code: report.CodeUnreadableInput, Title: "The input could not be read", Detail: err.Error(), Hint: "nothing was sent to the server",
+		}}
+	}
+	var docs []planned
+	for _, e := range entries {
+		// A dot file is an editor's or the system's, and a directory may
+		// hold last month's: neither is a document of this run.
+		if name := e.Name(); !e.IsDir() && !strings.HasPrefix(name, ".") && strings.EqualFold(filepath.Ext(name), ".json") {
+			file := filepath.Join(s.data, name)
+			docs = append(docs, planned{input: file, from: input, data: file})
+		}
+	}
+	if len(docs) == 0 {
+		bad := inv.usagef("--data %s has no .json file in it to draw %s with", s.data, input)
+		return nil, &bad
+	}
+	return docs, nil
 }
 
 // batchRun is a render of several as its workers share it.
@@ -134,14 +195,13 @@ func (r *batchRun) own() *Invocation {
 	return &sub
 }
 
-// plan reads one input far enough to say where its document goes and
-// whether --changed passes it by. The report is a mistake in how the run
-// was asked for, which stops it before anything is sent; an input that
-// cannot be read is its own row's failure.
-func (r *batchRun) plan(input string) (planned, *report.Report) {
-	p := planned{input: input}
+// plan reads one document's input far enough to say where the document
+// goes and whether --changed passes it by. The report is a mistake in how
+// the run was asked for, which stops it before anything is sent; an input
+// that cannot be read is its own row's failure.
+func (r *batchRun) plan(p planned) (planned, *report.Report) {
 	sub := r.own()
-	body, rep := r.in.body(sub, input)
+	body, rep := r.body(sub, p)
 	if rep != nil {
 		if rep.Exit == exitcode.Usage {
 			return p, rep
@@ -149,7 +209,7 @@ func (r *batchRun) plan(input string) (planned, *report.Report) {
 		p.failed = rep
 		return p, nil
 	}
-	dest, why := destinationOf(sub, input, "", r.page, asksForPNG(body))
+	dest, why := destinationOf(sub, p.input, "", r.page, asksForPNG(body))
 	if why != "" {
 		bad := r.inv.usagef("%s", why)
 		return p, &bad
@@ -157,26 +217,41 @@ func (r *batchRun) plan(input string) (planned, *report.Report) {
 	if r.s.dir != "" {
 		dest.path = filepath.Join(r.s.dir, dest.path)
 	}
-	if overInput(r.inv, input, dest.path) {
+	if overInput(r.inv, p.input, dest.path) || overInput(r.inv, p.from, dest.path) {
 		bad := r.inv.usagef("the document would be written over its own input, %s: name another directory with -d", dest.path)
 		return p, &bad
 	}
 	p.dest = dest
-	p.unchanged = r.s.changed && r.newer(dest.path, input, body)
+	p.unchanged = r.s.changed && r.newer(p, body)
 	return p, nil
 }
 
-// newer is whether the document at path is there and no older than any
-// file it is made from: the input, or every file under it; what
-// platen.json's shared names; and each file an option names.
-func (r *batchRun) newer(path, input string, body *request.Body) bool {
-	doc, err := os.Stat(r.inv.path(path))
+// body is the request of document p: its INPUT read as the options say,
+// with its own data file under --data DIR.
+func (r *batchRun) body(inv *Invocation, p planned) (*request.Body, *report.Report) {
+	in := *r.in
+	if p.data != "" {
+		in.data = p.data
+	}
+	return in.body(inv, p.from)
+}
+
+// newer is whether document p is there and no older than any file it is
+// made from: the input, or every file under it; what platen.json's shared
+// names; its own data file under --data DIR; and each file an option
+// names.
+func (r *batchRun) newer(p planned, body *request.Body) bool {
+	doc, err := os.Stat(r.inv.path(p.dest.path))
 	if err != nil || doc.IsDir() {
 		return false
 	}
-	from := []string{r.inv.path(input)}
+	from := []string{r.inv.path(p.from)}
 	from = append(from, body.Shared...)
-	for _, name := range []string{r.in.data, r.in.css, r.in.cssLast} {
+	data := r.in.data
+	if p.data != "" {
+		data = p.data
+	}
+	for _, name := range []string{data, r.in.css, r.in.cssLast} {
 		if name != "" && name != "-" {
 			from = append(from, r.inv.path(name))
 		}
@@ -187,7 +262,7 @@ func (r *batchRun) newer(path, input string, body *request.Body) bool {
 		}
 		from = append(from, r.inv.path(spec))
 	}
-	docAt, _ := filepath.Abs(r.inv.path(path))
+	docAt, _ := filepath.Abs(r.inv.path(p.dest.path))
 	for _, root := range from {
 		if !noneNewer(root, docAt, doc.ModTime()) {
 			return false
@@ -282,8 +357,7 @@ func without(list []int, i int) []int {
 // one, since a part of a set is rarely wanted and would spend what is
 // left, or under --partial the last ones.
 func (r *batchRun) count(ask []int) (short []int) {
-	p := r.plans[ask[0]]
-	body, rep := r.in.body(r.own(), p.input)
+	body, rep := r.body(r.own(), r.plans[ask[0]])
 	if rep != nil {
 		return nil
 	}
@@ -424,7 +498,7 @@ func (r *batchRun) one(i int) {
 // sent.
 func (r *batchRun) ask(p planned, send func() bool) (report.Report, bool) {
 	sub := r.own()
-	body, bad := r.in.body(sub, p.input)
+	body, bad := r.body(sub, p)
 	if bad != nil {
 		return *bad, true
 	}
@@ -436,7 +510,7 @@ func (r *batchRun) ask(p planned, send func() bool) (report.Report, bool) {
 		r.pace.done()
 		return report.Report{}, false
 	}
-	rep := render(r.ctx, sub, r.c, p.input, body, p.dest)
+	rep := render(r.ctx, sub, r.c, p.from, body, p.dest)
 	r.pace.done()
 	rep.Notes = append(sub.notes, rep.Notes...)
 	return rep, true

@@ -276,6 +276,10 @@ func TestEveryCommandTheGuideShowsDoesWhatItSays(t *testing.T) {
 		"docs/logo.png":        "L",
 		"broken/template.html": "<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>",
 		"broken/data.json":     "{}",
+		// One template over a directory of data files.
+		"statement/template.html": "<p>{{ name }}</p>",
+		"customers/acme.json":     `{"name": "Acme"}`,
+		"customers/globex.json":   `{"name": "Globex"}`,
 	})
 	w := &world{env: map[string]string{api.EnvBaseURL: serveTheGuide(t)}, dir: dir, cache: t.TempDir()}
 	if n := runConsole(t, "the guide", skill.Text, w); n < 15 {

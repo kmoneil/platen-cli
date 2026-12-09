@@ -227,6 +227,34 @@ func TestTextOfWarningsIsOneLineEach(t *testing.T) {
 	}
 }
 
+// Of several inputs, a warning whose place is in another input's file
+// says whose it is: one template drawn over each of a directory of data
+// files has the template's place in every one. A place in the input's
+// own file, or in a file under its directory, says it already.
+func TestAWarningPlacedOutsideItsInputSaysWhoseItIs(t *testing.T) {
+	w := Warning{Code: "field_missing", Message: "m", File: "statement/template.html", Line: at(1), Column: at(16)}
+	for input, want := range map[string]string{
+		"customers/acme.json":     "warning field_missing statement/template.html:1:16 in customers/acme.json: m",
+		"statement":               "warning field_missing statement/template.html:1:16: m",
+		"statement/":              "warning field_missing statement/template.html:1:16: m",
+		"./statement":             "warning field_missing statement/template.html:1:16: m",
+		"statement/template.html": "warning field_missing statement/template.html:1:16: m",
+		"state":                   "warning field_missing statement/template.html:1:16 in state: m",
+		"":                        "warning field_missing statement/template.html:1:16: m",
+	} {
+		w.Input = input
+		if got := WarningLine(w); got != want {
+			t.Errorf("input %q:\n got %s\nwant %s", input, got, want)
+		}
+	}
+	// A request's document has the place html, which is no file: the
+	// input is said.
+	w.File, w.Input = "html", "march.json"
+	if got := WarningLine(w); got != "warning field_missing html:1:16 in march.json: m" {
+		t.Errorf("a request's: %s", got)
+	}
+}
+
 // No command hides a warning: the ones the server counted and did not
 // list are said too.
 func TestTextSaysHowManyWarningsWereNotListed(t *testing.T) {

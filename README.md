@@ -164,6 +164,18 @@ a row for each input in `inputs`. `--fail-fast` stops at the first
 failure, `--changed` passes by an input whose document is newer than
 every file it is made from, and `--jobs` asks for up to four at once.
 
+One template over many data files is one command too: each `.json` file
+in the directory `--data` names is the data of one document, named after
+it.
+
+```sh
+platen render statement/ --data customers/ -d out   # out/acme.pdf, out/globex.pdf, ...
+```
+
+Each row, warning and failure names its data file. Keep the data out of
+the template directory, or in its `samples/`, since every other file in
+a template directory is sent with each document.
+
 ## In CI
 
 `platen test` checks that each template directory still makes the

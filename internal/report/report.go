@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"path"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -512,18 +514,34 @@ func WarningLine(w Warning) string {
 		head += " " + oneLine(w.Code)
 	}
 	where := place(w.File, w.Line, w.Column)
-	if where == "" {
+	switch {
+	case where == "":
 		where = oneLine(w.Subject)
 		if w.Input != "" {
 			// One with no place names no file, so of several inputs it
 			// says whose it is.
 			where = strings.TrimSpace(where + " in " + oneLine(w.Input))
 		}
+	case w.Input != "" && !within(w.File, w.Input):
+		// A place in a file that is not its input's says whose it is too:
+		// one template drawn over several data files has the template's
+		// place in every one.
+		where += " in " + oneLine(w.Input)
 	}
 	if where != "" {
 		head += " " + where
 	}
 	return head + ": " + oneLine(w.Message)
+}
+
+// within is whether file is input itself or a file under it, as their
+// paths were given: a place that says already whose it is.
+func within(file, input string) bool {
+	f, in := path.Clean(filepath.ToSlash(file)), path.Clean(filepath.ToSlash(input))
+	if in == "." {
+		return f != ".." && !strings.HasPrefix(f, "../") && !path.IsAbs(f)
+	}
+	return f == in || strings.HasPrefix(f, in+"/")
 }
 
 // place is FILE:LINE:COLUMN, with as much of it as there is: the file

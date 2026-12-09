@@ -126,7 +126,8 @@ on stderr (`platen skill json`). Options may stand before or after the
 input. `platen help COMMAND` lists a command's options.
 
 - `platen render INPUT...`: make the PDF; `--png` for one page as a
-  picture; several inputs with `-d DIR`, paced.
+  picture; several inputs with `-d DIR`, paced; one template over a
+  directory of data files with `--data DIR`.
 - `platen validate INPUT`: what a render would be, nothing made.
 - `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
@@ -193,7 +194,8 @@ to 4; 1 is 96 dpi, 0.25 a thumbnail).
 The options that go over any input and replace that part of it:
 
 - `--data FILE`: the template's data, a JSON object. `--data march.json`
-  draws the same template with other data.
+  draws the same template with other data. `--data DIR` is render's: a
+  document for each data file in DIR (below).
 - `--css FILE`: a style sheet, read before the document's own styles,
   which win a tie. `--css-last FILE` goes after them and wins: print
   rules over a page not to be edited.
@@ -238,6 +240,23 @@ so none is refused for coming too fast, and waits where it must.
 - `--changed` passes by an input whose document is newer than every
   file it is made from: run again and only what changed is made.
 - `--jobs N` asks for up to 4 at once.
+
+One template over many data files, a month's statements, is one
+command, with no loop and no packing of your own:
+
+```console
+$ platen render statement/ --data customers/ -d out
+out/acme.pdf
+out/globex.pdf
+```
+
+Each `.json` file in `customers/` is the data of one document, named
+after it; a dot file and a directory there are passed by. It is a run
+of several as above, and each row, warning and failure names its data
+file (`warning field_missing statement/template.html:4:9 in
+customers/globex.json: ...`). Keep the data out of the template
+directory, or in its `samples/`, since every other file in it is sent
+with each document.
 
 ## Check a template: platen validate
 

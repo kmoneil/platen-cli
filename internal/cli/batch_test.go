@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -40,7 +41,9 @@ type limited struct {
 	day     int
 	refused int
 	paths   []string
-	slept   []time.Duration
+	// rendered is the body of each render asked for, in the order asked.
+	rendered []string
+	slept    []time.Duration
 }
 
 func serveLimited(t *testing.T, burst int, every time.Duration, day int) *limited {
@@ -82,6 +85,7 @@ func serveLimited(t *testing.T, burst int, every time.Duration, day int) *limite
 			_, _ = w.Write(verdict.Body)
 			return
 		}
+		s.rendered = append(s.rendered, string(body))
 		for key, answer := range s.fails {
 			if bytes.Contains(body, []byte(key)) {
 				header()
@@ -415,5 +419,156 @@ func TestChangedMakesOnlyWhatChanged(t *testing.T) {
 	r := s.run(dir, "render", "a", "b", "c.html", "-d", "out", "--changed", "--css", "print.css")
 	if r.code != exitOK || r.stdout != "" || r.stderr != "note: 3 inputs unchanged since their documents were written, and not asked for: a b c.html\n" {
 		t.Errorf("%+v", r)
+	}
+}
+
+// statements is a template and a directory of data files for it, with
+// what a directory of them also holds that is not a customer's data.
+func statements() map[string]string {
+	return map[string]string{
+		"statement/template.html": "<p>{{ name }}</p>", "statement/data.json": `{"name":"Sample"}`,
+		"customers/acme.json": `{"name":"Acme"}`, "customers/globex.json": `{"name":"Globex"}`,
+		"customers/notes.txt": "not data", "customers/.draft.json": `{"name":"Hidden"}`,
+		"customers/old/initech.json": `{"name":"Initech"}`,
+	}
+}
+
+// The done line of t72: one template drawn over each data file of a
+// directory, a document each named after its data file, each request
+// with its own data, paced as any run of several is.
+func TestOneTemplateOverEachDataFileOfADirectory(t *testing.T) {
+	dir := files(t, statements())
+	s := serveLimited(t, 10, time.Second, 40)
+	r := s.run(dir, "render", "statement/", "--data", "customers/", "-d", "out", "--json")
+	rep := rows(t, r)
+	var got []string
+	for _, row := range rep.Inputs {
+		got = append(got, filepath.ToSlash(row.Input)+" "+row.Result+" "+filepath.ToSlash(row.Output))
+	}
+	want := "customers/acme.json made out/acme.pdf, customers/globex.json made out/globex.pdf"
+	if r.code != exitOK || strings.Join(got, ", ") != want || len(rep.Outputs) != 2 || filepath.ToSlash(rep.Outputs[1].Input) != "customers/globex.json" {
+		t.Fatalf("exit %d, rows %s\nwant %s\n%s", r.code, strings.Join(got, ", "), want, r.stdout)
+	}
+	if got := listing(t, filepath.Join(dir, "out")); got != "acme.pdf globex.pdf" {
+		t.Errorf("written: %s", got)
+	}
+	// One validate to learn the limits, then a render for each data file,
+	// each with its own data and never the directory's sample.
+	if strings.Join(s.paths, " ") != "/v1/validate /v1/render /v1/render" || len(s.rendered) != 2 ||
+		!strings.Contains(s.rendered[0], "Acme") || !strings.Contains(s.rendered[1], "Globex") ||
+		strings.Contains(strings.Join(s.rendered, ""), "Sample") {
+		t.Errorf("asked %v with %q", s.paths, s.rendered)
+	}
+
+	// As text: each path, and a warning placed in the template says whose
+	// data it is of.
+	s = serveLimited(t, 10, time.Second, 40)
+	s.fails = map[string]string{"Globex": "render_warnings"}
+	r = s.run(dir, "render", "statement", "--data", "customers", "-d", "out2")
+	if r.code != exitcode.Warnings.Int() || r.stdout != filepath.Join("out2", "acme.pdf")+"\n"+filepath.Join("out2", "globex.pdf")+"\n" ||
+		!strings.Contains(r.stderr, "warning field_missing "+filepath.Join("statement", "template.html")+":1:16 in "+filepath.Join("customers", "globex.json")+": ") ||
+		!strings.Contains(r.stderr, "warning resource_not_found logo.png in "+filepath.Join("customers", "globex.json")+": ") {
+		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+
+	// A data file that is no JSON object fails its own row, and the rest
+	// are made.
+	tree := statements()
+	tree["customers/broken.json"] = "[1, 2]"
+	dir = files(t, tree)
+	s = serveLimited(t, 10, time.Second, 40)
+	r = s.run(dir, "render", "statement", "--data", "customers", "--json")
+	rep = rows(t, r)
+	got = got[:0]
+	for _, row := range rep.Inputs {
+		got = append(got, fmt.Sprintf("%s %s %d", filepath.ToSlash(row.Input), row.Result, row.Exit))
+	}
+	want = "customers/acme.json made 0, customers/broken.json failed 3, customers/globex.json made 0"
+	if strings.Join(got, ", ") != want || r.code != exitcode.MalformedInput.Int() || len(s.rendered) != 2 {
+		t.Errorf("exit %d, rows %s\nwant %s", r.code, strings.Join(got, ", "), want)
+	}
+	if got := strings.Fields(listing(t, dir)); !slices.Contains(got, "acme.pdf") || !slices.Contains(got, "globex.pdf") || slices.Contains(got, "broken.pdf") {
+		t.Errorf("on disk: %s", got)
+	}
+}
+
+// What --data DIR cannot be asked with is said before anything is sent.
+func TestADataDirectoryIsRefusedWhereItCannotGo(t *testing.T) {
+	tree := statements()
+	tree["other.html"] = "<p>{{ name }}</p>"
+	tree["empty/notes.txt"] = "no data here"
+	dir := files(t, tree)
+	for _, c := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"render", "statement", "other.html", "--data", "customers"},
+			"--data customers draws one INPUT once for each .json file in it, and 2 were given: statement other.html"},
+		{[]string{"render", "statement", "--data", "customers", "-o", "a.pdf"},
+			"-o names the file of one document, and --data customers makes one for each .json file in it: write them into a directory with -d DIR"},
+		{[]string{"render", "-", "--data", "customers"},
+			"stdin can be read once, and --data customers draws INPUT once for each .json file in it: give the template by its name"},
+		{[]string{"render", "statement", "--data", "empty"},
+			"--data empty has no .json file in it to draw statement with"},
+		{[]string{"render", "statement", "--data", "customers", "--css", "-"},
+			"stdin can be read once, and 2 documents would each read it"},
+		{[]string{"validate", "statement", "--data", "customers"},
+			"--data customers is a directory: give one data file; `platen render` takes a directory of them, and makes a document for each"},
+		{[]string{"pack", "statement", "--data", "customers"},
+			"--data customers is a directory: give one data file"},
+	} {
+		s := serveLimited(t, 10, time.Second, 40)
+		r := s.run(dir, c.args...)
+		if r.code != exitcode.Usage.Int() || !strings.Contains(r.stderr, c.says) || len(s.paths) != 0 {
+			t.Errorf("%v: exit %d, asked %v\nstderr: %s\nwant: %s", c.args, r.code, s.paths, r.stderr, c.says)
+		}
+	}
+}
+
+// --changed over a data directory: a document is made again when its own
+// data file changed, or the template did, and not for another's data.
+func TestChangedOverADataDirectory(t *testing.T) {
+	dir := files(t, statements())
+	old := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	touch := func(name string, at time.Time) {
+		t.Helper()
+		if err := os.Chtimes(filepath.Join(dir, filepath.FromSlash(name)), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range strings.Fields(listing(t, dir)) {
+		touch(name, old)
+	}
+	render := func() []string {
+		s := serveLimited(t, 10, time.Second, 40)
+		r := s.run(dir, "render", "statement", "--data", "customers", "-d", "out", "--changed", "--json")
+		var made []string
+		for _, row := range rows(t, r).Inputs {
+			if row.Result == "made" {
+				made = append(made, filepath.ToSlash(row.Input))
+			}
+		}
+		return made
+	}
+	if made := render(); strings.Join(made, " ") != "customers/acme.json customers/globex.json" {
+		t.Fatalf("the first run made %v", made)
+	}
+	if made := render(); len(made) != 0 {
+		t.Errorf("with nothing changed, made %v", made)
+	}
+	later := time.Now().Add(time.Hour)
+	for change, want := range map[string]string{
+		"customers/acme.json":     "customers/acme.json",
+		"customers/notes.txt":     "",
+		"statement/template.html": "customers/acme.json customers/globex.json",
+	} {
+		touch(change, later)
+		if made := render(); strings.Join(made, " ") != want {
+			t.Errorf("after %s changed, made %v, want %q", change, made, want)
+		}
+		touch(change, old)
+		for _, doc := range []string{"out/acme.pdf", "out/globex.pdf"} {
+			touch(doc, later.Add(-time.Minute))
+		}
 	}
 }

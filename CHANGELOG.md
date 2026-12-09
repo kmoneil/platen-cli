@@ -35,6 +35,20 @@ notes, and will not publish a version without one (RELEASING.md).
   `--jobs N` asks for up to four at once. With `--json`, `inputs` has a
   row for each input, and each of `outputs` and `warnings` says which
   input it is of.
+- `platen render TEMPLATE --data DIR` draws one template once for each
+  `.json` file in DIR, a document each named after its data file:
+  `platen render statement/ --data customers/ -d out` writes
+  `out/acme.pdf` from `customers/acme.json`. It is a run of several,
+  paced and counted as above, and each row, warning and failure names
+  its data file. Elsewhere `--data` still takes one file, and says so
+  when given a directory.
+
+### Changed
+
+- Of several inputs, a warning whose place is in a file that is not
+  its input's own (a template drawn over another input's data, a
+  request's `html`) says whose it is: `warning field_missing
+  statement/template.html:4:9 in customers/globex.json: ...`.
 
 ### Changed on the server
 

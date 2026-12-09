@@ -59,7 +59,14 @@ var renderCommand = Command{
 		"rest.\n" +
 		"--changed passes by an input whose document is newer than every file\n" +
 		"it is made from, so a second run makes only what changed. With --json,\n" +
-		"`inputs` has a row for each.",
+		"`inputs` has a row for each.\n" +
+		"\n" +
+		"--data DIR draws the one INPUT once for each .json file in DIR, as a\n" +
+		"run of several: `platen render statement/ --data customers/ -d out`\n" +
+		"writes out/acme.pdf with customers/acme.json as its data. A dot file\n" +
+		"and a directory in DIR are passed by. Each row, warning and failure\n" +
+		"names its data file. Keep DIR out of a template directory, or in its\n" +
+		"samples/, since every other file in one is sent with each document.",
 	Bind: bindRender,
 }
 
@@ -75,7 +82,10 @@ func bindRender(fs *flag.FlagSet) Run {
 	page := bindPage(fs, false)
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
-		if len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.dir != "" || s.changed)) {
+		if st, err := os.Stat(inv.path(in.data)); in.data != "" && in.data != "-" && err == nil && st.IsDir() {
+			s.data = in.data
+		}
+		if len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.dir != "" || s.changed || s.data != "")) {
 			return renderSeveral(ctx, inv, in, page, net, *out, s)
 		}
 		input, bad := oneInput(inv, "the template to draw")
