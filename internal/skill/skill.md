@@ -565,6 +565,7 @@ A warning never stops a document. Each code, and what to change:
 | field_missing | the template prints a field the data does not have; fix the name, or the data |
 | filter_failed | a filter could not work on its value (`money` of a word); nothing was printed |
 | filter_note | a filter has something to say of its value; the message says what |
+| url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value. The `link_refused` or `resource_not_found` with it is the same one |
 | resource_not_found | the document asks for a file that was not sent; add it |
 | resource_refused | a URL outside the request, never fetched; send the file |
 | font_not_found | a `font-family` the server does not have and no file gives; send the font, or name one it has |

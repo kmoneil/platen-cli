@@ -36,6 +36,20 @@ notes, and will not publish a version without one (RELEASING.md).
   row for each input, and each of `outputs` and `warnings` says which
   input it is of.
 
+### Changed on the server
+
+Since 2026-12-09, whatever version of platen asks:
+
+- A value printed at the start of an `href` or `src` whose scheme is
+  not http, https, mailto or tel (or `data:`, for an image) is printed
+  as `#`, with a new warning, `url_refused`, at its line and column. The
+  `#` brings the warning it always did with it: `link_refused` for a
+  link, `resource_not_found` for an image. `platen skill errors` has
+  the row.
+- Two locales, `th` and `lo`. In `th` a date in the locale's way
+  (`date: format: "long"`) has the Buddhist era's year; a strftime
+  format is Gregorian in every locale.
+
 ## [0.1.1] - 2026-12-09
 
 ### Added
