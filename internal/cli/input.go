@@ -251,7 +251,10 @@ func (inv *Invocation) sendFile(name, path string) string {
 // request did not carry, when a file of that name is on disk where the
 // document would look: beside the document, or in the template directory.
 func besideHint(inv *Invocation, input string, body *request.Body, subject string) string {
-	if input == "-" || subject == "" || strings.ContainsAny(subject, `\:`) || strings.HasPrefix(subject, "/") {
+	// No file of a request can be named with `?` or `#` (platen's
+	// nameFits): such a subject is an address that names none, as
+	// `<img src="#">`, which is what a refused value prints.
+	if input == "-" || subject == "" || strings.ContainsAny(subject, `\:?#`) || strings.HasPrefix(subject, "/") {
 		return ""
 	}
 	for _, part := range strings.Split(subject, "/") {

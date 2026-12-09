@@ -399,10 +399,18 @@ func TestRenderHints(t *testing.T) {
 	}
 	// A subject that is no name of a file beside the document is not
 	// looked for on disk at all.
-	for _, subject := range []string{"../secret.png", "/etc/passwd", `C:\x.png`, "a//b", ""} {
+	for _, subject := range []string{"../secret.png", "/etc/passwd", `C:\x.png`, "a//b", "", "#", "#top", "?x", "?"} {
 		if h := besideHint(&Invocation{}, "a.html", nil, subject); h != "" {
 			t.Errorf("subject %q: %q", subject, h)
 		}
+	}
+	// An address that names no file (`<img src="#">`, which is what a
+	// refused value prints) is the subject as it is written, and no
+	// request's file can have such a name (platen t153): a file that has
+	// one on disk is not it.
+	dir = files(t, map[string]string{"a.html": "<img src=\"#\">", "#": "not an image"})
+	if h := besideHint(&Invocation{Env: Env{Dir: dir}}, "a.html", &request.Body{Shape: request.Document}, "#"); h != "" {
+		t.Errorf("a hint for #: %q", h)
 	}
 
 	// A name as long as a file's may be, 255 bytes, which the server
