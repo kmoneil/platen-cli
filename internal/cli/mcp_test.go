@@ -568,6 +568,9 @@ var notToolArgs = map[string]string{
 	"css-last": "it is no field of the request, which is what the site's tools copy: the sheet goes in the html, as its last <style>",
 	"timeout":  "the one who starts the server sets how long it waits",
 	"no-retry": "the one who starts the server sets whether it asks again",
+	// A call makes one document: an agent that wants several calls again.
+	"d": "a call makes one document", "jobs": "a call makes one document",
+	"fail-fast": "a call makes one document", "changed": "a call makes one document",
 }
 
 // The tools' arguments and the options of render and validate are held

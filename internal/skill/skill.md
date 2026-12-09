@@ -125,7 +125,8 @@ Every command takes `--json`, for one JSON object on stdout and nothing
 on stderr (`platen skill json`). Options may stand before or after the
 input. `platen help COMMAND` lists a command's options.
 
-- `platen render INPUT`: make the PDF; `--png` for one page as a picture.
+- `platen render INPUT...`: make the PDF; `--png` for one page as a
+  picture; several inputs with `-d DIR`, paced.
 - `platen validate INPUT`: what a render would be, nothing made.
 - `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
@@ -220,6 +221,22 @@ $ echo $?
 What the input gets wrong that needs no server (JSON that does not
 parse, a file that is not UTF-8, a path that leaves the directory) is
 said with its file, line and column, and nothing is sent.
+
+Several inputs make a document each, named after its input, in the
+working directory or in `-d DIR`: `platen render invoices/*/ -d out`.
+Use this, not a loop of your own: the run keeps to the server's pace,
+so none is refused for coming too fast, and waits where it must.
+
+- The options go over every input. stdout is each path written.
+- One that fails does not stop the rest, and the exit is the worst, so
+  0 and 4 still say every document was written. `--fail-fast` stops at
+  the first. The limit, the key or the server out of reach stops the
+  run, and the rest are `not asked for`.
+- Before the first it asks what is left of the day. With fewer left
+  than inputs, the last ones are not asked for and are named (exit 7).
+- `--changed` passes by an input whose document is newer than every
+  file it is made from: run again and only what changed is made.
+- `--jobs N` asks for up to 4 at once.
 
 ## Check a template: platen validate
 
@@ -604,6 +621,10 @@ the command worked or not. The exit status is the same as without it.
   directory each: its `input`, its `result`, the `drawn` and the `held`
   document (`sha256`, `pages`, `renderer`, or null), its `picture`, and
   its `error`.
+- render of several adds `inputs`, a row each: its `input`, its
+  `result` (`made`, `unchanged`, `failed`, `not_asked`), the `exit` it
+  would have alone, its `output`, its `warnings` and its `error`. Each
+  of `outputs` and `warnings` then has `input` too.
 
 Branch on `exit` and on `error.code`; show `error.detail`.
 

@@ -93,6 +93,10 @@ type Report struct {
 	// Tests is `test`'s: each template directory, in the order given.
 	Tests []Test `json:"tests,omitempty"`
 
+	// Inputs is `render`'s when it is given several inputs, or -d: a row
+	// for each, in the order given. Left out of a render of one.
+	Inputs []Input `json:"inputs,omitempty"`
+
 	// Guide is `skill`'s: the part of the guide that was asked for.
 	Guide string `json:"guide,omitempty"`
 	// Installed is where `skill --install` wrote the skill.
@@ -142,7 +146,42 @@ type Output struct {
 	// sheet `--page all` asks for. Left out of what is not a draft.
 	Shown   int `json:"shown,omitempty"`
 	Columns int `json:"columns,omitempty"`
+	// Input is the input the file was made from, in a render of several;
+	// left out of a render of one.
+	Input string `json:"input,omitempty"`
 }
+
+// Input is one input of a render of several, as it went.
+type Input struct {
+	// Input is the input as it was given.
+	Input string `json:"input"`
+	// Result is one of the Result constants.
+	Result string `json:"result"`
+	// Exit is what a render of this input alone would have exited with;
+	// for one not asked for, the exit of the input the run stopped at.
+	Exit exitcode.Code `json:"exit"`
+	// Output is the file written, or for one unchanged the file that is
+	// there; "" when there is none.
+	Output string `json:"output"`
+	// Warnings is this input's own. Never null.
+	Warnings []Warning `json:"warnings"`
+	// Error is why it was not made, null when it was.
+	Error *Error `json:"error"`
+}
+
+// What became of an input of a render of several.
+const (
+	// ResultMade: the document was written.
+	ResultMade = "made"
+	// ResultUnchanged: --changed found its document newer than every
+	// file it is made from, and nothing was asked.
+	ResultUnchanged = "unchanged"
+	// ResultFailed: it was not made; Error says why.
+	ResultFailed = "failed"
+	// ResultNotAsked: the run stopped before it, and the server was never
+	// asked for it.
+	ResultNotAsked = "not_asked"
+)
 
 // Warning is one thing the server found in the document. Code, Message,
 // Subject, Line and Column are the server's own; File is added here.
@@ -160,6 +199,9 @@ type Warning struct {
 	// no place in the source.
 	Line   *int `json:"line"`
 	Column *int `json:"column"`
+	// Input is the input the warning is of, in a render of several; left
+	// out of a render of one.
+	Input string `json:"input,omitempty"`
 }
 
 // Sheet is the paper a page is on, as the PDF has it.
@@ -254,6 +296,11 @@ const (
 	// CodeBadAnswer: something came back, and it was not the server's
 	// answer (a proxy's error page, a redirect).
 	CodeBadAnswer = "bad_answer"
+	// CodeNotAsked: an input of a render of several that the run stopped
+	// before. CodeTooFewLeft: fewer documents are left of the day, or the
+	// month, than the run would make.
+	CodeNotAsked   = "not_asked"
+	CodeTooFewLeft = "too_few_left"
 	// CodeMalformedInput: the input is text that can be read, and is not
 	// the shape it must be: data that is a list and not an object, a key
 	// platen.json does not have.
@@ -467,6 +514,11 @@ func WarningLine(w Warning) string {
 	where := place(w.File, w.Line, w.Column)
 	if where == "" {
 		where = oneLine(w.Subject)
+		if w.Input != "" {
+			// One with no place names no file, so of several inputs it
+			// says whose it is.
+			where = strings.TrimSpace(where + " in " + oneLine(w.Input))
+		}
 	}
 	if where != "" {
 		head += " " + where
@@ -503,6 +555,8 @@ func place(file string, line, column *int) string {
 //
 // A usage error is its detail alone, since its title and code would say
 // only that it is one.
+func ErrorLines(command string, e *Error) string { return errorLines(command, e) }
+
 func errorLines(command string, e *Error) string {
 	var b strings.Builder
 	b.WriteString("platen")

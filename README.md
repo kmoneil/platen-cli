@@ -103,7 +103,7 @@ before them, as a template's own style sheet does.
 
 | Command | What it does |
 |---|---|
-| `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png` |
+| `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png`; several inputs into `-d DIR` |
 | `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
@@ -141,6 +141,27 @@ other data. With `document.created_at` set in `platen.json`, or
 
 `platen pack DIR` prints the one JSON request a directory makes, and
 `platen unpack REQUEST -d DIR` writes a request as a directory.
+
+## Several documents
+
+A month's statements, or the pages of a docs build, are several inputs
+to one render, a document each, named after its input:
+
+```sh
+platen render invoices/*/ -d out
+```
+
+The run keeps to the pace the server's answers give, so none of it is
+refused for coming too fast: on the plan without an account, five go at
+once and one more every six seconds. Before the first document it asks
+what is left of the day, and with fewer left than inputs it makes what
+it can and names the ones it did not ask for.
+
+An input that fails does not stop the rest. The exit is the worst of
+them, so 0 and 4 still mean every document was written, and `--json` has
+a row for each input in `inputs`. `--fail-fast` stops at the first
+failure, `--changed` passes by an input whose document is newer than
+every file it is made from, and `--jobs` asks for up to four at once.
 
 ## In CI
 

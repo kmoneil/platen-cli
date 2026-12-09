@@ -21,6 +21,19 @@ notes, and will not publish a version without one (RELEASING.md).
   `platen help mcp` has the lines that add it to Claude Code and to a
   client configured in JSON; a key goes in the server's environment as
   `PLATEN_KEY`.
+- `platen render` takes several inputs and makes a document each, named
+  after its input, into the working directory or `-d DIR`:
+  `platen render invoices/*/ -d out`. The run keeps to the pace the
+  server's answers give, so no request is refused for coming too fast,
+  and before the first document it asks what is left of the day: with
+  fewer left than inputs, the last ones are not asked for, and are
+  named. One input's failure does not stop the rest, and the exit is the
+  worst of them, so 0 and 4 still mean every document was written.
+  `--fail-fast` stops at the first failure, `--changed` passes by an
+  input whose document is newer than every file it is made from, and
+  `--jobs N` asks for up to four at once. With `--json`, `inputs` has a
+  row for each input, and each of `outputs` and `warnings` says which
+  input it is of.
 
 ## [0.1.1] - 2026-12-09
 

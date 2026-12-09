@@ -68,6 +68,10 @@ type Client struct {
 	Retries int
 	// OnWait, when set, is told of each wait before it starts.
 	OnWait func(Wait)
+	// OnRateLimits, when set, is told what each answer's RateLimit header
+	// said, a refusal's as well as a document's, as soon as it is read:
+	// a run of several paces itself by it.
+	OnRateLimits func([]RateLimit)
 	// Authorize, when set, is called with each request before it is sent
 	// and may add the caller's key to it. It returns where the key came
 	// from ("" for no key), which a refusal carries as KeyFrom. An error
@@ -446,6 +450,11 @@ func (c *Client) once(ctx context.Context, method, path string, body []byte, out
 		return nil, c.unreached(ctx, req, err)
 	}
 	defer res.Body.Close()
+	if c.OnRateLimits != nil {
+		if limits := RateLimits(res.Header); len(limits) > 0 {
+			c.OnRateLimits(limits)
+		}
+	}
 
 	if res.StatusCode/100 != 2 {
 		err := refusal(res)

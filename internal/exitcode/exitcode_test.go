@@ -149,3 +149,24 @@ func TestForProblemPlacesACodeItHasNeverSeenByItsStatus(t *testing.T) {
 		}
 	}
 }
+
+// A failure outranks warnings whatever its number, so 0 and 4 from a run
+// of several still mean every document was written.
+func TestWorstKeepsZeroAndFourForEveryDocumentWritten(t *testing.T) {
+	for _, c := range []struct {
+		codes []Code
+		want  Code
+	}{
+		{nil, OK},
+		{[]Code{OK, OK}, OK},
+		{[]Code{OK, Warnings, OK}, Warnings},
+		{[]Code{Warnings, File}, File},
+		{[]Code{File, Warnings}, File},
+		{[]Code{MalformedInput, Warnings, Limit, Refused}, Limit},
+		{[]Code{Usage, OK}, Usage},
+	} {
+		if got := Worst(c.codes...); got != c.want {
+			t.Errorf("Worst(%v) = %d, want %d", c.codes, got, c.want)
+		}
+	}
+}

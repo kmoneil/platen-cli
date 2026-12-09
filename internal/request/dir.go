@@ -73,6 +73,10 @@ func (b *builder) directory(input string) error {
 		return d.unreadable(configFile, err)
 	}
 
+	for _, s := range cfg.shared {
+		full, _ := d.sharedPath(s)
+		b.body.Shared = append(b.body.Shared, full)
+	}
 	if err := b.parts(d, cfg); err != nil {
 		return err
 	}

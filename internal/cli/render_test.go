@@ -628,7 +628,13 @@ func TestRenderUsage(t *testing.T) {
 		want  string
 	}{
 		{nil, "", "needs the template to draw: a template directory, a document, a request, or - for a request on stdin"},
-		{[]string{"a.html", "b.html"}, "", "takes one INPUT, and was given 2: a.html b.html"},
+		{[]string{"a.html", "b.html", "-o", "c.pdf"}, "", "-o names the file of one input, and 2 were given: write several into a directory with -d DIR"},
+		{[]string{"a.html", "-d", "out", "-o", "c.pdf"}, "", "-o and -d both say where the document goes: give one"},
+		{[]string{"a.html", "--changed", "-o", "c.pdf"}, "", "--changed compares the document named after its input with the input's files: leave out -o, and give -d DIR for another directory"},
+		{[]string{"a.html", "b.html", "--jobs", "9"}, "", "--jobs is how many documents to ask for at once, from 1 to 4"},
+		{[]string{"a.html", "-", "-d", "out"}, "", "stdin (-) is an input alone: render it by itself, with -o"},
+		{[]string{"a.html", "t/../a.html"}, "", "a.html and t/../a.html would both be written as a: render them in two runs with -d, or rename one"},
+		{[]string{"a.html", "b.html", "--data", "-"}, "", "stdin can be read once, and 2 inputs would each read it: give the file by its name"},
 		{[]string{"a.html", "--png", "-o", "a.pdf"}, "", "--png asks for a picture, and `-o a.pdf` names a PDF: leave out --png, or name the file .png"},
 		{[]string{"a.html", "-o", "a.txt"}, "", "`-o a.txt`: the file's extension is the format, and platen writes .pdf and .png"},
 		{[]string{"a.html", "-o", "out"}, "", "`-o out`: the file's extension is the format, and platen writes .pdf and .png"},

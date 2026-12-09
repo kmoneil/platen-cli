@@ -150,3 +150,23 @@ func ForProblem(code string, status int) Code {
 		return Unavailable
 	}
 }
+
+// Worst is the exit of a run of several, given each one's: the highest
+// failure when any failed, else Warnings when any was made with
+// warnings, else OK. A failure outranks Warnings whatever its number, so
+// 0 and 4 still mean that every document was written.
+func Worst(codes ...Code) Code {
+	worst := OK
+	for _, c := range codes {
+		switch {
+		case c == OK:
+		case c == Warnings:
+			if worst == OK {
+				worst = Warnings
+			}
+		case worst == OK || worst == Warnings || c > worst:
+			worst = c
+		}
+	}
+	return worst
+}

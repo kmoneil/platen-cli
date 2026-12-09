@@ -132,6 +132,10 @@ type Body struct {
 	// Notes is what the build changed of what it was given, a line each,
 	// for stderr: a file's name sent in NFC (nfc).
 	Notes []string
+	// Shared is where on disk each entry of a template directory's
+	// platen.json `shared` is: files the request was made from that are
+	// outside the directory, for `render --changed`.
+	Shared []string
 
 	fields map[string]json.RawMessage
 }

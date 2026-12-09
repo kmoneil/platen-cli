@@ -17,7 +17,7 @@ import (
 var renderCommand = Command{
 	Name:    "render",
 	Summary: "make a document: a template in, a PDF out, or one page as a PNG",
-	Args:    "INPUT",
+	Args:    "INPUT...",
 	Help: "Sends INPUT to the server and writes the document it makes.\n" +
 		"\n" +
 		inputHelp + "\n" +
@@ -43,16 +43,38 @@ var renderCommand = Command{
 		"\n" +
 		"A document counts toward the day's limit; `platen validate` says what a\n" +
 		"render would be, warnings and all, and counts toward none of it. So\n" +
-		"validate until it is clean, then render once.",
+		"validate until it is clean, then render once.\n" +
+		"\n" +
+		"Several INPUTs make a document each, named after its input, in the\n" +
+		"working directory or in -d's: `platen render invoices/*/ -d out`. The\n" +
+		"options go over every one. One that fails does not stop the rest, and\n" +
+		"the exit is the worst of them, so 0 and 4 still say every document was\n" +
+		"written; --fail-fast stops at the first. A failure every later input\n" +
+		"would meet too (the limit, the key, the server out of reach) stops the\n" +
+		"run, and the rest are not asked for. The run keeps to the pace the\n" +
+		"server's answers give, so none is refused for coming too fast, and\n" +
+		"before the first it asks what is left of the day: with fewer documents\n" +
+		"left than inputs, the last ones are not asked for, and are named.\n" +
+		"--changed passes by an input whose document is newer than every file\n" +
+		"it is made from, so a second run makes only what changed. With --json,\n" +
+		"`inputs` has a row for each.",
 	Bind: bindRender,
 }
 
 func bindRender(fs *flag.FlagSet) Run {
 	out := fs.String("o", "", "write the document to `file`, .pdf or .png, or - for stdout")
+	var s several
+	fs.StringVar(&s.dir, "d", "", "write each document into `dir`, named after its input: where several inputs go")
+	fs.IntVar(&s.jobs, "jobs", 1, "with several inputs, how many documents to ask for at once, up to 4 (`n`)")
+	fs.BoolVar(&s.failFast, "fail-fast", false, "with several inputs, stop at the first that fails, and start nothing the day's documents cannot finish")
+	fs.BoolVar(&s.changed, "changed", false, "pass by an input whose document is newer than every file it is made from")
 	in := bindInput(fs)
 	page := bindPage(fs, false)
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
+		if len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.dir != "" || s.changed)) {
+			return renderSeveral(ctx, inv, in, page, net, *out, s)
+		}
 		input, bad := oneInput(inv, "the template to draw")
 		if bad != nil {
 			return *bad
