@@ -571,6 +571,7 @@ var notToolArgs = map[string]string{
 	// A call makes one document: an agent that wants several calls again.
 	"d": "a call makes one document", "jobs": "a call makes one document",
 	"fail-fast": "a call makes one document", "changed": "a call makes one document",
+	"partial": "a call makes one document",
 }
 
 // The tools' arguments and the options of render and validate are held

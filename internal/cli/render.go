@@ -54,7 +54,9 @@ var renderCommand = Command{
 		"run, and the rest are not asked for. The run keeps to the pace the\n" +
 		"server's answers give, so none is refused for coming too fast, and\n" +
 		"before the first it asks what is left of the day: with fewer documents\n" +
-		"left than inputs, the last ones are not asked for, and are named.\n" +
+		"left than there are to make, none is made, so that what is left is not\n" +
+		"spent on a part of a set; --partial makes the first ones, and names the\n" +
+		"rest.\n" +
 		"--changed passes by an input whose document is newer than every file\n" +
 		"it is made from, so a second run makes only what changed. With --json,\n" +
 		"`inputs` has a row for each.",
@@ -66,7 +68,8 @@ func bindRender(fs *flag.FlagSet) Run {
 	var s several
 	fs.StringVar(&s.dir, "d", "", "write each document into `dir`, named after its input: where several inputs go")
 	fs.IntVar(&s.jobs, "jobs", 1, "with several inputs, how many documents to ask for at once, up to 4 (`n`)")
-	fs.BoolVar(&s.failFast, "fail-fast", false, "with several inputs, stop at the first that fails, and start nothing the day's documents cannot finish")
+	fs.BoolVar(&s.failFast, "fail-fast", false, "with several inputs, stop at the first that fails")
+	fs.BoolVar(&s.partial, "partial", false, "with several inputs and fewer documents left today than there are to make, make the first ones; without it, none")
 	fs.BoolVar(&s.changed, "changed", false, "pass by an input whose document is newer than every file it is made from")
 	in := bindInput(fs)
 	page := bindPage(fs, false)

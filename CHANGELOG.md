@@ -26,8 +26,9 @@ notes, and will not publish a version without one (RELEASING.md).
   `platen render invoices/*/ -d out`. The run keeps to the pace the
   server's answers give, so no request is refused for coming too fast,
   and before the first document it asks what is left of the day: with
-  fewer left than inputs, the last ones are not asked for, and are
-  named. One input's failure does not stop the rest, and the exit is the
+  fewer left than inputs none is made, so the day is not spent on part
+  of a set, and `--partial` makes the first ones and names the rest.
+  One input's failure does not stop the rest, and the exit is the
   worst of them, so 0 and 4 still mean every document was written.
   `--fail-fast` stops at the first failure, `--changed` passes by an
   input whose document is newer than every file it is made from, and

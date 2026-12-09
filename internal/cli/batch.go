@@ -31,6 +31,9 @@ type several struct {
 	dir      string
 	jobs     int
 	failFast bool
+	// partial makes what the day's documents allow when they cannot
+	// finish the run; without it such a run makes none.
+	partial bool
 	// changed skips an input whose document is newer than every file it
 	// is made from.
 	changed bool
@@ -275,9 +278,9 @@ func without(list []int, i int) []int {
 // count learns what is left before the first document is asked for, by
 // validating the first input, which spends none of them: the answer names
 // the limits. With fewer documents left than there are to make, it writes
-// the rows of those that will not be asked for, and returns them: the
-// last ones, or under --fail-fast every one, since a run that cannot
-// finish is then not started.
+// the rows of those that will not be asked for, and returns them: every
+// one, since a part of a set is rarely wanted and would spend what is
+// left, or under --partial the last ones.
 func (r *batchRun) count(ask []int) (short []int) {
 	p := r.plans[ask[0]]
 	body, rep := r.in.body(r.own(), p.input)
@@ -296,14 +299,21 @@ func (r *batchRun) count(ask []int) (short []int) {
 	if !ok || left >= len(ask) {
 		return nil
 	}
-	short = ask[left:]
 	detail := fmt.Sprintf("%s of the %s's documents are left, and the run would make %d", none(left), span, len(ask))
 	if left == 1 {
 		detail = fmt.Sprintf("1 of the %s's documents is left, and the run would make %d", span, len(ask))
 	}
-	if r.s.failFast {
-		short = ask
-		detail += "; under --fail-fast none was made"
+	// A part of a set is rarely wanted, and would spend what is left on
+	// it: none is made unless the part was asked for.
+	short = ask
+	hint := "run it again then, or with fewer inputs"
+	switch {
+	case r.s.partial && left > 0:
+		short = ask[left:]
+		hint = "run it again then with --changed, which skips each document already made"
+	case left > 0:
+		detail += ", so none was made"
+		hint += fmt.Sprintf("; --partial makes the first %d now", left)
 	}
 	for _, i := range short {
 		r.rows[i] = report.Input{
@@ -312,7 +322,7 @@ func (r *batchRun) count(ask []int) (short []int) {
 				Code:       report.CodeTooFewLeft,
 				Title:      "Fewer documents are left than were asked for",
 				Detail:     detail,
-				Hint:       fmt.Sprintf("the count starts again in %s: run it again then with --changed, which skips each document already made", span2(reset)),
+				Hint:       hint,
 				RetryAfter: int(reset / time.Second),
 			},
 		}

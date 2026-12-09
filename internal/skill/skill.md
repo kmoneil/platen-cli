@@ -232,8 +232,9 @@ so none is refused for coming too fast, and waits where it must.
   0 and 4 still say every document was written. `--fail-fast` stops at
   the first. The limit, the key or the server out of reach stops the
   run, and the rest are `not asked for`.
-- Before the first it asks what is left of the day. With fewer left
-  than inputs, the last ones are not asked for and are named (exit 7).
+- All or none: before the first it asks what is left of the day, and
+  with fewer left than inputs it makes none (exit 7), so the day is not
+  spent on a part of a set. `--partial` makes the first ones.
 - `--changed` passes by an input whose document is newer than every
   file it is made from: run again and only what changed is made.
 - `--jobs N` asks for up to 4 at once.

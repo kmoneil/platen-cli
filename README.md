@@ -154,8 +154,9 @@ platen render invoices/*/ -d out
 The run keeps to the pace the server's answers give, so none of it is
 refused for coming too fast: on the plan without an account, five go at
 once and one more every six seconds. Before the first document it asks
-what is left of the day, and with fewer left than inputs it makes what
-it can and names the ones it did not ask for.
+what is left of the day, and with fewer left than inputs it makes none,
+so the day is not spent on part of a set; `--partial` makes the first
+ones and names the rest.
 
 An input that fails does not stop the rest. The exit is the worst of
 them, so 0 and 4 still mean every document was written, and `--json` has

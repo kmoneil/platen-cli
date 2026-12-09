@@ -319,16 +319,16 @@ func TestTheRunStopsWhereTheRestWouldFailToo(t *testing.T) {
 }
 
 // With fewer of the day's documents left than inputs, the run says so
-// before the first: the last ones are not asked for, and under
-// --fail-fast none is.
+// before the first and makes none; with --partial it makes the first
+// ones, and the last are not asked for.
 func TestFewerDocumentsLeftThanInputs(t *testing.T) {
 	tree, names := documents(5)
 	dir := files(t, tree)
 	s := serveLimited(t, 10, time.Second, 3)
-	r := s.run(dir, append([]string{"render"}, names...)...)
+	r := s.run(dir, append([]string{"render", "--partial"}, names...)...)
 	want := "3 of the day's documents are left, and the run would make 5 (too_few_left)\n" +
 		"try again in 28702 s\n" +
-		"the count starts again in 7 h 59 min: run it again then with --changed, which skips each document already made\n"
+		"run it again then with --changed, which skips each document already made\n"
 	if r.code != exitcode.Limit.Int() || r.stdout != "d01.pdf\nd02.pdf\nd03.pdf\n" ||
 		!strings.Contains(r.stderr, "platen render: 2 inputs not asked for (d04.html d05.html): "+want) {
 		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
@@ -339,14 +339,15 @@ func TestFewerDocumentsLeftThanInputs(t *testing.T) {
 
 	s = serveLimited(t, 10, time.Second, 3)
 	dir = files(t, tree)
-	r = s.run(dir, append([]string{"render", "--fail-fast", "--json"}, names...)...)
+	r = s.run(dir, append([]string{"render", "--json"}, names...)...)
 	rep := rows(t, r)
 	if r.code != exitcode.Limit.Int() || len(rep.Outputs) != 0 || rep.Error == nil || rep.Error.Code != "too_few_left" ||
-		!strings.HasSuffix(rep.Error.Detail, "the run would make 5; under --fail-fast none was made") || rep.Inputs[0].Result != "not_asked" {
+		!strings.HasSuffix(rep.Error.Detail, "the run would make 5, so none was made") || rep.Inputs[0].Result != "not_asked" ||
+		rep.Inputs[4].Error.Hint != "run it again then, or with fewer inputs; --partial makes the first 3 now" {
 		t.Errorf("exit %d: %s", r.code, r.stdout)
 	}
 	if got := listing(t, dir); strings.Contains(got, ".pdf") || len(s.paths) != 1 {
-		t.Errorf("under --fail-fast: on disk %s, asked %v", got, s.paths)
+		t.Errorf("with no --partial: on disk %s, asked %v", got, s.paths)
 	}
 }
 
