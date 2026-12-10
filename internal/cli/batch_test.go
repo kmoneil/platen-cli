@@ -33,6 +33,14 @@ type limited struct {
 	// fails is the answer for a render whose body holds the key, in place
 	// of the document.
 	fails map[string]string
+	// busyAt, when not 0, is the render after which the address has spent
+	// its time drawing: for busy from then, a render is refused with a 429
+	// rate_limited of the wait that is left, as platen's t115 refuses one,
+	// and busyRefused counts them.
+	busyAt      int
+	busy        time.Duration
+	busyUntil   time.Time
+	busyRefused int
 
 	mu      sync.Mutex
 	now     time.Time
@@ -92,6 +100,19 @@ func serveLimited(t *testing.T, burst int, every time.Duration, day int) *limite
 			header()
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(verdict.Body)
+			return
+		}
+		if s.busyAt > 0 && len(s.rendered) == s.busyAt && s.busyUntil.IsZero() {
+			s.busyUntil = s.now.Add(s.busy)
+		}
+		if s.now.Before(s.busyUntil) {
+			s.busyRefused++
+			wait := int((s.busyUntil.Sub(s.now) + time.Second - 1) / time.Second)
+			header()
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.Header().Set("Retry-After", fmt.Sprint(wait))
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprintf(w, `{"type":"https://pdf.littleguy.dev/docs/errors#rate_limited","title":"Too many requests too fast","status":429,"detail":"without an account, an address may keep the renderers busy 20 s a minute; try again in %d s","code":"rate_limited","request_id":"r"}`, wait)
 			return
 		}
 		s.rendered = append(s.rendered, string(body))
@@ -705,5 +726,32 @@ func TestValidateOfSeveralRefusesWhatItCannotDo(t *testing.T) {
 		if r.code != exitcode.Usage.Int() || !strings.Contains(r.stderr, c.says) || len(s.paths) != 0 {
 			t.Errorf("%v: exit %d, asked %v\nstderr: %s\nwant: %s", c.args, r.code, s.paths, r.stderr, c.says)
 		}
+	}
+}
+
+// A render refused for the time a run's documents keep the renderers
+// busy, a wait no RateLimit field foretold, is waited out: the run says
+// so once, holds every document until then, and makes them all. Under
+// --no-retry it stops there, as any limit stops a run.
+func TestARunWaitsOutTheTimeItsDocumentsKeepTheRenderersBusy(t *testing.T) {
+	tree, names := documents(4)
+	dir := files(t, tree)
+	s := serveLimited(t, 10, time.Second, 20)
+	s.busyAt, s.busy = 2, 25*time.Second
+	r := s.run(dir, append([]string{"render", "--jobs", "2"}, names...)...)
+	said := "platen render: without an account, an address may keep the renderers busy 20 s a minute: the run waits 25 s, and goes on\n"
+	if r.code != exitOK || r.stdout != "d01.pdf\nd02.pdf\nd03.pdf\nd04.pdf\n" || strings.Count(r.stderr, said) != 1 {
+		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+	if len(s.rendered) != 4 || s.refused != 0 || !slices.Contains(s.slept, 25*time.Second) {
+		t.Errorf("%d made, %d refused for the pace, %d for the time drawing, slept %v", len(s.rendered), s.refused, s.busyRefused, s.slept)
+	}
+
+	s = serveLimited(t, 10, time.Second, 20)
+	s.busyAt, s.busy = 2, 25*time.Second
+	r = s.run(dir, append([]string{"render", "--no-retry"}, names...)...)
+	if r.code != exitcode.Limit.Int() || r.stdout != "d01.pdf\nd02.pdf\n" || strings.Contains(r.stderr, "the run waits") ||
+		!strings.Contains(r.stderr, "(rate_limited)") || s.busyRefused != 1 {
+		t.Errorf("--no-retry: exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
 }

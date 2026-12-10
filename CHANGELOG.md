@@ -66,6 +66,11 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- A run of several (render or validate) waits out a `rate_limited` wait
+  the server names past the 10 seconds platen sits through by itself,
+  up to 2 minutes, holding every document until then, says so once,
+  and goes on, where it stopped. One command still stops and says how
+  long; `--no-retry` waits for nothing.
 - Of several inputs, a warning whose place is in a file that is not
   its input's own (a template drawn over another input's data, a
   request's `html`) says whose it is: `warning field_missing
@@ -93,6 +98,11 @@ Since 2026-12-09, whatever version of platen asks:
 - Two locales, `th` and `lo`. In `th` a date in the locale's way
   (`date: format: "long"`) has the Buddhist era's year; a strftime
   format is Gregorian in every locale.
+- Drawing is counted: without an account an address may keep the
+  renderers busy 20 seconds a minute (10 at once), its validations
+  among them, and past that a request is refused `rate_limited` with
+  the wait. `platen capabilities plans` lists `render_ms_per_minute` and
+  `render_ms_burst` for each plan.
 - A value from the data printed in CSS outside a string, in a `<style>`
   or a `style` attribute, that holds more than a CSS value is made of
   prints `liquid-refused` and is a warning, `css_refused`, at its line

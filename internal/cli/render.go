@@ -56,7 +56,8 @@ var renderCommand = Command{
 		"before the first it asks what is left of the day: with fewer documents\n" +
 		"left than there are to make, none is made, so that what is left is not\n" +
 		"spent on a part of a set; --partial makes the first ones, and names the\n" +
-		"rest.\n" +
+		"rest. A wait the server names besides, for the time the documents keep\n" +
+		"its renderers busy, the run waits out, up to 2 minutes, and goes on.\n" +
 		"--changed passes by an input whose document is newer than every file\n" +
 		"it is made from, so a second run makes only what changed. With --json,\n" +
 		"`inputs` has a row for each.\n" +

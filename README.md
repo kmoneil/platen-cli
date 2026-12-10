@@ -344,6 +344,12 @@ address's, so whoever else draws from it spends it too. A key the server
 holds to no limit has no count, and the line says that instead. When a
 limit is reached, the error says how long to wait.
 
+Drawing counts too: without an account, an address may keep the
+renderers busy 20 seconds a minute, its validations among them. No
+header says that time before it is spent, so a run of several waits out
+the wait the server then names, up to 2 minutes, and goes on; one
+command stops and says how long.
+
 A document has limits of its own too: its pages (5 without an account),
 the size of the request, and the time it takes to draw. One past them is
 refused, exit 6, and `platen validate` finds that out without spending a

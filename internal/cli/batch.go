@@ -550,22 +550,57 @@ func (r *batchRun) ask(p planned, send func() bool) (report.Report, bool) {
 		return *bad, true
 	}
 	r.page.apply(body, p.dest.format)
-	if err := r.pace.wait(r.ctx); err != nil {
-		return failure(&api.TransportError{Detail: "interrupted while keeping to the server's pace", Err: err}, r.c.BaseURL), true
-	}
-	if !send() {
+	for try := 1; ; try++ {
+		if err := r.pace.wait(r.ctx); err != nil {
+			return failure(&api.TransportError{Detail: "interrupted while keeping to the server's pace", Err: err}, r.c.BaseURL), true
+		}
+		if !send() {
+			r.pace.done()
+			return report.Report{}, false
+		}
+		var rep report.Report
+		if r.check {
+			rep = validate(r.ctx, sub, r.c, p.from, body)
+		} else {
+			rep = render(r.ctx, sub, r.c, p.from, body, p.dest)
+		}
 		r.pace.done()
-		return report.Report{}, false
+		if try < maxWaitsOut && r.waitOut(rep) {
+			continue
+		}
+		rep.Notes = append(sub.notes, rep.Notes...)
+		return rep, true
 	}
-	var rep report.Report
-	if r.check {
-		rep = validate(r.ctx, sub, r.c, p.from, body)
-	} else {
-		rep = render(r.ctx, sub, r.c, p.from, body, p.dest)
+}
+
+// maxWaitsOut is how many times one input of a run is asked for when the
+// server keeps saying to wait: past it, the refusal stands and stops the
+// run, as any limit does.
+const maxWaitsOut = 5
+
+// waitOut is whether a run waits out the refusal in rep and asks again:
+// a rate_limited whose wait the client did not sit through by itself
+// (past its few seconds) and the pace will (up to longestPace). The
+// minute's pace foresees its own limit; the time the documents keep the
+// renderers busy no answer counts until a 429 names the wait (platen
+// t115), and a run of several is long anyway, so it waits rather than
+// stop part way. Every worker is held until then, and a wait is said as
+// it starts. Not under --no-retry, which asks for no wait at all.
+func (r *batchRun) waitOut(rep report.Report) bool {
+	e := rep.Error
+	if e == nil || e.Code != "rate_limited" || e.RetryAfter <= 0 || r.c.Retries == 0 {
+		return false
 	}
-	r.pace.done()
-	rep.Notes = append(sub.notes, rep.Notes...)
-	return rep, true
+	d := time.Duration(e.RetryAfter) * time.Second
+	ok, fresh := r.pace.hold(d)
+	if ok && fresh && !r.inv.JSON {
+		why, _, _ := strings.Cut(e.Detail, "; try again in ")
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		fmt.Fprintf(r.inv.Stderr, "platen %s: %s: the run waits %s, and goes on\n",
+			r.inv.Command.Name, why, report.SpanText(int64(e.RetryAfter)))
+	}
+	return ok
 }
 
 // skipped writes input i's row as not asked when the run has stopped at

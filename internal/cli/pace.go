@@ -39,6 +39,10 @@ type pacer struct {
 	// last is the latest word of each limit, in the order first heard.
 	last []api.RateLimit
 	said bool
+	// held is when a hold ends: until then no request goes, whatever an
+	// answer's RateLimit says, as the wait a refusal named is one that
+	// header does not count (hold).
+	held time.Time
 }
 
 // longestPace is the longest the pace waits for one request. A limit that
@@ -63,6 +67,14 @@ func (p *pacer) wait(ctx context.Context) error {
 		}
 		p.mu.Lock()
 		now := p.env.now()
+		if now.Before(p.held) {
+			d := p.held.Sub(now)
+			p.mu.Unlock()
+			if err := p.env.sleep(ctx, d); err != nil {
+				return err
+			}
+			continue
+		}
 		switch {
 		case !p.known:
 		case p.left > 0:
@@ -145,6 +157,27 @@ func (p *pacer) heard(limits []api.RateLimit) {
 	others := max(p.inflight-1, 0)
 	p.known, p.left, p.until, p.granted = true, max(pace.Left-others, 0), now.Add(pace.Reset), false
 	p.tell()
+}
+
+// hold keeps every request back for d, from now: a refusal said to wait
+// that long, for a limit no RateLimit field counts (the time a run's
+// documents keep the renderers busy, platen t115). A wait past
+// longestPace is not one a run sits through, and is not held: ok is
+// false. fresh is whether no hold was on before this one, so that a wait
+// two workers were refused at once is said once.
+func (p *pacer) hold(d time.Duration) (ok, fresh bool) {
+	if d <= 0 || d > longestPace {
+		return false, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.env.now()
+	fresh = !now.Before(p.held)
+	if until := now.Add(d); until.After(p.held) {
+		p.held = until
+	}
+	p.tell()
+	return true, fresh
 }
 
 // keep is the latest word of one limit.
