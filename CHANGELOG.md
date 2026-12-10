@@ -14,6 +14,12 @@ notes, and will not publish a version without one (RELEASING.md).
   through the tools learned a key was in use only from its first
   render.
 
+### Security
+
+- Built with Go 1.26.12, which fixes three advisories in its `net/http`
+  (GO-2026-7052, GO-2026-7051, GO-2026-7049). Every release until now
+  was built with Go 1.26.11.
+
 ## [0.1.3] - 2026-12-10
 
 ### Added
