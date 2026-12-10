@@ -340,7 +340,7 @@ func TestFewerDocumentsLeftThanInputs(t *testing.T) {
 	s := serveLimited(t, 10, time.Second, 3)
 	r := s.run(dir, append([]string{"render", "--partial"}, names...)...)
 	want := "3 of the day's documents are left, and the run would make 5 (too_few_left)\n" +
-		"try again in 28702 s\n" +
+		"try again in 7 h 59 min\n" +
 		"run it again then with --changed, which skips each document already made\n"
 	if r.code != exitcode.Limit.Int() || r.stdout != "d01.pdf\nd02.pdf\nd03.pdf\n" ||
 		!strings.Contains(r.stderr, "platen render: 2 inputs not asked for (d04.html d05.html): "+want) {

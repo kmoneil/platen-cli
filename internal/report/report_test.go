@@ -492,8 +492,8 @@ func TestTextSaysWhatIsLeftAfterARender(t *testing.T) {
 		}
 	}
 	for seconds, want := range map[int64]string{0: "0 s", 59: "59 s", 60: "1 min", 61: "2 min", 3600: "1 h", 3601: "1 h 1 min", 86400: "24 h"} {
-		if got := spanText(seconds); got != want {
-			t.Errorf("spanText(%d) = %q, want %q", seconds, got, want)
+		if got := SpanText(seconds); got != want {
+			t.Errorf("SpanText(%d) = %q, want %q", seconds, got, want)
 		}
 	}
 }

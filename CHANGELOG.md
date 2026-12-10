@@ -76,8 +76,9 @@ notes, and will not publish a version without one (RELEASING.md).
 - A refusal with a wait said it twice: the server's detail ends
   `try again in 7 h 59 min`, and a line under it said `try again in
   28702 s`. The line is now printed only when the detail names no time,
-  as `overloaded`'s `try again in a moment` does. `retry_after` in
-  `--json` is as it was.
+  as `overloaded`'s `try again in a moment` does, and a wait past a
+  minute there is spelled as the server spells one, `7 h 59 min`.
+  `retry_after` in `--json` is as it was.
 
 ### Changed on the server
 

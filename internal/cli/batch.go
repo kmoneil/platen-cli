@@ -472,22 +472,6 @@ func none(n int) string {
 	return fmt.Sprint(n)
 }
 
-// span2 is a wait as a person reads one: 40 s, 12 min, 10 h 51 min.
-func span2(d time.Duration) string {
-	seconds := int64(d / time.Second)
-	switch {
-	case seconds < 60:
-		return fmt.Sprintf("%d s", max(seconds, 0))
-	case seconds < 3600:
-		return fmt.Sprintf("%d min", (seconds+59)/60)
-	}
-	minutes := (seconds + 59) / 60
-	if minutes%60 == 0 {
-		return fmt.Sprintf("%d h", minutes/60)
-	}
-	return fmt.Sprintf("%d h %d min", minutes/60, minutes%60)
-}
-
 // heedTheServer has the pace hear what each answer says of the server's
 // limits. Two workers may ask at once, so where the key came from is kept
 // under a lock, and the client's word of a wait is said one at a time.
@@ -514,7 +498,7 @@ func (r *batchRun) heedTheServer() {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			fmt.Fprintf(r.inv.Stderr, "platen %s: keeping to the server's pace: the next document is asked for in %s, and so on\n",
-				r.inv.Command.Name, span2(d.Round(time.Second)))
+				r.inv.Command.Name, report.SpanText(int64(d.Round(time.Second)/time.Second)))
 		}
 	}
 }

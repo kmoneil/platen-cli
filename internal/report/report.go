@@ -491,7 +491,7 @@ func leftLine(r Report) string {
 		}
 		switch {
 		case l.Left <= 0:
-			return fmt.Sprintf("none of the %s's documents are left; the count starts again in %s", span, spanText(l.ResetsIn))
+			return fmt.Sprintf("none of the %s's documents are left; the count starts again in %s", span, SpanText(l.ResetsIn))
 		case l.Left == 1:
 			return fmt.Sprintf("1 of the %s's documents is left", span)
 		}
@@ -500,8 +500,9 @@ func leftLine(r Report) string {
 	return ""
 }
 
-// spanText is a wait as a person reads one: 40 s, 12 min, 10 h 51 min.
-func spanText(seconds int64) string {
+// SpanText is a wait as a person reads one, and as the server writes one
+// in a refusal's detail: 40 s, 12 min, 10 h 51 min.
+func SpanText(seconds int64) string {
 	switch {
 	case seconds < 60:
 		return fmt.Sprintf("%d s", max(seconds, 0))
@@ -623,7 +624,7 @@ func errorLines(command string, e *Error) string {
 		b.WriteString("in " + oneLine(e.Input) + "\n")
 	}
 	if e.RetryAfter > 0 && !saysWait(detail) {
-		fmt.Fprintf(&b, "try again in %d s\n", e.RetryAfter)
+		b.WriteString("try again in " + SpanText(int64(e.RetryAfter)) + "\n")
 	}
 	if e.Hint != "" {
 		// A hint may name what came from outside: a path, a field.
