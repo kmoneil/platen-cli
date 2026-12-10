@@ -475,6 +475,70 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 	}
 }
 
+// document_reference's topics are what an agent with the tools and no
+// shell could not reach (t92): a part of the guide under the legend, with
+// what the server says of it now; a section of the capabilities; a filter
+// whole.
+func TestDocumentReferenceGivesTheReferenceByTopic(t *testing.T) {
+	srv := serveRecordings(t, "capabilities")
+	c := startMCP(t, srv.url, t.TempDir())
+	part := func(topic string) string {
+		text, ok := guidePart(topic)
+		if !ok {
+			t.Fatalf("the guide has no %s", topic)
+		}
+		return text
+	}
+	for _, tc := range []struct {
+		topic string
+		want  []string
+	}{
+		{"directory", []string{guideLegend + part("pack"), "`style.css` or\n`data.json` there is that part"}},
+		{"template", []string{guideLegend + part("template"), "What the server says of template now (`platen capabilities template`):\n\n", "\n    money: currency, "}},
+		{"limits", []string{guideLegend + "## Limits\n", "What the server says of plans now", "\n  per_day "}},
+		{"files", []string{guideLegend + part("files"), "What the server says of fonts now", "\n    Inter\n"}},
+		{"date", []string{"date: [format], [format:], [time:], [time_zone:]\n  A date or a time"}},
+		{"capabilities", []string{"each section is a topic of document_reference.\n\n", "\n  fonts "}},
+		{"page", []string{"sizes"}},
+	} {
+		text, isError := c.text("document_reference", `{"topic":"`+tc.topic+`"}`)
+		for _, want := range tc.want {
+			if isError || !strings.Contains(text, want) {
+				t.Errorf("%s: isError %v, no %q in:\n%.600s", tc.topic, isError, want, text)
+			}
+		}
+	}
+	// One ask a topic that says what the server has (the test keeps no
+	// answer: startMCP has no cache directory), and none for directory.
+	asked := 0
+	for _, s := range srv.sent {
+		if s.method == "GET" && s.path == "/v1/capabilities" {
+			asked++
+		}
+	}
+	if asked != 6 || len(srv.sent) != 6 {
+		t.Errorf("asked %d times, of %d requests: one for each topic but directory", asked, len(srv.sent))
+	}
+
+	for args, want := range map[string]string{
+		`{"topic":"filters"}`:                  "document_reference: no topic is called `filters`; did you mean `files`?\nthe topics are template (the language, its filters and locales), print",
+		`{"topic":"print","name":"invoice"}`:   "document_reference: topic gives a part of the reference, and name an example: give one of them",
+		`{"topic":"print","directory":"here"}`: "document_reference: topic gives a part of the reference",
+	} {
+		if text, isError := c.text("document_reference", args); !isError || !strings.HasPrefix(text, want) {
+			t.Errorf("%s: isError %v:\n%s", args, isError, text)
+		}
+	}
+
+	// A server that cannot be asked leaves the guide's part, and says what
+	// is missing.
+	c = startMCP(t, "http://127.0.0.1:9", t.TempDir())
+	text, isError := c.text("document_reference", `{"topic":"template"}`)
+	if isError || !strings.HasPrefix(text, guideLegend+part("template")) || !strings.Contains(text, "The server's own template could not be had: ") {
+		t.Errorf("no server: isError %v:\n%s", isError, text)
+	}
+}
+
 // document_reference gives the server's examples, and with no server the
 // built-in ones, in a first text to copy whole, with a second that says
 // so.
@@ -488,7 +552,8 @@ func TestDocumentReferenceListsGivesAndWritesAWorkingDocument(t *testing.T) {
 		content, isError := c.call("document_reference", `{}`)
 		list, _ := content[0]["text"].(string)
 		if isError || !strings.HasPrefix(list, "Each example is a working request: call document_reference with its name (the first column) for it.\n\n") ||
-			!strings.Contains(list, "\n  invoice ") || !strings.Contains(list, "\n  page-numbers ") || strings.Contains(list, "\n  menu ") != (base == served.url) {
+			!strings.Contains(list, "\n  invoice ") || !strings.Contains(list, "\n  page-numbers ") || strings.Contains(list, "\n  menu ") != (base == served.url) ||
+			!strings.HasSuffix(list, topicsText()) || !strings.Contains(list, "\n  directory  a template directory: its files, and platen.json's keys") {
 			t.Errorf("%s: %v\n%s", base, isError, list)
 		}
 		wantNote := base != served.url
@@ -498,7 +563,7 @@ func TestDocumentReferenceListsGivesAndWritesAWorkingDocument(t *testing.T) {
 
 		content, isError = c.call("document_reference", `{"name":"invoice"}`)
 		text, _ := content[0]["text"].(string)
-		if isError || !strings.HasPrefix(text, "invoice (starter, 2 pages): "+invoice.About+"\nIts fields are the arguments of validate_document and render_document.") || !strings.HasSuffix(text, "\n\n"+string(request)) {
+		if isError || !strings.HasPrefix(text, "invoice (starter, 2 pages): "+invoice.About+"\nIts fields are the arguments of validate_document and render_document (with directory, it is written as files instead, easier to read).") || !strings.HasSuffix(text, "\n\n"+string(request)) {
 			t.Errorf("%s: %v\n%.600s", base, isError, text)
 		}
 

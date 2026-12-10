@@ -265,7 +265,12 @@ or, for a client configured in JSON:
   `output` names, and answers with where it is, its pages, size and hash,
   and the warnings.
 - `document_reference` lists the examples, and gives one as a request to
-  start from or writes it as a template directory.
+  start from or writes it as a template directory. With `topic` it gives
+  a part of the reference, what `platen skill` and `platen capabilities`
+  hold for a shell: the template language and its filters, CSS for
+  print, images and fonts, a template directory and `platen.json`, the
+  errors and the limits, each with what the server says of it now; a
+  section of the capabilities; or one filter whole.
 
 A tool takes the document as the API's request does (`html`, `css`,
 `data`, `locale`, `time_zone`, `files`, `strict`, `document`), or as
@@ -284,7 +289,7 @@ claude mcp add --transport http platen https://pdf.littleguy.dev/mcp
 Its tools have the same names, arguments and answers, but no `path`,
 `output` or `directory`, since it sees no files of the agent's machine:
 a document goes whole, as `html` and `files` with their bytes, and
-`render_document` answers with the PDF itself. Add that one for an agent
+`render_document` answers with the PDF itself. Nor has it `topic` yet. Add that one for an agent
 with no files of its own, or nothing it may install; add `platen mcp`
 where the template is files on the agent's machine.
 

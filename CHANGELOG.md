@@ -6,6 +6,25 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `platen mcp`'s `document_reference` takes `topic`, for a part of the
+  reference an agent with the tools and no shell could not reach:
+  `template` (the language, and the server's filters and locales),
+  `print`, `files` (and the server's fonts), `directory` (a template
+  directory and `platen.json`'s keys), `errors` and `limits` (and each
+  plan's), each the guide's part with what the server says of it now;
+  `capabilities` or one of its sections; or a filter's name, for that
+  filter whole. Its list of examples names the topics after them. In a
+  trial of the tools alone, an agent spent a third of its run learning
+  `platen.json` from refusals.
+
+### Changed
+
+- `files` in the tools says that an entry outside the directory of
+  `path` needs its `name`, as a refusal said and the description did
+  not.
+
 ### Fixed
 
 - `platen mcp`'s `validate_document` says what is left of the day's

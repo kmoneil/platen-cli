@@ -108,7 +108,9 @@ const mcpInstructions = "platen makes a PDF from HTML and CSS, or from a Liquid 
 	"or of every page, to look at. render_document writes the PDF to a file, and counts toward the day's limit. " +
 	"So validate until it is clean, look at a draft, then render once. " +
 	"Give the document as html (with css, data and files), or as path: a template directory or a file on this machine. " +
-	"Nothing is fetched from the web: an image or a font travels in files."
+	"Nothing is fetched from the web: an image or a font travels in files. " +
+	"document_reference with topic gives the reference: template (the language, its filters and locales), print, files (and the fonts), " +
+	"directory (a template directory and platen.json), errors and limits."
 
 // The arguments a tool takes, a property a line. requestArgs is the
 // document as the API's request has it, and path, which only a server on
@@ -121,7 +123,7 @@ const (
 	"data": {"type": "object", "description": "What fills the template. Giving it, even empty, is what makes the document a template."},
 	"locale": {"type": "string", "description": "How the template's numbers, money and dates are written: de-CH, en-GB. Without it, en, the US way."},
 	"time_zone": {"type": "string", "description": "The zone a time written with an offset is shown in, as Europe/Berlin. Without it, each time as it was written."},
-	"files": {"type": "array", "description": "What the document loads by a relative URL: images, fonts, style sheets. Each is an object: name and data (its bytes in base64), or path, a file or a directory on this machine, with name when the document loads it by another name than its path from the document. Nothing is fetched from the web.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "data": {"type": "string"}, "content_type": {"type": "string"}, "path": {"type": "string"}}, "additionalProperties": false}},
+	"files": {"type": "array", "description": "What the document loads by a relative URL: images, fonts, style sheets. Each is an object: name and data (its bytes in base64), or path, a file or a directory on this machine, with name when the document loads it by another name than its path from the document, and always for a file outside the directory of path. Nothing is fetched from the web.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "data": {"type": "string"}, "content_type": {"type": "string"}, "path": {"type": "string"}}, "additionalProperties": false}},
 	"strict": {"type": "boolean", "description": "true to make nothing, and count nothing, when the document has a warning."},
 	"document": {"type": "object", "description": "What the PDF says of itself: {\"created_at\": \"2026-12-03T09:00:00Z\"} is its date. Set, the same arguments give the same bytes every time; without it, the date is now.", "properties": {"created_at": {"type": "string"}}},
 	"path": {"type": "string", "description": "In place of html: a template directory (template.html, and beside it style.css, data.json, platen.json and the files the document loads), an HTML document, or a request in a .json file, on this machine. The other arguments go over it and replace that part: data draws the same template with other data."}`
@@ -137,6 +139,7 @@ const (
 	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."}`
 
 	referenceArgs = `"name": {"type": "string", "description": "An example's name, such as invoice, receipt or page-numbers. Leave it out for the list."},
+	"topic": {"type": "string", "description": "In place of name, a part of the reference: template (the language, and its filters and locales), print (CSS for print), files (images and fonts), directory (a template directory and platen.json), errors or limits; capabilities, or one of its sections, for what the server draws now; or a filter's name, as date, for that filter whole."},
 	"directory": {"type": "string", "description": "With name, write the example into this directory on this machine as files to edit, a template directory, which path then takes. Without it, the example comes back as a request."},
 	"force": {"type": "boolean", "description": "With directory, write into a directory that is not empty."}`
 )
@@ -199,9 +202,11 @@ func documentTools(inv *Invocation, c *api.Client) []mcp.Tool {
 			Name:  "document_reference",
 			Title: "Start from a working document",
 			Description: "With no name, lists the examples: whole documents of a kind (invoice, receipt, statement), " +
-				"and small ones that each show one thing the template language or CSS for print does. With a name, " +
+				"and small ones that each show one thing the template language or CSS for print does, and the reference's topics. With a name, " +
 				"gives that example's request, whose fields are the arguments of validate_document and render_document, " +
-				"to change rather than write from nothing; or, with directory, writes it there as files to edit.",
+				"to change rather than write from nothing; or, with directory, writes it there as files to edit. " +
+				"With topic, a part of the reference: the template language and its filters, CSS for print, images and fonts, " +
+				"a template directory and platen.json's keys, the errors, the limits, or what the server draws now.",
 			InputSchema: referenceSchema,
 			Annotations: map[string]bool{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true},
 			Call:        t.reference,
@@ -369,18 +374,18 @@ func (t *toolbox) written(rep report.Report, kind string) string {
 func (t *toolbox) reference(ctx context.Context, raw json.RawMessage) mcp.Result {
 	const tool = "document_reference"
 	a := readArgs(tool, raw, referenceSchema)
-	name, dir, force := a.text("name"), a.text("directory"), a.flag("force")
-	switch {
-	case a.bad != "":
-		return mcp.Failed(a.bad)
-	case name == nil && (dir != nil || force != nil):
-		return mcp.Failed(tool + ": directory writes one example as files: give its name, as invoice")
-	case dir == nil && force != nil:
-		return mcp.Failed(tool + ": force goes with directory")
-	case dir != nil && *dir == "":
-		return mcp.Failed(tool + ": directory is where to write the example, as invoice")
+	name, dir, force, topic := a.text("name"), a.text("directory"), a.flag("force"), a.text("topic")
+	if bad := referenceRefusal(a.bad, name, dir, force, topic); bad != "" {
+		return mcp.Failed(bad)
 	}
 	t.inv.notes = nil
+	if topic != nil {
+		text, bad := t.topic(ctx, *topic)
+		if bad != "" {
+			return mcp.Failed(bad)
+		}
+		return mcp.Result{Content: []mcp.Content{mcp.Text(text)}}
+	}
 	src := &exampleSource{inv: t.inv, c: t.c}
 	index := src.index(ctx)
 	var text string
@@ -393,6 +398,7 @@ func (t *toolbox) reference(ctx context.Context, raw json.RawMessage) mcp.Result
 		var b strings.Builder
 		b.WriteString("Each example is a working request: call document_reference with its name (the first column) for it.\n\n")
 		writeColumns(&b, rows)
+		b.WriteString(topicsText())
 		text = b.String()
 	default:
 		e, ok := index.Find(*name)
@@ -406,7 +412,7 @@ func (t *toolbox) reference(ctx context.Context, raw json.RawMessage) mcp.Result
 		}
 		about := fmt.Sprintf("%s (%s, %s): %s", e.Slug, e.Group, count(e.Pages, "page"), e.About)
 		if dir == nil {
-			text = about + "\nIts fields are the arguments of validate_document and render_document. Change its words and its data, and keep what draws:\n\n" + string(request)
+			text = about + "\nIts fields are the arguments of validate_document and render_document (with directory, it is written as files instead, easier to read). Change its words and its data, and keep what draws:\n\n" + string(request)
 			break
 		}
 		out := unpackInto(t.inv, request, e.Slug, *dir, force != nil && *force)
@@ -430,6 +436,25 @@ func (t *toolbox) reference(ctx context.Context, raw json.RawMessage) mcp.Result
 		content = append(content, mcp.Text(strings.ToUpper(note[:1])+note[1:]+".\n"))
 	}
 	return mcp.Result{Content: content}
+}
+
+// referenceRefusal is what is wrong with document_reference's arguments
+// together, "" when nothing is: bad is what readArgs found in each alone.
+func referenceRefusal(bad string, name, dir *string, force *bool, topic *string) string {
+	const tool = "document_reference"
+	switch {
+	case bad != "":
+		return bad
+	case topic != nil && (name != nil || dir != nil || force != nil):
+		return tool + ": topic gives a part of the reference, and name an example: give one of them"
+	case name == nil && (dir != nil || force != nil):
+		return tool + ": directory writes one example as files: give its name, as invoice"
+	case dir == nil && force != nil:
+		return tool + ": force goes with directory"
+	case dir != nil && *dir == "":
+		return tool + ": directory is where to write the example, as invoice"
+	}
+	return ""
 }
 
 // body is the request a call's arguments make, and the INPUT it was read
