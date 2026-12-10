@@ -8,6 +8,13 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- A validate that finds the document valid says what is left of the
+  day's documents, as a render does after making one, so the count is
+  known before anything is spent; validate of several says it once.
+  With a key, the line names where the key came from (`19 of the day's
+  documents are left, for the key from PLATEN_KEY`), after a render too,
+  and a key with no count says so. Under `--json` it was there already,
+  as `limits`.
 - A refusal for too many pages says to make the document in parts, each
   a file of its own: a merge is held to the plan's pages as one document
   is, which the hint did not say.

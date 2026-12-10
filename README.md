@@ -338,8 +338,10 @@ documents a day. The plans and their numbers are on the
 [pricing page](https://pdf.littleguy.dev/pricing), and
 `platen capabilities plans` prints them as the server has them now. Only
 a document made counts toward the day: a validate, a refusal and a
-failure count nothing. After a document is made, a line on stderr says
-what is left (`19 of the day's documents are left`): the count is the
+failure count nothing. After a document is made, and after a validate
+that finds one valid, so before anything is spent, a line on stderr says
+what is left (`19 of the day's documents are left`, and whose key it is a
+count of when one was sent): the count is the
 address's, so whoever else draws from it spends it too. A key the server
 counts no documents for has no count, and the line says that instead; it
 is held to a document's limits all the same. When a

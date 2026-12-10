@@ -615,8 +615,10 @@ func TestValidateOfSeveralInputsSaysEachVerdict(t *testing.T) {
 	for _, name := range names {
 		want.WriteString(name + ": valid, 1 page, letter (default)\n")
 	}
-	// The day's count is render's to say, which spends it.
-	said := "platen validate: keeping to the server's pace: the next document is asked for in 6 s, and so on\n"
+	// The day's count is said once, after the run, though none was spent:
+	// it is known before a render spends one.
+	said := "platen validate: keeping to the server's pace: the next document is asked for in 6 s, and so on\n" +
+		"40 of the day's documents are left\n"
 	if r.code != exitOK || r.stdout != want.String() || r.stderr != said {
 		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s\nwant:\n%s%s", r.code, r.stdout, r.stderr, want.String(), said)
 	}

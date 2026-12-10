@@ -108,8 +108,9 @@ a minute, each from a body of up to 1 MB, of up to 5 pages, drawn
 within 3 seconds, and 20 seconds of drawing a minute, a validate's too.
 Only a document made counts toward the day: a
 validate, a refusal and a failure count nothing. So validate freely;
-render once. After a render, a line on stderr says what is left:
-`19 of the day's documents are left`. The count is the address's:
+render once. After a render, and a validate that finds it valid, a
+line on stderr says what is left: `19 of the day's documents are left`,
+with `for the key from PLATEN_KEY` when a key went. The count is the address's:
 others there spend it too, so it may fall by more than was made here.
 When a limit is reached the error says how long to wait (exit 7); a
 wait of up to 10 seconds platen sits through itself, twice at most,

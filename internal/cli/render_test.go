@@ -358,9 +358,7 @@ func TestATemplateWithNoDataIsSaid(t *testing.T) {
 			recording = "validate_clean"
 		}
 		r := in(serveRecordings(t, recording), dir).run(table, c.argv...)
-		if c.argv[0] == "render" {
-			c.want += left
-		}
+		c.want += left
 		// The document was drawn as asked: the exit is still 0.
 		if r.code != exitOK || r.stderr != c.want {
 			t.Errorf("%v: exit %d, stderr:\n%s\nwant:\n%s", c.argv, r.code, r.stderr, c.want)

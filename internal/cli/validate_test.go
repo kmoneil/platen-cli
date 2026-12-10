@@ -29,7 +29,7 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 	s := serveRecordings(t, "validate_clean")
 	dir := files(t, invoiceTree)
 	r := in(s, dir).run(table, "validate", "invoice/")
-	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "" {
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != left {
 		t.Errorf("%+v", r)
 	}
 	if len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || s.sent[0].body != invoiceRequest {
@@ -56,7 +56,7 @@ func TestValidateShowsEveryWarning(t *testing.T) {
 	want := "warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
 		"warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it\n" +
 		"hint: invoice.numbr; did you mean `invoice.number`?\n" +
-		"hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`\n"
+		"hint: docs/logo.png is beside docs/invoice.html and was not sent; add `--file docs/logo.png`\n" + left
 	if r.code != exitcode.Warnings.Int() || r.stdout != "valid, 1 page, letter (default), 2 warnings\n" || r.stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
 	}
@@ -225,7 +225,7 @@ func TestAFileNamedDecomposedGoesComposed(t *testing.T) {
 	dir := files(t, map[string]string{"t/template.html": `<img src="` + nfc + `">`, "t/" + nfd: "A"})
 	s := serveRecordings(t, "validate_clean")
 	r := in(s, dir).run(table, "validate", "t")
-	want := `note: t/` + nfd + ` goes as "caf\u00e9.png", not "cafe\u0301.png": a file's name is sent in NFC, as a document names it` + "\n"
+	want := `note: t/` + nfd + ` goes as "caf\u00e9.png", not "cafe\u0301.png": a file's name is sent in NFC, as a document names it` + "\n" + left
 	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr:\n%s\nwant:\n%s", r.code, r.stdout, r.stderr, want)
 	}
@@ -238,7 +238,7 @@ func TestAFileNamedDecomposedGoesComposed(t *testing.T) {
 	}
 	// A name already composed goes as it is, and says nothing.
 	dir = files(t, map[string]string{"t/template.html": `<img src="` + nfc + `">`, "t/" + nfc: "A"})
-	if r := in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "t"); r.code != exitOK || r.stderr != "" {
+	if r := in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "t"); r.code != exitOK || r.stderr != left {
 		t.Errorf("composed: exit %d, stderr %q", r.code, r.stderr)
 	}
 }
@@ -270,7 +270,7 @@ func TestValidateSaysTheSheetAndTheStandIns(t *testing.T) {
 		rec.Body = bytes.Replace(rec.Body, []byte(sheetOf), []byte(c.answer), 1)
 		w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
 		r := w.run(table, "validate", "invoice")
-		if r.code != exitOK || r.stdout != c.stdout || r.stderr != c.stderr {
+		if r.code != exitOK || r.stdout != c.stdout || r.stderr != c.stderr+left {
 			t.Errorf("%s:\n%+v", c.answer, r)
 		}
 		if r = w.run(table, "validate", "invoice", "--json"); !strings.Contains(r.stdout, c.json) || r.stderr != "" {
@@ -286,7 +286,7 @@ func TestValidateWritesADraft(t *testing.T) {
 	s := serveRecordings(t, "validate_draft")
 	dir := files(t, invoiceTree)
 	r := in(s, dir).run(table, "validate", "invoice", "--draft", "look.png", "--page", "1", "--scale", "0.25")
-	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\ndraft of page 1 of 1: look.png\n" || r.stderr != "" {
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\ndraft of page 1 of 1: look.png\n" || r.stderr != left {
 		t.Fatalf("%+v", r)
 	}
 	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":true,"page":1,"scale":0.25}`; len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || !sameJSON(t, s.sent[0].body, want) {
@@ -312,7 +312,7 @@ func TestValidateWritesADraftOfEveryPage(t *testing.T) {
 	s := serveRecordings(t, "validate_draft_all")
 	dir := files(t, invoiceTree)
 	r := in(s, dir).run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "0.25")
-	if r.code != exitOK || r.stdout != "valid, 3 pages, letter (default)\ndraft of pages 1 to 3 of 3, 2 to a row: sheet.png\n" || r.stderr != "" {
+	if r.code != exitOK || r.stdout != "valid, 3 pages, letter (default)\ndraft of pages 1 to 3 of 3, 2 to a row: sheet.png\n" || r.stderr != left {
 		t.Fatalf("%+v", r)
 	}
 	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":"all","scale":0.25}`; len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || !sameJSON(t, s.sent[0].body, want) {
@@ -354,16 +354,16 @@ func TestValidateSaysWhatASheetCouldNotBe(t *testing.T) {
 	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":0.25,"width"`), []byte(`"scale":0.21,"width"`), 1)
 	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
 	r := w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "0.5")
-	if r.code != exitOK || r.stderr != "note: the sheet is at scale 0.21, not 0.5: the most at which it fits the plan's pixels\n" {
+	if r.code != exitOK || r.stderr != "note: the sheet is at scale 0.21, not 0.5: the most at which it fits the plan's pixels\n"+left {
 		t.Errorf("a lower scale: %+v", r)
 	}
-	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all"); r.code != exitOK || r.stderr != "" {
+	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all"); r.code != exitOK || r.stderr != left {
 		t.Errorf("no scale asked for: %+v", r)
 	}
 
 	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, apitest.Load(t, "validate_clean"))}, dir: files(t, invoiceTree)}
 	r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all")
-	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "note: no draft was written: a sheet of the document's 1 page fits the plan's pixels at no scale; `--page N` draws one page\n" {
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "note: no draft was written: a sheet of the document's 1 page fits the plan's pixels at no scale; `--page N` draws one page\n"+left {
 		t.Errorf("no sheet: %+v", r)
 	}
 	if got := listing(t, w.dir); strings.Contains(got, "sheet") {
@@ -404,7 +404,7 @@ func TestValidateWritesNoDraftWhenThereIsNone(t *testing.T) {
 	rec := apitest.Load(t, "validate_clean")
 	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
 	r := w.run(table, "validate", "invoice", "--draft", "look.png", "--page", "9")
-	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "note: no draft was written: the document has 1 page, and page 9 was asked for\n" {
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" || r.stderr != "note: no draft was written: the document has 1 page, and page 9 was asked for\n"+left {
 		t.Errorf("no such page: %+v", r)
 	}
 	s := serveRecordings(t, "validate_invalid")

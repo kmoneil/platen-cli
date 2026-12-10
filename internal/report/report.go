@@ -477,14 +477,20 @@ func writeText(stdout, stderr io.Writer, r Report) {
 // that, since the guide promises a line and agents went looking for it,
 // and that a document's own limits hold: "no limit" alone was read as no
 // limit of pages either.
-// "" when the server named no such limit without a key, and for every
-// other command: only a render and a merge spend one.
+// "" when the server named no such limit without a key, and when no
+// answer said (answered).
+//
+// A key that is counted is named, so that whose count it is, is known.
 func leftLine(r Report) string {
-	if (r.Command != "render" && r.Command != "merge") || r.Error != nil || len(r.Outputs) == 0 {
+	if !answered(r) {
 		return ""
 	}
 	if len(r.Limits) == 0 && r.KeyFrom != "" {
 		return "no count of what is left: the server counts no documents for the key from " + r.KeyFrom + ", and holds each to its pages and size all the same"
+	}
+	whose := ""
+	if r.KeyFrom != "" {
+		whose = ", for the key from " + r.KeyFrom
 	}
 	for _, span := range []string{"day", "month"} {
 		l, ok := r.Limits[span]
@@ -493,13 +499,37 @@ func leftLine(r Report) string {
 		}
 		switch {
 		case l.Left <= 0:
-			return fmt.Sprintf("none of the %s's documents are left; the count starts again in %s", span, SpanText(l.ResetsIn))
+			return fmt.Sprintf("none of the %s's documents are left%s; the count starts again in %s", span, whose, SpanText(l.ResetsIn))
 		case l.Left == 1:
-			return fmt.Sprintf("1 of the %s's documents is left", span)
+			return fmt.Sprintf("1 of the %s's documents is left%s", span, whose)
 		}
-		return fmt.Sprintf("%d of the %s's documents are left", l.Left, span)
+		return fmt.Sprintf("%d of the %s's documents are left%s", l.Left, span, whose)
 	}
 	return ""
+}
+
+// answered is whether the report is of an answer that says what is left:
+// a render or a merge that made its document, or a validate that found
+// one valid, of one input or of any of several. A validate spends none, and says it
+// all the same, so that the count, and the key it is a count of, are
+// known before a render spends one: agents learned a key was in use only
+// from the line after their first render, and rationed for nothing (cold
+// runs of 2026-12-10, t84).
+func answered(r Report) bool {
+	switch r.Command {
+	case "render", "merge":
+		return r.Error == nil && len(r.Outputs) > 0
+	case "validate":
+		if r.Valid != nil {
+			return *r.Valid
+		}
+		for _, in := range r.Inputs {
+			if in.Result == ResultValid {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SpanText is a wait as a person reads one, and as the server writes one

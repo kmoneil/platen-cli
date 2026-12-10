@@ -83,6 +83,32 @@ func TestAnAnswerWithNoLimitsIsStillADocument(t *testing.T) {
 	}
 }
 
+// A validate says the same line a render does, though it spends nothing,
+// so that a key in use, and what is left, are known before a render: the
+// cold runs of 2026-12-10 learned both only after their first (t84). A
+// key that is counted is named in it; a verdict that is not valid, which
+// has its error to say, does not say it.
+func TestAValidateSaysWhoseKeyAndWhatIsLeft(t *testing.T) {
+	keyless := apitest.Load(t, "validate_clean")
+	keyless.Header.Del("RateLimit")
+	keyless.Header.Del("RateLimit-Policy")
+	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, keyless), cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
+	want := "no count of what is left: the server counts no documents for the key from PLATEN_KEY, and holds each to its pages and size all the same\n"
+	if r := w.run(table, "validate", "invoice"); r.code != exitOK || r.stderr != want || leaks(r.stderr) {
+		t.Errorf("a key with no count: %+v", r)
+	}
+
+	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, apitest.Load(t, "validate_clean")), cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
+	if r := w.run(table, "validate", "invoice"); r.code != exitOK || r.stderr != "12 of the day's documents are left, for the key from PLATEN_KEY\n" {
+		t.Errorf("a key that is counted: %+v", r)
+	}
+
+	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, apitest.Load(t, "validate_invalid"))}, dir: files(t, invoiceTree), config: t.TempDir()}
+	if r := w.run(table, "validate", "invoice"); r.code == exitOK || strings.Contains(r.stderr, "left") {
+		t.Errorf("not valid: %+v", r)
+	}
+}
+
 func TestAKeyFromTheFileGoesToItsServerAlone(t *testing.T) {
 	s := serveRecordings(t, "validate_clean")
 	w, file := keyed(t, s)
