@@ -70,7 +70,7 @@ func TestAnAnswerWithNoLimitsIsStillADocument(t *testing.T) {
 	rec.Header.Del("RateLimit-Policy")
 	url := serveBody(t, rec)
 	w := &world{env: map[string]string{api.EnvBaseURL: url, cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
-	want := "no count of what is left: the server named no limit for the key from PLATEN_KEY\n"
+	want := "no count of what is left: the server counts no documents for the key from PLATEN_KEY, and holds each to its pages and size all the same\n"
 	if r := w.run(table, "render", "invoice"); r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != want || leaks(r.stderr) {
 		t.Errorf("%+v", r)
 	}

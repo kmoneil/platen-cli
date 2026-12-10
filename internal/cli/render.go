@@ -265,7 +265,7 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 // tooManyPagesHint is what to do about a document past the plan's pages.
 // The error above it says how many pages the document has (platen t136),
 // so the hint does not say it again.
-const tooManyPagesHint = "shorten the document, or make it in parts each within the plan's pages; `platen validate` says how many pages each has, and spends none of the day"
+const tooManyPagesHint = "shorten the document, or make it in parts, each a file of its own (a merge is held to the plan's pages as one document is); `platen validate` says how many pages each has, and spends none of the day"
 
 // refused finishes the report of a request the server would not draw:
 // its places are given their file, and its hint is made from what the
@@ -297,7 +297,7 @@ var toolHints = map[string]string{
 	"strict_failed":   "nothing was made and nothing counted; fix each warning, or draw it without `strict`",
 	"page_not_found":  "`page` counts from 1; validate_document says how many pages the document has",
 	"png_too_large":   "draw it at a lower `scale`",
-	"too_many_pages":  "shorten the document, or make it in parts each within the plan's pages; validate_document says how many pages each has, and spends none of the day",
+	"too_many_pages":  "shorten the document, or make it in parts, each a file of its own (a merge is held to the plan's pages as one document is); validate_document says how many pages each has, and spends none of the day",
 }
 
 // reword gives a refusal's hint in a tool's words (toolHints) when a

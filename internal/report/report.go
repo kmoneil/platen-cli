@@ -474,7 +474,9 @@ func writeText(stdout, stderr io.Writer, r Report) {
 // the limit's count, which others at the same address spend too, so it
 // is not worded as this run's own. A render sent with a key whose answer
 // named no limit at all (an operator's key, which no count holds) says
-// that, since the guide promises a line and agents went looking for it.
+// that, since the guide promises a line and agents went looking for it,
+// and that a document's own limits hold: "no limit" alone was read as no
+// limit of pages either.
 // "" when the server named no such limit without a key, and for every
 // other command: only a render and a merge spend one.
 func leftLine(r Report) string {
@@ -482,7 +484,7 @@ func leftLine(r Report) string {
 		return ""
 	}
 	if len(r.Limits) == 0 && r.KeyFrom != "" {
-		return "no count of what is left: the server named no limit for the key from " + r.KeyFrom
+		return "no count of what is left: the server counts no documents for the key from " + r.KeyFrom + ", and holds each to its pages and size all the same"
 	}
 	for _, span := range []string{"day", "month"} {
 		l, ok := r.Limits[span]

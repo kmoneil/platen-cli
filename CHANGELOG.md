@@ -4,6 +4,25 @@ What changed in each release, for someone deciding whether to take it.
 The release workflow publishes a version's section as that release's
 notes, and will not publish a version without one (RELEASING.md).
 
+## [Unreleased]
+
+### Changed
+
+- A refusal for too many pages says to make the document in parts, each
+  a file of its own: a merge is held to the plan's pages as one document
+  is, which the hint did not say.
+- After a render with a key the server counts no documents for, the line
+  says so and that the document's own limits, its pages among them, hold
+  all the same; it said the server named no limit, which read as none
+  of pages either.
+
+### Changed on the server
+
+- A starter, `letter`: an A4 letter for a window envelope (DIN 5008
+  form B), with a letterhead on page 1, and the recipient, date and page
+  number on the rest. The examples built into platen, for when the
+  server cannot be asked, have it too.
+
 ## [0.1.2] - 2026-12-10
 
 ### Added

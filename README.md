@@ -341,7 +341,8 @@ a document made counts toward the day: a validate, a refusal and a
 failure count nothing. After a document is made, a line on stderr says
 what is left (`19 of the day's documents are left`): the count is the
 address's, so whoever else draws from it spends it too. A key the server
-holds to no limit has no count, and the line says that instead. When a
+counts no documents for has no count, and the line says that instead; it
+is held to a document's limits all the same. When a
 limit is reached, the error says how long to wait.
 
 Drawing counts too: without an account, an address may keep the

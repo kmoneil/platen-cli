@@ -116,7 +116,8 @@ wait of up to 10 seconds platen sits through itself, twice at most,
 and a run of several waits out one of up to 2 minutes.
 `platen capabilities plans` gives every plan's limits as the server
 has them now. A key goes in `PLATEN_KEY`. One the server refuses is
-exit 8; one it holds to no limit has no count, and that line says so.
+exit 8; one it counts no documents for has no count, and that line says so:
+a document's own limits, its pages among them, hold all the same.
 
 Nothing outside the request is fetched: an image or a font at an
 `https:` URL is not loaded. Download it and send it as a file.
@@ -328,7 +329,7 @@ example's, whatever its group.
 
 - A starter is a whole document of a kind, a template and its data:
   `invoice`, `receipt`, `statement`, `certificate`, `ticket`, `label`,
-  `contract`, `report`.
+  `contract`, `report`, `letter` (A4, for a window envelope).
 - A template example is a small document that shows the template
   language at work: `invoice-de`, amounts written for a German reader
   because the request says `de`, and `codes`, a QR code, a barcode and
