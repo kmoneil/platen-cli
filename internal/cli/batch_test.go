@@ -496,7 +496,7 @@ func TestOneTemplateOverEachDataFileOfADirectory(t *testing.T) {
 	s.fails = map[string]string{"Globex": "render_warnings"}
 	r = s.run(dir, "render", "statement", "--data", "customers", "-d", "out2")
 	if r.code != exitcode.Warnings.Int() || r.stdout != filepath.Join("out2", "acme.pdf")+"\n"+filepath.Join("out2", "globex.pdf")+"\n" ||
-		!strings.Contains(r.stderr, "warning field_missing "+filepath.Join("statement", "template.html")+":1:16 in "+filepath.Join("customers", "globex.json")+": ") ||
+		!strings.Contains(r.stderr, "warning field_missing statement/template.html:1:16 in "+filepath.Join("customers", "globex.json")+": ") ||
 		!strings.Contains(r.stderr, "warning resource_not_found logo.png in "+filepath.Join("customers", "globex.json")+": ") {
 		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
@@ -699,7 +699,7 @@ func TestValidateOverEachDataFileOfADirectory(t *testing.T) {
 	acme, globex := filepath.Join("customers", "acme.json"), filepath.Join("customers", "globex.json")
 	wantOut := acme + ": valid, 1 page, letter (default)\n" + globex + ": valid, 1 page, letter (default), 2 warnings\n"
 	if r.code != exitcode.Warnings.Int() || r.stdout != wantOut ||
-		!strings.Contains(r.stderr, "warning field_missing "+filepath.Join("statement", "template.html")+":1:16 in "+globex+": ") {
+		!strings.Contains(r.stderr, "warning field_missing statement/template.html:1:16 in "+globex+": ") {
 		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
 	if len(s.validated) != 2 || !strings.Contains(s.validated[0], "Acme") || !strings.Contains(s.validated[1], "Globex") {
@@ -749,7 +749,7 @@ func TestARunWaitsOutTheTimeItsDocumentsKeepTheRenderersBusy(t *testing.T) {
 
 	s = serveLimited(t, 10, time.Second, 20)
 	s.busyAt, s.busy = 2, 25*time.Second
-	r = s.run(dir, append([]string{"render", "--no-retry"}, names...)...)
+	r = s.run(dir, append([]string{"render", "--no-retry", "--jobs", "1"}, names...)...)
 	if r.code != exitcode.Limit.Int() || r.stdout != "d01.pdf\nd02.pdf\n" || strings.Contains(r.stderr, "the run waits") ||
 		!strings.Contains(r.stderr, "(rate_limited)") || s.busyRefused != 1 {
 		t.Errorf("--no-retry: exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)

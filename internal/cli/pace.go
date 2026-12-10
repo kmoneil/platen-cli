@@ -41,8 +41,9 @@ type pacer struct {
 	said bool
 	// held is when a hold ends: until then no request goes, whatever an
 	// answer's RateLimit says, as the wait a refusal named is one that
-	// header does not count (hold).
-	held time.Time
+	// header does not count (hold). holds is how many have begun.
+	held  time.Time
+	holds int
 }
 
 // longestPace is the longest the pace waits for one request. A limit that
@@ -59,11 +60,12 @@ func newPacer(env Env) *pacer {
 func counts(policy string) bool { return policy == "day" || policy == "month" }
 
 // wait waits until the next request may go, or until ctx ends. Each wait
-// that returns nil is followed by one done.
-func (p *pacer) wait(ctx context.Context) error {
+// that returns nil is followed by one done. The ticket is how many holds
+// had begun when the request was let go, for hold.
+func (p *pacer) wait(ctx context.Context) (ticket int, err error) {
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return 0, err
 		}
 		p.mu.Lock()
 		now := p.env.now()
@@ -71,7 +73,7 @@ func (p *pacer) wait(ctx context.Context) error {
 			d := p.held.Sub(now)
 			p.mu.Unlock()
 			if err := p.env.sleep(ctx, d); err != nil {
-				return err
+				return 0, err
 			}
 			continue
 		}
@@ -93,7 +95,7 @@ func (p *pacer) wait(ctx context.Context) error {
 				say(d)
 			}
 			if err := p.env.sleep(ctx, d); err != nil {
-				return err
+				return 0, err
 			}
 			continue
 		default:
@@ -104,13 +106,14 @@ func (p *pacer) wait(ctx context.Context) error {
 			select {
 			case <-news:
 			case <-ctx.Done():
-				return ctx.Err()
+				return 0, ctx.Err()
 			}
 			continue
 		}
 		p.inflight++
+		ticket = p.holds
 		p.mu.Unlock()
-		return nil
+		return ticket, nil
 	}
 }
 
@@ -159,25 +162,31 @@ func (p *pacer) heard(limits []api.RateLimit) {
 	p.tell()
 }
 
-// hold keeps every request back for d, from now: a refusal said to wait
-// that long, for a limit no RateLimit field counts (the time a run's
-// documents keep the renderers busy, platen t115). A wait past
-// longestPace is not one a run sits through, and is not held: ok is
-// false. fresh is whether no hold was on before this one, so that a wait
-// two workers were refused at once is said once.
-func (p *pacer) hold(d time.Duration) (ok, fresh bool) {
+// hold keeps every request back for d, from now: the request wait let
+// go with ticket was refused and told to wait that long, for a limit no
+// RateLimit field counts (the time a run's documents keep the renderers
+// busy, platen t115). A wait past longestPace is not one a run sits
+// through, and is not held: ok is false.
+//
+// A hold that began after the request was let go is one the refusal is
+// of too (two workers refused at once): it is not held again, and fresh
+// is false, so the wait is said once. Its answer may come after that
+// hold is over, and holding again from then would wait twice.
+func (p *pacer) hold(d time.Duration, ticket int) (ok, fresh bool) {
 	if d <= 0 || d > longestPace {
 		return false, false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	now := p.env.now()
-	fresh = !now.Before(p.held)
-	if until := now.Add(d); until.After(p.held) {
+	if ticket < p.holds {
+		return true, false
+	}
+	p.holds++
+	if until := p.env.now().Add(d); until.After(p.held) {
 		p.held = until
 	}
 	p.tell()
-	return true, fresh
+	return true, true
 }
 
 // keep is the latest word of one limit.

@@ -421,7 +421,7 @@ func (r *batchRun) count(ask []int) (short []int) {
 	if rep != nil {
 		return nil
 	}
-	if r.pace.wait(r.ctx) != nil {
+	if _, err := r.pace.wait(r.ctx); err != nil {
 		return nil
 	}
 	// What it says of the document is not wanted here, nor why it failed:
@@ -551,7 +551,8 @@ func (r *batchRun) ask(p planned, send func() bool) (report.Report, bool) {
 	}
 	r.page.apply(body, p.dest.format)
 	for try := 1; ; try++ {
-		if err := r.pace.wait(r.ctx); err != nil {
+		ticket, err := r.pace.wait(r.ctx)
+		if err != nil {
 			return failure(&api.TransportError{Detail: "interrupted while keeping to the server's pace", Err: err}, r.c.BaseURL), true
 		}
 		if !send() {
@@ -565,7 +566,7 @@ func (r *batchRun) ask(p planned, send func() bool) (report.Report, bool) {
 			rep = render(r.ctx, sub, r.c, p.from, body, p.dest)
 		}
 		r.pace.done()
-		if try < maxWaitsOut && r.waitOut(rep) {
+		if try < maxWaitsOut && r.waitOut(rep, ticket) {
 			continue
 		}
 		rep.Notes = append(sub.notes, rep.Notes...)
@@ -585,14 +586,15 @@ const maxWaitsOut = 5
 // renderers busy no answer counts until a 429 names the wait (platen
 // t115), and a run of several is long anyway, so it waits rather than
 // stop part way. Every worker is held until then, and a wait is said as
-// it starts. Not under --no-retry, which asks for no wait at all.
-func (r *batchRun) waitOut(rep report.Report) bool {
+// it starts; ticket is the request's, from the pace. Not under
+// --no-retry, which asks for no wait at all.
+func (r *batchRun) waitOut(rep report.Report, ticket int) bool {
 	e := rep.Error
 	if e == nil || e.Code != "rate_limited" || e.RetryAfter <= 0 || r.c.Retries == 0 {
 		return false
 	}
 	d := time.Duration(e.RetryAfter) * time.Second
-	ok, fresh := r.pace.hold(d)
+	ok, fresh := r.pace.hold(d, ticket)
 	if ok && fresh && !r.inv.JSON {
 		why, _, _ := strings.Cut(e.Detail, "; try again in ")
 		r.mu.Lock()

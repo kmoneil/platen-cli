@@ -319,7 +319,9 @@ func runConsole(t *testing.T, where, text string, w *world) int {
 		}
 		lines := strings.Split(printed, "\n")
 		for _, want := range s.want {
-			if want != "..." && !slices.Contains(lines, want) {
+			// A path platen prints is the system's, as out\acme.pdf on
+			// Windows, where the guide shows out/acme.pdf.
+			if want != "..." && !slices.Contains(lines, want) && !slices.Contains(lines, filepath.FromSlash(want)) {
 				t.Errorf("%s\n  %s shows %q, and it printed:\n%s", s.shown, where, want, printed)
 			}
 		}

@@ -90,8 +90,8 @@ func TestMergeOneTemplateOverADirectoryOfData(t *testing.T) {
 	})
 	r := in(s, dir).run(table, "merge", "t", "--data", "d", "-o", "all.pdf", "--pdfa", "2b")
 	if r.code != exitcode.Warnings.Int() || r.stdout != "all.pdf\n" ||
-		!strings.HasPrefix(r.stderr, "warning field_missing t/template.html:1:16 in d/globex.json: ") ||
-		!strings.Contains(r.stderr, "warning resource_not_found logo.png in d/globex.json: ") {
+		!strings.HasPrefix(r.stderr, "warning field_missing t/template.html:1:16 in "+filepath.Join("d", "globex.json")+": ") ||
+		!strings.Contains(r.stderr, "warning resource_not_found logo.png in "+filepath.Join("d", "globex.json")+": ") {
 		t.Fatalf("exit %d\nstdout %q\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
 	// --pdfa is the whole file's, and goes on each document, as the
