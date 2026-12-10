@@ -73,6 +73,31 @@ func TestValidateShowsEveryWarning(t *testing.T) {
 	}
 }
 
+// A value from the data that is more than a CSS value is refused at its
+// place (recorded live on 2026-12-10), and the hint says when raw is
+// what was meant; the font_not_found of the printed liquid-refused comes
+// with it.
+func TestValidateSaysWhenCSSFromTheDataWantsRaw(t *testing.T) {
+	dir := files(t, map[string]string{
+		"style/template.html": "<style>p { color: {{ c }} }</style>\n<p style=\"font-family: {{ font }}\">x</p>",
+		"style/data.json":     `{"c": "red } body { display: none", "font": "\"Inter\", sans-serif"}`,
+	})
+	r := in(serveRecordings(t, "validate_css_refused"), dir).run(table, "validate", "style")
+	for _, want := range []string{
+		"warning css_refused style/template.html:1:22: red } body { display: none is printed in CSS outside a string",
+		"warning css_refused style/template.html:2:27: \"Inter\", sans-serif is printed in CSS outside a string",
+		"warning font_not_found liquid-refused: ",
+		"\nhint: " + cssRefusedHint + "\n",
+	} {
+		if r.code != exitcode.Warnings.Int() || !strings.Contains(r.stderr, want) {
+			t.Errorf("exit %d, stderr lacks %q:\n%s", r.code, want, r.stderr)
+		}
+	}
+	if n := strings.Count(r.stderr, "hint: "); n != 1 {
+		t.Errorf("%d hints, want the one said once:\n%s", n, r.stderr)
+	}
+}
+
 // Not valid exits as a render of the same input would, and the reason
 // prints as a refusal does.
 func TestValidateNotValid(t *testing.T) {

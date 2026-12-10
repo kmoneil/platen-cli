@@ -605,6 +605,7 @@ A warning never stops a document. Each code, and what to change:
 | field_missing | the template prints a field the data does not have; fix the name, or the data |
 | filter_failed | a filter could not work on its value (`money` of a word); nothing was printed |
 | filter_note | a filter has something to say of its value; the message says what |
+| css_refused | a value printed in CSS, outside a string, that is more than a CSS value; `liquid-refused` was printed, and a `font_not_found` of it is the same one. CSS of your own: print it with `raw` |
 | url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value. The `link_refused` or `resource_not_found` with it is the same one |
 | resource_not_found | the document asks for a file that was not sent; add it. A subject of `#` names no file: a `src` that is `#`, or a refused value (url_refused) |
 | resource_refused | a URL outside the request, never fetched; send the file |

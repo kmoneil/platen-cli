@@ -26,7 +26,7 @@ func TestCapabilitiesListsTheSections(t *testing.T) {
 			t.Errorf("a line past 80 columns: %q", line)
 		}
 	}
-	if got := strings.Join(names, " "); got != "renderer formats request template fonts page css never warnings errors plans" {
+	if got := strings.Join(names, " "); got != "renderer formats pdfa request template fonts page css never warnings errors plans" {
 		t.Errorf("sections: %s", got)
 	}
 	for _, want := range []string{
@@ -59,7 +59,7 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 		"never":    {"  - JavaScript: a script in the document is not run. What a page computes, a\n    template computes from the data.\n"},
 		"errors":   {"  code              status  title\n", "  strict_failed     422     The document has warnings, and strict is set\n"},
 		// The plans are columns and their limits rows.
-		"plans": {"                  anonymous  free ", "  per_day         20         none ", "  price_usd       0          0 "},
+		"plans": {"                        anonymous  free ", "  per_day               20         none ", "  price_usd             0          0 ", "  merge_documents       5          50 "},
 		"css":   {"  sections\n    pass  name ", "\n  kinds\n    keyword\n      verified inherit, initial, revert, revert-layer, unset\n", "    property\n      verified 584; open 57\n"},
 	} {
 		r := at(s).run(table, "capabilities", section)
@@ -117,7 +117,7 @@ func TestCapabilitiesNoSuchSection(t *testing.T) {
 	s := serveRecordings(t, "capabilities")
 	r := at(s).run(table, "capabilities", "font")
 	want := "platen capabilities: the server's capabilities have no section `font`; did you mean `fonts`?\n" +
-		"the sections are renderer, formats, request, template, fonts, page, css, never, warnings, errors, plans\n"
+		"the sections are renderer, formats, pdfa, request, template, fonts, page, css, never, warnings, errors, plans\n"
 	if r.code != exitUsage || r.stdout != "" || r.stderr != want {
 		t.Errorf("exit %d, stderr:\n%s", r.code, r.stderr)
 	}
@@ -187,7 +187,7 @@ func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
 	s := serveRecordings(t, "capabilities")
 	r := at(s).run(table, "capabilities", "template")
 	for _, want := range []string{
-		"\n  filter_guide (69)\n    How each is called: an argument in [ ] may be left out, and one written\n",
+		"\n  filter_guide (71)\n    How each is called: an argument in [ ] may be left out, and one written\n",
 		"`platen\n    capabilities template NAME` says one whole",
 		"\n    upcase\n",
 		"\n    append: text\n",
@@ -195,6 +195,7 @@ func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
 		"\n    money: currency, [display:], [minor:], [decimals:]\n",
 		"\n    date: [format], [format:], [time:], [time_zone:]\n",
 		"\n    plural: [zero:], [one:], [two:], [few:], [many:], other:, [decimals:]\n",
+		"\n    add_days: days, [time_zone:]\n",
 	} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("template lacks %q:\n%s", want, r.stdout)

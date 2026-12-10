@@ -202,6 +202,8 @@ func hintsFor(inv *Invocation, input string, body *request.Body, ws []report.War
 			add(fieldHint(body, w.Subject))
 		case "resource_not_found":
 			add(besideHint(inv, input, body, w.Subject))
+		case "css_refused":
+			add(cssRefusedHint)
 		case "resource_refused":
 			if s := strings.ToLower(w.Subject); strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") {
 				how := "with --file"
@@ -214,6 +216,11 @@ func hintsFor(inv *Invocation, input string, body *request.Body, ws []report.War
 	}
 	return hints
 }
+
+// cssRefusedHint is what to do about a value the server would not print
+// in CSS: the check is for data from outside, and CSS that is meant to
+// come from the data is printed as it is with raw.
+const cssRefusedHint = "CSS meant to come from the data, as a font list with quotes, is printed as it is with raw: {{ font | raw }}; only for data you trust"
 
 // noDataHint is the hint for a document that has Liquid's braces and was
 // sent with no data: the server draws a request without data as it is, so

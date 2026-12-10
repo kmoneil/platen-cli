@@ -1,0 +1,7 @@
+HTTP 200
+cache-control: no-store
+content-type: application/json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
+
+{"valid":true,"error":null,"warnings":[{"code":"css_refused","message":"red } body { display: none is printed in CSS outside a string and holds more than a CSS value is made of (letters, digits, spaces and # % , . - _ + * / ( ), with no url), so liquid-refused is printed in its place","subject":"style","line":1,"column":22},{"code":"css_refused","message":"\"Inter\", sans-serif is printed in CSS outside a string and holds more than a CSS value is made of (letters, digits, spaces and # % , . - _ + * / ( ), with no url), so liquid-refused is printed in its place","subject":"style","line":2,"column":27},{"code":"font_not_found","message":"there is no font named liquid-refused here; the next family in its list was used","subject":"liquid-refused","line":null,"column":null}],"warnings_dropped":0,"pages":1,"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[],"size":5070,"sha256":"7a064962a8130321e05bf3b923142fd94c08fd1042de7498b475c4d0ac0f4cb7","render_ms":12,"renderer":"89eb817+f7+l17+cldr49.0.0+tz2026f+zc2159613+ek316558a+lqc32274b+bk30271d1","draft":null}

@@ -93,6 +93,12 @@ Since 2026-12-09, whatever version of platen asks:
 - Two locales, `th` and `lo`. In `th` a date in the locale's way
   (`date: format: "long"`) has the Buddhist era's year; a strftime
   format is Gregorian in every locale.
+- A value from the data printed in CSS outside a string, in a `<style>`
+  or a `style` attribute, that holds more than a CSS value is made of
+  prints `liquid-refused` and is a warning, `css_refused`, at its line
+  and column; under `--strict` it stops the document. platen says, as
+  a hint, that CSS meant to come from the data prints as it is with
+  `raw`. `platen skill errors` has the row.
 - Two filters, `add_days` and `add_months`, for a due date: `{{
   invoice.date | add_days: 30 | date: format: "long" }}`, counted on
   the calendar of the request's time zone, so 30 days after 2026-10-20

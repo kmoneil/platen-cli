@@ -169,6 +169,10 @@ record validate_draft    /v1/validate "{\"html\":\"<h1>Invoice 0042</h1>\",\"dra
 record validate_draft_all /v1/validate "{\"html\":\"<style>p{break-after:page}</style><p>1</p><p>2</p><p>3</p>\",\"draft\":\"all\",\"scale\":0.25,$at}"
 # Six pages, one more than an address without an account is drawn.
 record validate_too_many_pages /v1/validate '{"html":"<style>p{break-after:page}</style><p>1</p><p>2</p><p>3</p><p>4</p><p>5</p><p>6</p><p>7</p>"}'
+# A value from the data printed in CSS that is more than a CSS value:
+# css_refused at its place, and the font_not_found the printed
+# liquid-refused brings with it.
+record validate_css_refused /v1/validate '{"html":"<style>p { color: {{ c }} }</style>\n<p style=\"font-family: {{ font }}\">x</p>","data":{"c":"red } body { display: none","font":"\"Inter\", sans-serif"}}'
 # One page, and the ninth asked for.
 record validate_no_page  /v1/validate '{"html":"<p>x</p>","format":"png","page":9}'
 
