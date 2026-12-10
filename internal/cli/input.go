@@ -94,10 +94,17 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		inv.notes = append(inv.notes, body.Notes...)
 		return body, nil
 	}
+	return nil, inputFailure(inv, err)
+}
+
+// inputFailure is the report of an input that could not be made into a
+// request: the request package's own refusal as it words it, or the
+// input unreadable.
+func inputFailure(inv *Invocation, err error) *report.Report {
 	var e *request.Error
 	if !errors.As(err, &e) {
 		rep := report.Report{Exit: exitcode.File, Error: &report.Error{Code: report.CodeUnreadableInput, Title: "The input could not be read", Detail: err.Error()}}
-		return nil, &rep
+		return &rep
 	}
 	rep := report.Report{Exit: e.Exit, Error: &report.Error{
 		Code: e.Code, Title: e.Title, Detail: e.Detail, Hint: e.Hint,
@@ -106,7 +113,7 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 	if e.Code == report.CodeUsage {
 		rep = inv.usagef("%s", e.Detail)
 	}
-	return nil, &rep
+	return &rep
 }
 
 // pageOptions are the options that ask for one page as a picture.
@@ -269,20 +276,29 @@ func (inv *Invocation) sendFile(name, path string) string {
 	return "add " + strings.TrimSpace(out.String()) + " to `files`"
 }
 
+// fileName is whether a name a document asked for can be a file of the
+// request under the document's directory: a path down from it, with no
+// step up or in place, and no address. No file of a request can be named
+// with `?` or `#` (platen's nameFits): such a subject is an address that
+// names none, as `<img src="#">`, which is what a refused value prints.
+func fileName(subject string) bool {
+	if subject == "" || strings.ContainsAny(subject, `\:?#`) || strings.HasPrefix(subject, "/") {
+		return false
+	}
+	for _, part := range strings.Split(subject, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // besideHint is the hint for a file the document asked for and the
 // request did not carry, when a file of that name is on disk where the
 // document would look: beside the document, or in the template directory.
 func besideHint(inv *Invocation, input string, body *request.Body, subject string) string {
-	// No file of a request can be named with `?` or `#` (platen's
-	// nameFits): such a subject is an address that names none, as
-	// `<img src="#">`, which is what a refused value prints.
-	if input == "-" || subject == "" || strings.ContainsAny(subject, `\:?#`) || strings.HasPrefix(subject, "/") {
+	if input == "-" || !fileName(subject) {
 		return ""
-	}
-	for _, part := range strings.Split(subject, "/") {
-		if part == "" || part == "." || part == ".." {
-			return ""
-		}
 	}
 	dir := input
 	if body.Shape != request.Directory {

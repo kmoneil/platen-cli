@@ -209,6 +209,8 @@ The options that go over any input and replace that part of it:
 - `--file PATH`: a file the document loads, named by its path from the
   document; `--file NAME=PATH` says the name; a directory is sent
   whole. May be given again.
+- `--find-files`: of one document, send each file under its directory
+  that it asks for, found by asking the server; each is said.
 - `--locale TAG`, `--time-zone ZONE`: how numbers, money and dates are
   written (`platen skill template`).
 - `--created-at TIME`: the date the PDF says it was made, as

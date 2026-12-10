@@ -180,6 +180,12 @@ func (d dir) unreadable(rel string, err error) error {
 	return unreadable(d.name(rel), err)
 }
 
+// Inside is inside, for a command that finds a file by a name a document
+// asked for (render --find-files): the same refusal of a link out.
+func Inside(root, full, shown, rootShown string) error {
+	return inside(root, full, shown, rootShown)
+}
+
 // inside checks that a path, with every link in it followed, is still
 // under root. One that is not is refused, and nothing of it is read.
 func inside(root, full, shown, rootShown string) error {

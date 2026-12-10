@@ -80,11 +80,16 @@ func bindRender(fs *flag.FlagSet) Run {
 	fs.BoolVar(&s.partial, "partial", false, "with several inputs and fewer documents left today than there are to make, make the first ones; without it, none")
 	fs.BoolVar(&s.changed, "changed", false, "pass by an input whose document is newer than every file it is made from")
 	in := bindInput(fs)
+	find := bindFind(fs)
 	page := bindPage(fs, false)
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
 		s.data = in.dataDir(inv)
-		if len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.dir != "" || s.changed || s.data != "")) {
+		several := len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.dir != "" || s.changed || s.data != ""))
+		if why := findRefused(inv, *find, several); why != "" {
+			return inv.usagef("%s", why)
+		}
+		if several {
 			return renderSeveral(ctx, inv, in, page, net, *out, s)
 		}
 		input, bad := oneInput(inv, "the template to draw")
@@ -100,6 +105,9 @@ func bindRender(fs *flag.FlagSet) Run {
 		}
 		body, rep := in.body(inv, input)
 		if rep != nil {
+			return *rep
+		}
+		if body, rep = in.found(ctx, inv, c, input, body, *find); rep != nil {
 			return *rep
 		}
 		dest, why := destinationOf(inv, input, *out, page, asksForPNG(body))

@@ -572,6 +572,9 @@ var notToolArgs = map[string]string{
 	"d": "a call makes one document", "jobs": "a call makes one document",
 	"fail-fast": "a call makes one document", "changed": "a call makes one document",
 	"partial": "a call makes one document",
+	// Each file it sends is said on stderr before it goes, and a tool's
+	// stderr is the server's log, which the agent does not read.
+	"find-files": "an agent names each file it sends, in `files`",
 }
 
 // The tools' arguments and the options of render and validate are held

@@ -145,6 +145,13 @@ the directory. `--data march.json` draws the same template with
 other data. With `document.created_at` set in `platen.json`, or
 `--created-at`, the same directory makes the same bytes every time.
 
+A single HTML file sends only what is named with it: `--file logo.png`,
+or `--file fonts` for a directory. `--find-files` sends instead each file
+under the document's own directory that it asks for, found by asking the
+server (a validate a round, none of the day's documents) and each named
+on stderr before it goes; nothing above the directory or through a link
+out of it is sent.
+
 `platen pack DIR` prints the one JSON request a directory makes, and
 `platen unpack REQUEST -d DIR` writes a request as a directory.
 

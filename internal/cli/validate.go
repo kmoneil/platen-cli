@@ -68,6 +68,7 @@ var validateCommand = Command{
 
 func bindValidate(fs *flag.FlagSet) Run {
 	in := bindInput(fs)
+	find := bindFind(fs)
 	page := bindPage(fs, true)
 	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size, and --page all is every page on one sheet")
 	var s several
@@ -76,7 +77,11 @@ func bindValidate(fs *flag.FlagSet) Run {
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
 		s.data = in.dataDir(inv)
-		if len(inv.Args) > 1 || (len(inv.Args) == 1 && s.data != "") {
+		several := len(inv.Args) > 1 || (len(inv.Args) == 1 && s.data != "")
+		if why := findRefused(inv, *find, several); why != "" {
+			return inv.usagef("%s", why)
+		}
+		if several {
 			return validateSeveral(ctx, inv, in, page, net, *draft, s)
 		}
 		input, bad := oneInput(inv, "the template to check")
@@ -91,15 +96,12 @@ func bindValidate(fs *flag.FlagSet) Run {
 		if rep != nil {
 			return *rep
 		}
-		format := "pdf"
-		if page.png || asksForPNG(body) {
-			format = "png"
+		if body, rep = in.found(ctx, inv, c, input, body, *find); rep != nil {
+			return *rep
 		}
-		if page.page.all && *draft == "" {
-			return inv.usagef("%s", allIsADrafts)
-		}
-		if format != "png" && *draft == "" && (page.page.v != nil || page.scale.v != nil) {
-			return inv.usagef("--page and --scale are for one page as a picture: add --draft FILE for a look at it, or --png to check what `render --png` would make")
+		format, bad := checkedFormat(inv, page, body, *draft)
+		if bad != nil {
+			return *bad
 		}
 		page.apply(body, format)
 		if *draft == "" {
@@ -185,6 +187,25 @@ func draftPath(inv *Invocation, input, out string) string {
 		return fmt.Sprintf("the draft would be written over its own input, %s: name another file", out)
 	}
 	return ""
+}
+
+// checkedFormat is what one document is checked as, pdf or png, and the
+// usage error of page options that a check without a draft or a PNG has
+// no use for.
+func checkedFormat(inv *Invocation, page *pageOptions, body *request.Body, draft string) (string, *report.Report) {
+	format := "pdf"
+	if page.png || asksForPNG(body) {
+		format = "png"
+	}
+	if page.page.all && draft == "" {
+		rep := inv.usagef("%s", allIsADrafts)
+		return "", &rep
+	}
+	if format != "png" && draft == "" && (page.page.v != nil || page.scale.v != nil) {
+		rep := inv.usagef("--page and --scale are for one page as a picture: add --draft FILE for a look at it, or --png to check what `render --png` would make")
+		return "", &rep
+	}
+	return format, nil
 }
 
 // validate asks the server what a render of body would be.

@@ -6,6 +6,17 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `--find-files` on render and validate, for one document: platen asks
+  the server what the document loads (a validate, none of the day's
+  documents) and sends each file it names that is under the document's
+  own directory, saying each on stderr before it goes; a style sheet
+  found is asked about again, for its fonts. Nothing above the directory
+  is sent, and a file that is a link out of it is refused. Off unless
+  given: a file goes only when it is named, and every validate is a
+  draw.
+
 ### Changed
 
 - A validate that finds the document valid says what is left of the
