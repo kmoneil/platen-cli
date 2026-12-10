@@ -18,6 +18,7 @@ import (
 
 	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/api/apitest"
+	"github.com/kmoneil/platen-cli/internal/cred"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 )
 
@@ -662,7 +663,8 @@ func TestValidateOfSeveralSaysWhichIsNotValid(t *testing.T) {
 	r := s.run(dir, "validate", "a.html", "b.html", "c.html", "missing.html")
 	wantOut := "a.html: valid, 1 page, letter (default)\n" +
 		"b.html: not valid (template_invalid)\n" +
-		"c.html: valid, 1 page, letter (default), 2 warnings\n"
+		"c.html: valid, 1 page, letter (default), 2 warnings\n" +
+		"missing.html: not checked (unreadable_input)\n"
 	if r.code != exitcode.MalformedInput.Int() || r.stdout != wantOut {
 		t.Errorf("exit %d\nstdout:\n%s\nwant:\n%s", r.code, r.stdout, wantOut)
 	}
@@ -755,5 +757,31 @@ func TestARunWaitsOutTheTimeItsDocumentsKeepTheRenderersBusy(t *testing.T) {
 	if r.code != exitcode.Limit.Int() || r.stdout != "d01.pdf\nd02.pdf\n" || strings.Contains(r.stderr, "the run waits") ||
 		!strings.Contains(r.stderr, "(rate_limited)") || s.busyRefused != 1 {
 		t.Errorf("--no-retry: exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+// Every input of a validate of several has its line on stdout, whatever
+// became of it: a data file that is not JSON was never sent, so it is not
+// checked; after a failure every input would meet (a key refused), the
+// rest are not asked. Why is on stderr (t87).
+func TestValidateOfSeveralGivesEachInputALine(t *testing.T) {
+	tree := statements()
+	tree["customers/broken.json"] = `{"name": `
+	dir := files(t, tree)
+	s := serveLimited(t, 10, time.Second, 40)
+	r := s.run(dir, "validate", "statement", "--data", "customers")
+	acme, broken, globex := filepath.Join("customers", "acme.json"), filepath.Join("customers", "broken.json"), filepath.Join("customers", "globex.json")
+	want := acme + ": valid, 1 page, letter (default)\n" + broken + ": not checked (invalid_json)\n" + globex + ": valid, 1 page, letter (default)\n"
+	if r.code != exitcode.MalformedInput.Int() || r.stdout != want || !strings.Contains(r.stderr, "(invalid_json)") {
+		t.Errorf("exit %d\nstdout:\n%s\nwant:\n%s\nstderr:\n%s", r.code, r.stdout, want, r.stderr)
+	}
+
+	tree2, names := documents(3)
+	w := in(serveRecordings(t, "unauthorized"), files(t, tree2))
+	w.env[cred.EnvKey] = testKey
+	r = w.run(table, append([]string{"validate"}, names...)...)
+	want = "d01.html: not checked (unauthorized)\nd02.html: not asked\nd03.html: not asked\n"
+	if r.code != exitcode.Auth.Int() || r.stdout != want {
+		t.Errorf("a key refused: exit %d\nstdout:\n%s\nwant:\n%s\nstderr:\n%s", r.code, r.stdout, want, r.stderr)
 	}
 }

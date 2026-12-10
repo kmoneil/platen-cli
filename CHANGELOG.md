@@ -15,6 +15,10 @@ notes, and will not publish a version without one (RELEASING.md).
   documents are left, for the key from PLATEN_KEY`), after a render too,
   and a key with no count says so. Under `--json` it was there already,
   as `limits`.
+- validate of several has a line of stdout for each input: one that
+  could not be sent (a data file that is not JSON, a file that is not
+  there) says `not checked (CODE)`, and each after the input the run
+  stopped at `not asked`, where before they had no line.
 - validate's verdict for a document that is not valid is `not valid
   (CODE)`, and of several `INPUT: not valid (CODE)`: the title it also
   had was said again on stderr with its detail, the line under it.

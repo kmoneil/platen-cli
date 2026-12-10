@@ -56,8 +56,10 @@ var validateCommand = Command{
 		"\n" +
 		"Several INPUTs, or --data DIR (one document for each .json file in DIR,\n" +
 		"as render takes it), are checked each, a line of stdout each after its\n" +
-		"name: `customers/acme.json: valid, 1 page, letter (default)`. It is the\n" +
-		"free look at a set before render spends the day on it. The run keeps\n" +
+		"name: `customers/acme.json: valid, 1 page, letter (default)`; one that\n" +
+		"could not be sent (a data file that is not JSON) `not checked (CODE)`,\n" +
+		"and those after where the run stopped `not asked`. It is the free look\n" +
+		"at a set before render spends the day on it. The run keeps\n" +
 		"to the server's pace, the exit is the worst, --fail-fast stops at the\n" +
 		"first that is not valid, and --jobs asks for up to 4 at once. With\n" +
 		"--json, `inputs` has a row for each. --draft is for one document.",

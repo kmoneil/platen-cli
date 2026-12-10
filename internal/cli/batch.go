@@ -697,10 +697,13 @@ func (r *batchRun) report() report.Report {
 	for i, row := range r.rows {
 		codes[i] = row.Exit
 		gather(&rep, row, r.made[i])
-		if r.made[i].Valid != nil {
-			// A verdict, valid or not, is a line of validate's stdout, as
-			// validate of one writes it, after whose it is.
-			text.WriteString(row.Input + ": " + r.made[i].Text)
+		if r.check {
+			// A line of validate's stdout for each input, after whose it
+			// is: its verdict as validate of one writes it, or why it has
+			// none.
+			if line := checkLine(row, r.made[i]); line != "" {
+				text.WriteString(row.Input + ": " + line)
+			}
 		}
 		switch row.Result {
 		case report.ResultMade:
@@ -732,6 +735,26 @@ func (r *batchRun) report() report.Report {
 	}
 	rep.Aside = aside.String()
 	return rep
+}
+
+// checkLine is an input's line of a validate of several: its verdict,
+// valid or not, which only the server gives; for one that failed before
+// it had one (a data file that is not JSON, the server out of reach),
+// not checked (CODE); and not asked for one after the input the run
+// stopped at. Each input has its line, so stdout says each and a script
+// reads one a line (t87); why is on stderr.
+func checkLine(row report.Input, made report.Report) string {
+	switch {
+	case made.Valid != nil:
+		return made.Text
+	case row.Result == report.ResultNotAsked:
+		return "not asked\n"
+	case row.Error != nil && row.Error.Code != "":
+		return "not checked (" + row.Error.Code + ")\n"
+	case row.Result == report.ResultFailed:
+		return "not checked\n"
+	}
+	return ""
 }
 
 // gather adds what one input's own report has to the run's: its warnings,
