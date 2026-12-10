@@ -181,8 +181,7 @@ func TestARefusalIsSaidInTheServersWords(t *testing.T) {
 				"see https://pdf.littleguy.dev/docs/errors#strict_failed\n" +
 				"request recorded0request\n"},
 		{"quota_exhausted.byhand", exitcode.Limit,
-			"platen ask: Out of documents for now: this plan makes 20 documents a day; try again in 28702 s (quota_exhausted)\n" +
-				"try again in 28702 s\n" +
+			"platen ask: Out of documents for now: without an account, an address makes 20 documents a day; try again in 7 h 59 min (quota_exhausted)\n" +
 				"`platen validate` spends none of the day: it still says what a render would be\n" +
 				"see https://pdf.littleguy.dev/docs/errors#quota_exhausted\n" +
 				"request recorded0request\n"},
@@ -300,7 +299,6 @@ func TestNoRetryAsksOnce(t *testing.T) {
 		t.Fatalf("exit %d after %d requests and %d waits", r.code, len(s.sent), len(w.slept))
 	}
 	want := "platen ask: Too many requests too fast: this plan takes 10 requests a minute; try again in 2 s (rate_limited)\n" +
-		"try again in 2 s\n" +
 		"see https://pdf.littleguy.dev/docs/errors#rate_limited\n" +
 		"request recorded0request\n"
 	if !strings.HasPrefix(r.stderr, want) {

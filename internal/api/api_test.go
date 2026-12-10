@@ -355,7 +355,7 @@ func TestProblems(t *testing.T) {
 		{"invalid_request", 422, "invalid_request", "A field is wrong", "tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, page, scale and draft", 0},
 		{"template_invalid", 422, "template_invalid", "The template is not valid Liquid", "html, line 2, column 10: if is never closed: endif is missing", 0},
 		{"strict_failed", 422, "strict_failed", "The document has warnings, and strict is set", "strict is set and the document has 1 warning, so it was not made", 0},
-		{"quota_exhausted.byhand", 429, "quota_exhausted", "Out of documents for now", "this plan makes 20 documents a day; try again in 28702 s", 28702},
+		{"quota_exhausted.byhand", 429, "quota_exhausted", "Out of documents for now", "without an account, an address makes 20 documents a day; try again in 7 h 59 min", 28702},
 		{"render_failed.byhand", 500, "render_failed", "The document could not be drawn", "the renderer stopped part way through this document", 0},
 	}
 	for _, c := range cases {

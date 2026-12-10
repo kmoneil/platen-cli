@@ -613,7 +613,7 @@ func errorLines(command string, e *Error) string {
 	if where != "" {
 		b.WriteString("at " + where + "\n")
 	}
-	if e.RetryAfter > 0 {
+	if e.RetryAfter > 0 && !saysWait(detail) {
 		fmt.Fprintf(&b, "try again in %d s\n", e.RetryAfter)
 	}
 	if e.Hint != "" {
@@ -627,6 +627,25 @@ func errorLines(command string, e *Error) string {
 		b.WriteString("request " + oneLine(e.RequestID) + "\n")
 	}
 	return b.String()
+}
+
+// saysWait is whether a detail already says how long to wait. Each of the
+// server's refusals with a Retry-After ends "; try again in 20 s" or "in
+// 7 h 59 min" (platen's handlers/admission.zig), and a line under it with
+// the same wait in seconds said it twice. "try again in a moment" names no
+// time, so the line still gives one.
+func saysWait(detail string) bool {
+	rest := strings.ToLower(detail)
+	for {
+		_, after, ok := strings.Cut(rest, "try again in ")
+		if !ok {
+			return false
+		}
+		if after != "" && after[0] >= '0' && after[0] <= '9' {
+			return true
+		}
+		rest = after
+	}
 }
 
 // eachLine is oneLine for text of several lines, an aside: each line is

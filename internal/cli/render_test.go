@@ -521,8 +521,8 @@ func TestRenderRefusals(t *testing.T) {
 			"platen render: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)\n" +
 				"at t/template.html:2:10\n"}},
 		{"invalid_json", exitcode.MalformedInput, []string{"(invalid_json)\n"}},
-		{"rate_limited", exitcode.Limit, []string{"(rate_limited)\ntry again in 2 s\n"}},
-		{"quota_exhausted.byhand", exitcode.Limit, []string{"(quota_exhausted)\ntry again in 28702 s\n`platen validate` spends none of the day"}},
+		{"rate_limited", exitcode.Limit, []string{"try again in 2 s (rate_limited)\nsee "}},
+		{"quota_exhausted.byhand", exitcode.Limit, []string{"try again in 7 h 59 min (quota_exhausted)\n`platen validate` spends none of the day"}},
 		{"body_too_large", exitcode.Refused, []string{
 			"platen render: The request is too large: the body passes the 1048576 bytes this plan takes (body_too_large)\n" +
 				"the body is 2.0 MB as sent; its largest parts are big.bin 2.0 MB, html 28 bytes, data 2 bytes; a file is sent in base64, a third larger than it is on disk\n"}},

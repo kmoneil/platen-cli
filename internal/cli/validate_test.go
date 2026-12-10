@@ -140,7 +140,7 @@ func TestValidateProblems(t *testing.T) {
 		exit      exitcode.Code
 		want      string
 	}{
-		{"rate_limited", exitcode.Limit, "(rate_limited)\ntry again in 2 s\n"},
+		{"rate_limited", exitcode.Limit, "try again in 2 s (rate_limited)\nsee "},
 		{"invalid_request", exitcode.Refused, "(invalid_request)\n"},
 		{"invalid_json", exitcode.MalformedInput, "(invalid_json)\n"},
 		{"html_502.byhand", exitcode.Unavailable, "(bad_answer)\n"},

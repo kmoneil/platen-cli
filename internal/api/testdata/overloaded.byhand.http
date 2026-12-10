@@ -6,4 +6,4 @@ cache-control: no-store
 content-type: application/problem+json
 retry-after: 2
 
-{"type":"https://pdf.littleguy.dev/docs/errors#overloaded","title":"Busy, try again in a moment","status":503,"detail":"every renderer is busy; try again in 2 s","code":"overloaded","request_id":"recorded0request"}
+{"type":"https://pdf.littleguy.dev/docs/errors#overloaded","title":"Busy, try again in a moment","status":503,"detail":"every renderer is busy; try again in a moment","code":"overloaded","request_id":"recorded0request"}

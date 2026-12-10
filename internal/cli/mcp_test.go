@@ -320,7 +320,7 @@ func TestARefusalIsAToolErrorInTheToolsWords(t *testing.T) {
 
 	text, isError := c.text("render_document", `{"path":"t","output":"t.pdf"}`)
 	if !isError || !strings.HasPrefix(text, "platen render_document: Out of documents for now: ") ||
-		!strings.Contains(text, "(quota_exhausted)\ntry again in 28702 s\nvalidate_document spends none of the day: it still says what a render would be\n") {
+		!strings.Contains(text, "try again in 7 h 59 min (quota_exhausted)\nvalidate_document spends none of the day: it still says what a render would be\n") {
 		t.Errorf("%v\n%s", isError, text)
 	}
 	text, isError = c.text("render_document", `{"path":"t","output":"t.pdf","strict":true}`)

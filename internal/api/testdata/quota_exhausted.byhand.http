@@ -8,4 +8,4 @@ ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
 ratelimit: "minute";a=9;w=6, "day";a=0;w=28702
 retry-after: 28702
 
-{"type":"https://pdf.littleguy.dev/docs/errors#quota_exhausted","title":"Out of documents for now","status":429,"detail":"this plan makes 20 documents a day; try again in 28702 s","code":"quota_exhausted","request_id":"recorded0request"}
+{"type":"https://pdf.littleguy.dev/docs/errors#quota_exhausted","title":"Out of documents for now","status":429,"detail":"without an account, an address makes 20 documents a day; try again in 7 h 59 min","code":"quota_exhausted","request_id":"recorded0request"}

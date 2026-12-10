@@ -313,6 +313,25 @@ func TestTextOfErrors(t *testing.T) {
 				"try again in 20 s\n",
 		},
 		{
+			"a wait the detail says is said once, in its words",
+			Report{Command: "render", Exit: exitcode.Limit, Error: &Error{
+				Code: "quota_exhausted", Title: "Out of documents for now",
+				Detail: "without an account, an address makes 20 documents a day; try again in 7 h 59 min",
+				Status: 429, RetryAfter: 28702, RequestID: "r",
+			}},
+			"platen render: Out of documents for now: without an account, an address makes 20 documents a day; try again in 7 h 59 min (quota_exhausted)\n" +
+				"request r\n",
+		},
+		{
+			"a detail's wait of no time still gets the line's",
+			Report{Command: "render", Exit: exitcode.Unavailable, Error: &Error{
+				Code: "overloaded", Title: "Busy, try again in a moment",
+				Detail: "every renderer is busy; try again in a moment", Status: 503, RetryAfter: 2,
+			}},
+			"platen render: Busy, try again in a moment: every renderer is busy; try again in a moment (overloaded)\n" +
+				"try again in 2 s\n",
+		},
+		{
 			"a usage error is its detail and where to look",
 			func() Report {
 				r := Usage("unknown option `--locle`; did you mean `--locale`?", "run `platen help render` for how it is called")
