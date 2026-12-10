@@ -4,7 +4,7 @@ What changed in each release, for someone deciding whether to take it.
 The release workflow publishes a version's section as that release's
 notes, and will not publish a version without one (RELEASING.md).
 
-## [Unreleased]
+## [0.1.4] - 2026-12-10
 
 ### Added
 
@@ -16,9 +16,9 @@ notes, and will not publish a version without one (RELEASING.md).
   the guide's part with what the server says of it now, the first under
   a line that says how the guide's command-line words read in the
   tools; `capabilities` or one of its sections, `fonts` among them; or a
-  filter's name, for that filter whole. Its list of examples names the topics after them. In a
-  trial of the tools alone, an agent spent a third of its run learning
-  `platen.json` from refusals.
+  filter's name, for that filter whole. Its list of examples names the
+  topics after them. In a trial of the tools alone, an agent spent a
+  third of its run learning `platen.json` from refusals.
 
 ### Changed
 
