@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kmoneil/platen-cli/internal/api"
+	"github.com/kmoneil/platen-cli/internal/api/apitest"
 	"github.com/kmoneil/platen-cli/internal/cred"
 	"github.com/kmoneil/platen-cli/internal/examples"
 )
@@ -237,6 +238,32 @@ func TestRenderDocumentSendsTheArgumentsAsTheRequest(t *testing.T) {
 	}
 }
 
+// validate_document says what is left, and whose key it is a count of,
+// as `platen validate` does (t84): it was the CLI's alone (t90).
+func TestValidateDocumentSaysWhoseKeyAndWhatIsLeft(t *testing.T) {
+	dir := files(t, invoiceTree)
+	keyless := apitest.Load(t, "validate_clean")
+	keyless.Header.Del("RateLimit")
+	keyless.Header.Del("RateLimit-Policy")
+	c := startMCP(t, serveBody(t, keyless), dir, cred.EnvKey, testKey)
+	want := "valid, 1 page, letter (default)\n" +
+		"no count of what is left: the server counts no documents for the key from PLATEN_KEY, and holds each to its pages and size all the same\n"
+	if text, isError := c.text("validate_document", `{"path":"invoice"}`); isError || text != want || leaks(text) {
+		t.Errorf("a key with no count: isError %v, text:\n%s", isError, text)
+	}
+
+	c = startMCP(t, serveBody(t, apitest.Load(t, "validate_clean")), dir, cred.EnvKey, testKey)
+	want = "valid, 1 page, letter (default)\n12 of the day's documents are left, for the key from PLATEN_KEY\n"
+	if text, isError := c.text("validate_document", `{"path":"invoice"}`); isError || text != want {
+		t.Errorf("a key that is counted: isError %v, text:\n%s", isError, text)
+	}
+
+	c = startMCP(t, serveBody(t, apitest.Load(t, "validate_invalid")), dir)
+	if text, _ := c.text("validate_document", `{"path":"invoice"}`); strings.Contains(text, "left") {
+		t.Errorf("not valid:\n%s", text)
+	}
+}
+
 // validate_document answers with the verdict: valid, valid with warnings,
 // or not valid and where, none of them a failed call.
 func TestValidateDocumentAnswersTheVerdict(t *testing.T) {
@@ -244,12 +271,12 @@ func TestValidateDocumentAnswersTheVerdict(t *testing.T) {
 	srv := serveRecordings(t, "validate_clean", "validate_warnings", "validate_invalid")
 	c := startMCP(t, srv.url, dir)
 	for i, want := range []string{
-		"valid, 1 page, letter (default)\n",
+		"valid, 1 page, letter (default)\n" + left,
 		"valid, 1 page, letter (default), 2 warnings\n" +
 			"warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
 			"warning resource_not_found logo.png: logo.png is not one of the request's files, so nothing was drawn for it\n" +
 			"hint: invoice.numbr; did you mean `invoice.number`?\n" +
-			"hint: docs/logo.png is beside docs/invoice.html and was not sent; add {\"path\":\"docs/logo.png\"} to `files`\n",
+			"hint: docs/logo.png is beside docs/invoice.html and was not sent; add {\"path\":\"docs/logo.png\"} to `files`\n" + left,
 		"not valid: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)\n" +
 			"at docs/invoice.html:2:10\n" +
 			"see https://pdf.littleguy.dev/docs/errors#template_invalid\n",
@@ -281,8 +308,8 @@ func TestValidateDocumentReturnsADraftToLookAt(t *testing.T) {
 		recording, args, sent, said string
 	}{
 		{"validate_draft", `"draft":"page","page":1,"scale":0.25`, `"draft":true,"page":1,"scale":0.25`,
-			"valid, 1 page, letter (default)\ndraft of page 1 of 1, in the picture: 204 by 264 pixels\n"},
-		{"validate_draft", `"draft":true`, `"draft":true`, "valid, 1 page, letter (default)\ndraft of page 1 of 1, in the picture: 204 by 264 pixels\n"},
+			"valid, 1 page, letter (default)\ndraft of page 1 of 1, in the picture: 204 by 264 pixels\n" + left},
+		{"validate_draft", `"draft":true`, `"draft":true`, "valid, 1 page, letter (default)\ndraft of page 1 of 1, in the picture: 204 by 264 pixels\n" + left},
 		{"validate_draft_all", `"draft":"all"`, `"draft":"all"`, ""},
 	} {
 		srv := serveRecordings(t, c.recording)
@@ -513,7 +540,7 @@ func TestWhatDocumentReferenceWritesIsWhatPathTakes(t *testing.T) {
 	}
 	n := len(srv.sent)
 	text, isError := c.text("validate_document", `{"path":"pages"}`)
-	if isError || text != "valid, 1 page, letter (default)\n" {
+	if isError || text != "valid, 1 page, letter (default)\n"+left {
 		t.Errorf("%v %s", isError, text)
 	}
 	request, _ := examples.Request("page-numbers")

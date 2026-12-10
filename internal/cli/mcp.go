@@ -250,6 +250,10 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 		return mcp.Result{Content: []mcp.Content{mcp.Text(
 			strings.Replace(said(out), "platen "+tool+": ", "not valid: ", 1))}}
 	}
+	// The command is what the line of what is left goes by: a validate
+	// says it as render_document does (t84), so that a key, and the count
+	// it is held to, are known before a document is spent.
+	out.Command = "validate"
 	content := []mcp.Content{}
 	if draft != "" {
 		d := v.Draft

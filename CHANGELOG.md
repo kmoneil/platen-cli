@@ -4,6 +4,16 @@ What changed in each release, for someone deciding whether to take it.
 The release workflow publishes a version's section as that release's
 notes, and will not publish a version without one (RELEASING.md).
 
+## [Unreleased]
+
+### Fixed
+
+- `platen mcp`'s `validate_document` says what is left of the day's
+  documents, and the key it is a count of, as `platen validate` has
+  since 0.1.3: the line was the command's alone, so an agent working
+  through the tools learned a key was in use only from its first
+  render.
+
 ## [0.1.3] - 2026-12-10
 
 ### Added
