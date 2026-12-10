@@ -85,7 +85,8 @@ says `valid` with no warnings, then render once. To see a page before
 a document is spent, `platen validate receipt --draft look.png` writes
 one as a picture with DRAFT across it, and `--page all` every page,
 side by side on one sheet. Each warning is a line on stderr that says
-where, as a compiler's does:
+where, as a compiler's does, and one met on each pass of a loop is one
+line that ends `(5 times)`:
 
     warning field_missing receipt/template.html:26:69: the data has no receipt.cashir; nothing was printed for it
 

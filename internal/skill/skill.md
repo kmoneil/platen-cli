@@ -56,7 +56,8 @@ a line on stderr:
 
 The first form is a place in a file: open it at that line and column.
 The second names what the trouble is with: a file the document asked
-for, a font, a URL.
+for, a font, a URL. One the server sent more than once, as in a loop,
+ends `(5 times)`.
 
 ```console
 $ platen validate docs/invoice.html --data docs/order.json

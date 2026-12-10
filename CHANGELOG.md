@@ -15,6 +15,10 @@ notes, and will not publish a version without one (RELEASING.md).
   documents are left, for the key from PLATEN_KEY`), after a render too,
   and a key with no count says so. Under `--json` it was there already,
   as `limits`.
+- A warning the server sends more than once, the same at the same place,
+  as a field missing inside a loop, is one line on stderr that ends
+  `(5 times)`, where it was a line each time and buried the others.
+  `--json` keeps each, as the server sent it.
 - validate of several has a line of stdout for each input: one that
   could not be sent (a data file that is not JSON, a file that is not
   there) says `not checked (CODE)`, and each after the input the run

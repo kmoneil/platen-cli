@@ -447,8 +447,8 @@ func writeText(stdout, stderr io.Writer, r Report) {
 	for _, n := range r.Notes {
 		fmt.Fprintln(stderr, "note: "+oneLine(n))
 	}
-	for _, w := range r.Warnings {
-		fmt.Fprintln(stderr, WarningLine(w))
+	for _, l := range warningLines(r.Warnings) {
+		fmt.Fprintln(stderr, l)
 	}
 	if r.WarningsDropped > 0 {
 		fmt.Fprintf(stderr, "warning: %d more, which the server did not list\n", r.WarningsDropped)
@@ -546,6 +546,30 @@ func SpanText(seconds int64) string {
 		return fmt.Sprintf("%d h", minutes/60)
 	}
 	return fmt.Sprintf("%d h %d min", minutes/60, minutes%60)
+}
+
+// warningLines is a line for each warning, in the order sent, and one
+// for a warning sent more than once, which says how many times: a field
+// missing inside a loop is the same warning at the same place once an
+// iteration, and five of one buried the others (cold runs of 2026-12-09
+// and 2026-12-10, t86). Warnings are the same when their lines are.
+// --json keeps each as the server sent it.
+func warningLines(ws []Warning) []string {
+	var lines []string
+	times := map[string]int{}
+	for _, w := range ws {
+		l := WarningLine(w)
+		if times[l] == 0 {
+			lines = append(lines, l)
+		}
+		times[l]++
+	}
+	for i, l := range lines {
+		if n := times[l]; n > 1 {
+			lines[i] = fmt.Sprintf("%s (%d times)", l, n)
+		}
+	}
+	return lines
 }
 
 // WarningLine is a warning as stderr carries it, as a compiler writes one:

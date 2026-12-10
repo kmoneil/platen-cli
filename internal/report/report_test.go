@@ -547,3 +547,25 @@ func TestAPlacedErrorNamesItsPlaceOnce(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// A warning the server sends once for each pass of a loop is said once,
+// with how many times, where the first of them was; one that differs in
+// anything said is its own line. --json keeps each (t86).
+func TestAWarningSentSeveralTimesIsSaidOnce(t *testing.T) {
+	loop := Warning{Code: "field_missing", Message: "the data has no x", Subject: "x", File: "t.html", Line: at(4), Column: at(9)}
+	other := Warning{Code: "resource_not_found", Message: "logo.png is not one of the request's files", Subject: "logo.png"}
+	elsewhere := loop
+	elsewhere.Line = at(5)
+	r := Report{Command: "validate", Exit: exitcode.Warnings, Warnings: []Warning{loop, other, loop, elsewhere, loop}}
+	_, errb := write(false, r)
+	want := "warning field_missing t.html:4:9: the data has no x (3 times)\n" +
+		"warning resource_not_found logo.png: logo.png is not one of the request's files\n" +
+		"warning field_missing t.html:5:9: the data has no x\n"
+	if errb != want {
+		t.Errorf("stderr:\n%s\nwant:\n%s", errb, want)
+	}
+	out, _ := write(true, r)
+	if n := strings.Count(out, `"code":"field_missing"`); n != 4 {
+		t.Errorf("--json has %d of the field_missing warnings, want each of the 4:\n%s", n, out)
+	}
+}
