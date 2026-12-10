@@ -11,11 +11,12 @@ notes, and will not publish a version without one (RELEASING.md).
 - `platen mcp`'s `document_reference` takes `topic`, for a part of the
   reference an agent with the tools and no shell could not reach:
   `template` (the language, and the server's filters and locales),
-  `print`, `files` (and the server's fonts), `directory` (a template
-  directory and `platen.json`'s keys), `errors` and `limits` (and each
-  plan's), each the guide's part with what the server says of it now;
-  `capabilities` or one of its sections; or a filter's name, for that
-  filter whole. Its list of examples names the topics after them. In a
+  `print`, `files`, `directory` (a template directory and
+  `platen.json`'s keys), `errors` and `limits` (and each plan's), each
+  the guide's part with what the server says of it now, the first under
+  a line that says how the guide's command-line words read in the
+  tools; `capabilities` or one of its sections, `fonts` among them; or a
+  filter's name, for that filter whole. Its list of examples names the topics after them. In a
   trial of the tools alone, an agent spent a third of its run learning
   `platen.json` from refusals.
 

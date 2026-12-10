@@ -169,6 +169,9 @@ var (
 type toolbox struct {
 	inv *Invocation
 	c   *api.Client
+	// legendSaid is whether a part of the guide has been given under
+	// guideLegend; the parts after it open with guideAgain.
+	legendSaid bool
 }
 
 // documentTools is the three tools, asking the server through c.

@@ -494,14 +494,17 @@ func TestDocumentReferenceGivesTheReferenceByTopic(t *testing.T) {
 		want  []string
 	}{
 		{"directory", []string{guideLegend + part("pack"), "`style.css` or\n`data.json` there is that part"}},
-		{"template", []string{guideLegend + part("template"), "What the server says of template now (`platen capabilities template`):\n\n", "\n    money: currency, "}},
-		{"limits", []string{guideLegend + "## Limits\n", "What the server says of plans now", "\n  per_day "}},
-		{"files", []string{guideLegend + part("files"), "What the server says of fonts now", "\n    Inter\n"}},
+		{"template", []string{guideAgain + part("template"), "What the server says of template now (`platen capabilities template`):\n\n", "\n    money: currency, "}},
+		{"limits", []string{guideAgain + "## Limits\n", "What the server says of plans now", "\n  per_day "}},
+		{"files", []string{guideAgain + part("files"), "\nThe fonts the server has, each family and its weights: topic fonts.\n"}},
 		{"date", []string{"date: [format], [format:], [time:], [time_zone:]\n  A date or a time"}},
 		{"capabilities", []string{"each section is a topic of document_reference.\n\n", "\n  fonts "}},
 		{"page", []string{"sizes"}},
 	} {
 		text, isError := c.text("document_reference", `{"topic":"`+tc.topic+`"}`)
+		if tc.topic != "directory" && strings.Contains(text, guideLegend) || tc.topic == "files" && strings.Contains(text, "What the server says of fonts") {
+			t.Errorf("%s: the legend again, or the fonts in files:\n%.600s", tc.topic, text)
+		}
 		for _, want := range tc.want {
 			if isError || !strings.Contains(text, want) {
 				t.Errorf("%s: isError %v, no %q in:\n%.600s", tc.topic, isError, want, text)
@@ -509,15 +512,16 @@ func TestDocumentReferenceGivesTheReferenceByTopic(t *testing.T) {
 		}
 	}
 	// One ask a topic that says what the server has (the test keeps no
-	// answer: startMCP has no cache directory), and none for directory.
+	// answer: startMCP has no cache directory), and none for directory or
+	// files, whose fonts are a topic of their own (t94).
 	asked := 0
 	for _, s := range srv.sent {
 		if s.method == "GET" && s.path == "/v1/capabilities" {
 			asked++
 		}
 	}
-	if asked != 6 || len(srv.sent) != 6 {
-		t.Errorf("asked %d times, of %d requests: one for each topic but directory", asked, len(srv.sent))
+	if asked != 5 || len(srv.sent) != 5 {
+		t.Errorf("asked %d times, of %d requests: one for each topic but directory and files", asked, len(srv.sent))
 	}
 
 	for args, want := range map[string]string{
