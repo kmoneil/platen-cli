@@ -54,7 +54,16 @@ var mcpCommand = Command{
 		"\n" +
 		"A key goes in the server's environment as PLATEN_KEY:\n" +
 		"`claude mcp add platen -e PLATEN_KEY=... -- platen mcp`, or\n" +
-		"\"env\": {\"PLATEN_KEY\": \"...\"} beside \"args\".",
+		"\"env\": {\"PLATEN_KEY\": \"...\"} beside \"args\".\n" +
+		"\n" +
+		"The server has the same three tools itself, at " + api.DefaultBaseURL + "/mcp,\n" +
+		"over HTTP, with nothing to install: the same names, arguments and\n" +
+		"answers, but no path, output or directory, since it sees no files of\n" +
+		"this machine, and render_document answers with the PDF itself. Add that\n" +
+		"one for an agent with no files of its own, or nothing it may install;\n" +
+		"add platen mcp where the template is files on the agent's machine:\n" +
+		"\n" +
+		"  claude mcp add --transport http platen " + api.DefaultBaseURL + "/mcp",
 	Bind: func(fs *flag.FlagSet) Run {
 		net := bindNet(fs)
 		return func(ctx context.Context, inv *Invocation) report.Report {

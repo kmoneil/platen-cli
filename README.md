@@ -266,6 +266,20 @@ which the other arguments go over. An entry of `files` is a name and its
 bytes in base64, or a `path` to read. A key goes in the server's
 environment as `PLATEN_KEY`; `platen help mcp` shows where.
 
+The server serves the same three tools itself, over HTTP, with nothing
+to install and no key:
+
+```sh
+claude mcp add --transport http platen https://pdf.littleguy.dev/mcp
+```
+
+Its tools have the same names, arguments and answers, but no `path`,
+`output` or `directory`, since it sees no files of the agent's machine:
+a document goes whole, as `html` and `files` with their bytes, and
+`render_document` answers with the PDF itself. Add that one for an agent
+with no files of its own, or nothing it may install; add `platen mcp`
+where the template is files on the agent's machine.
+
 ## Exit status
 
 Each status has one meaning that never changes. 0 and 4 mean the work was
