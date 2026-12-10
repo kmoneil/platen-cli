@@ -1,0 +1,7 @@
+HTTP 422
+cache-control: no-store
+content-type: application/problem+json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
+
+{"type":"https://pdf.littleguy.dev/docs/errors#strict_failed","title":"The document has warnings, and strict is set","status":422,"detail":"strict is set and the document has 1 warning, so it was not made","code":"strict_failed","warnings":[{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","line":1,"column":16}],"warnings_dropped":0,"document":1,"request_id":"recorded0request"}

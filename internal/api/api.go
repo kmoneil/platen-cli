@@ -159,6 +159,9 @@ type Warning struct {
 	Subject string `json:"subject"`
 	Line    *int   `json:"line"`
 	Column  *int   `json:"column"`
+	// Document is the document of a merge the warning is of, from 0; nil
+	// outside a merge.
+	Document *int `json:"document"`
 }
 
 // Answer is a document, made.
@@ -301,8 +304,21 @@ type Refused struct {
 // their length with the server's `size`: an answer that disagrees with
 // itself was changed or cut on the way, and is an error, not a file.
 func (c *Client) Render(ctx context.Context, body []byte) (*Answer, error) {
+	return c.draw(ctx, "/v1/render", body)
+}
+
+// Merge makes one PDF of several documents, in order: POST /v1/merge,
+// body {"documents": [...]}, each a /v1/render body. It is answered as a
+// render is, and checked as Render checks it; Pages is the file's, and
+// each warning's Document says whose it is.
+func (c *Client) Merge(ctx context.Context, body []byte) (*Answer, error) {
+	return c.draw(ctx, "/v1/merge", body)
+}
+
+// draw is Render and Merge: a document asked for at path.
+func (c *Client) draw(ctx context.Context, path string, body []byte) (*Answer, error) {
 	var a answer
-	header, err := c.call(ctx, http.MethodPost, "/v1/render", body, &a)
+	header, err := c.call(ctx, http.MethodPost, path, body, &a)
 	if err != nil {
 		return nil, err
 	}

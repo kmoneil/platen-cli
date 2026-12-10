@@ -14,10 +14,10 @@
 #                release workflow makes them (scripts/dist.sh, RELEASING.md)
 #   make tools   install the three tools the gate needs, at the versions below
 #   make live    the contract test against the live API, or PLATEN_URL's
-#                server (internal/live; by hand: three documents of the day's
+#                server (internal/live; by hand: five documents of the day's
 #                twenty, and the minute spent)
 #   make record  rewrite internal/api/testdata from the live API (by hand:
-#                it makes three documents of the day's twenty)
+#                it makes five documents of the day's twenty)
 #   make examples
 #                rewrite internal/examples/data from the server (by hand: it
 #                validates each, which spends none of the day)
@@ -121,7 +121,7 @@ live:
 
 # Rewrites internal/api/testdata from the live API, or PLATEN_URL's server,
 # for when the server changed on purpose; the diff is the review. By hand,
-# never in ci: three documents of the day's twenty, and the minute spent.
+# never in ci: five documents of the day's twenty, and the minute spent.
 record:
 	sh scripts/record.sh
 

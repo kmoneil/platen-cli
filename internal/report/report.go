@@ -289,6 +289,9 @@ type Error struct {
 	File   string `json:"file"`
 	Line   *int   `json:"line"`
 	Column *int   `json:"column"`
+	// Input is the input the failure is of, in a merge, when the server
+	// said which document it refused; left out otherwise.
+	Input string `json:"input,omitempty"`
 }
 
 // The codes of errors made here, for what never reached the server. A local
@@ -473,9 +476,9 @@ func writeText(stdout, stderr io.Writer, r Report) {
 // named no limit at all (an operator's key, which no count holds) says
 // that, since the guide promises a line and agents went looking for it.
 // "" when the server named no such limit without a key, and for every
-// other command: only a render spends one.
+// other command: only a render and a merge spend one.
 func leftLine(r Report) string {
-	if r.Command != "render" || r.Error != nil || len(r.Outputs) == 0 {
+	if (r.Command != "render" && r.Command != "merge") || r.Error != nil || len(r.Outputs) == 0 {
 		return ""
 	}
 	if len(r.Limits) == 0 && r.KeyFrom != "" {
@@ -610,8 +613,14 @@ func errorLines(command string, e *Error) string {
 		b.WriteString(" (" + oneLine(e.Code) + ")")
 	}
 	b.WriteString("\n")
-	if where != "" {
+	switch {
+	case where != "" && e.Input != "" && !within(e.File, e.Input):
+		b.WriteString("at " + where + " in " + oneLine(e.Input) + "\n")
+	case where != "":
 		b.WriteString("at " + where + "\n")
+	case e.Input != "":
+		// No place names no file, so of several inputs it says whose.
+		b.WriteString("in " + oneLine(e.Input) + "\n")
 	}
 	if e.RetryAfter > 0 && !saysWait(detail) {
 		fmt.Fprintf(&b, "try again in %d s\n", e.RetryAfter)

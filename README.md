@@ -105,6 +105,7 @@ before them, as a template's own style sheet does.
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png`; several inputs into `-d DIR` |
 | `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet; several inputs, or `--data DIR`, a verdict each |
+| `platen merge` | several inputs as one PDF, in order, each keeping its own sheet and page count; `--data DIR` for one template over many data files |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
@@ -177,6 +178,19 @@ the template directory, or in its `samples/`, since every other file in
 a template directory is sent with each document. `platen validate` takes
 the same inputs, several or `--data DIR`, and checks each for none of the
 day: a set's dry run before render spends it.
+
+Several inputs can be one PDF too, in the order given:
+
+```sh
+platen merge cover/ report/ appendix/ -o book.pdf
+```
+
+Each document keeps its own sheet and its own page count, so
+`counter(pages)` is the document's, and a warning or a refusal names its
+input when its place does not. Each is one of the day's: a merge is made
+only when that many are left, and otherwise nothing is spent. The file
+is held to one request's limits whole, its pages too. `--data DIR`
+merges one template over each data file, in the order of their names.
 
 ## In CI
 
@@ -349,8 +363,8 @@ make tools      # staticcheck, govulncheck and gocognit at the pinned versions
 make complexity # no function over cognitive complexity 25 (scripts/complexity.sh)
 make ci         # gofmt, go vet, staticcheck, complexity, govulncheck, the tests, the build
 make examples   # rewrite the built-in examples, the fallback, from the server's
-make record     # rewrite the tests' recordings from the live API (makes three documents)
-make live       # say whether the recordings and examples still hold (makes three documents)
+make record     # rewrite the tests' recordings from the live API (makes five documents)
+make live       # say whether the recordings and examples still hold (makes five documents)
 ```
 
 `make examples`, `make record` and `make live` talk to the server, so they

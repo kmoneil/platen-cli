@@ -1,0 +1,7 @@
+HTTP 422
+cache-control: no-store
+content-type: application/problem+json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
+
+{"type":"https://pdf.littleguy.dev/docs/errors#invalid_request","title":"A field is wrong","status":422,"detail":"documents[1]: a merge is one PDF, so each document in it is a PDF: format png and draft are not taken here","code":"invalid_request","request_id":"recorded0request"}

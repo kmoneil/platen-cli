@@ -183,6 +183,7 @@ func TestNoCommandPrintsTheKey(t *testing.T) {
 	runs := map[string][]string{
 		"render":       {"render", "invoice"},
 		"validate":     {"validate", "invoice"},
+		"merge":        {"merge", "invoice", "request.json", "-o", "merged.pdf"},
 		"examples":     {"examples", "invoice"},
 		"pack":         {"pack", "invoice"},
 		"unpack":       {"unpack", "request.json", "-d", "unpacked"},

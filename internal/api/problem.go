@@ -36,6 +36,11 @@ type Problem struct {
 	// template's; nil for the rest.
 	Line   *int `json:"line"`
 	Column *int `json:"column"`
+	// Document is the document of a merge that was refused, from 0, when
+	// one was; Line and Column are then that document's. nil otherwise:
+	// a mistake in a merge's body says which in its Detail instead
+	// ("documents[1]: ...").
+	Document *int `json:"document"`
 	// Warnings is what a document refused under strict would have come
 	// with (strict_failed), and WarningsDropped how many more there were.
 	Warnings        []Warning `json:"warnings"`

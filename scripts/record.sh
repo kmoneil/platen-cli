@@ -21,9 +21,9 @@
 # of the limits, and a wait (the Retry-After header, and the "try again in
 # N s" of the detail), which becomes 2 s.
 #
-# What it costs, without an account: three documents of the day's twenty
-# (a PDF, a PDF with warnings, a PNG). The rest are validations and
-# refusals, which count toward the minute only. The requests are paced
+# What it costs, without an account: five documents of the day's twenty
+# (a PDF, a PDF with warnings, a PNG, and a merge of two). The rest are
+# validations and refusals, which count toward the minute only. The requests are paced
 # under the minute's ten, and the last case then spends the minute on
 # purpose, with validations, to record the 429.
 #
@@ -147,10 +147,13 @@ hello="{\"html\":\"<h1>Invoice 0042</h1>\",$at}"
 flawed_html='"html":"<h1>Invoice {{ invoice.numbr }}</h1>\n<p>Thank you.</p>\n<img src=\"logo.png\">","data":{"invoice":{"number":42}}'
 flawed="{$flawed_html,$at}"
 
-# The three documents.
+# The five documents: three renders, and a merge of two.
 record render_clean    /v1/render "$hello"
 record render_warnings /v1/render "$flawed"
 record render_png      /v1/render "{\"html\":\"<h1>Invoice 0042</h1>\",\"format\":\"png\",\"scale\":0.25,$at}"
+# One PDF of two documents; the second's two warnings each say
+# `document`: 1.
+record merge_warnings  /v1/merge "{\"documents\":[$hello,$flawed]}"
 
 # Verdicts: nothing made, nothing of the day spent.
 record validate_clean    /v1/validate "$hello"
@@ -174,6 +177,13 @@ record strict_failed   /v1/render "{$flawed_html,\"strict\":true,$at}"
 record template_invalid /v1/render '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
 record invalid_request /v1/render '{"html":"<p>x</p>","tempalte_id":"t_1"}'
 record invalid_json    /v1/render '{"html":"<p>x</p>",}'
+# A merge refused, none of the day spent: the second document's template
+# never closed (`document`: 1, its line and column), its format a PNG,
+# which a merge does not take (the detail opens `documents[1]:`), and its
+# warning under strict.
+record merge_template_invalid /v1/merge '{"documents":[{"html":"<p>a</p>"},{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}]}'
+record merge_invalid   /v1/merge '{"documents":[{"html":"<p>a</p>"},{"html":"<p>b</p>","format":"png"}]}'
+record merge_strict_failed /v1/merge "{\"documents\":[$hello,{$flawed_html,\"strict\":true,$at}]}"
 # A body past the megabyte an address without an account may send. Its
 # length says so, and it is refused before it is read: nothing is drawn.
 if wanted body_too_large; then

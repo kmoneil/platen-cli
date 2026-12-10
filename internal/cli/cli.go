@@ -143,6 +143,7 @@ func usage(command, detail string) report.Report {
 var table = []Command{
 	renderCommand,
 	validateCommand,
+	mergeCommand,
 	examplesCommand,
 	packCommand,
 	unpackCommand,

@@ -1,0 +1,12 @@
+# Written by hand, not recorded: only an address with fewer of the day's
+# documents left than a merge has makes the live API give this answer.
+# The title is the server's, as /v1/capabilities lists it; the detail is
+# in the words of platen's app/handlers/admission.zig (admitMany).
+HTTP 429
+cache-control: no-store
+content-type: application/problem+json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=9;w=6, "day";a=2;w=9000
+retry-after: 9000
+
+{"type":"https://pdf.littleguy.dev/docs/errors#quota_exhausted","title":"Out of documents for now","status":429,"detail":"the merge has 3 documents, each one of the 20 an address makes a day without an account, and 2 are left; try again in 2 h 30 min","code":"quota_exhausted","request_id":"recorded0request"}

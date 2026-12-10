@@ -49,6 +49,15 @@ notes, and will not publish a version without one (RELEASING.md).
   worst, and it takes `--fail-fast` and `--jobs`. With `--json`,
   `inputs` has a row for each, whose `result` is `valid` (with `pages`
   and `sheet`), `failed` or `not_asked`.
+- `platen merge INPUT... -o FILE` makes one PDF of several documents,
+  in the order given, with the server's `/v1/merge`: `platen merge
+  cover/ report/ appendix/ -o book.pdf`. Each INPUT is what render
+  takes, and `--data DIR` merges one template over each data file. Each
+  document keeps its own sheet and page count. A warning, and a refusal
+  of one document, name the input it is of where its place does not
+  (`in report/`); in `--json` they carry `input`. Each document is one
+  of the day's, and a merge the day has no room for is refused whole,
+  nothing spent.
 
 ### Changed
 

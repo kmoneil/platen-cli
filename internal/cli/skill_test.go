@@ -231,6 +231,8 @@ func serveTheGuide(t *testing.T) string {
 			name = "validate_warnings"
 		case validate:
 			name = "validate_clean"
+		case r.URL.Path == "/v1/merge":
+			name = "merge_warnings"
 		case r.URL.Path != "/v1/render":
 			http.NotFound(w, r)
 			return

@@ -130,6 +130,7 @@ input. `platen help COMMAND` lists a command's options.
   directory of data files with `--data DIR`.
 - `platen validate INPUT...`: what a render would be, nothing made;
   several inputs, or `--data DIR`, a verdict each.
+- `platen merge INPUT... -o FILE`: several documents as one PDF.
 - `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
 - `platen unpack REQUEST -d DIR`: a JSON request as files to edit.
@@ -259,6 +260,11 @@ customers/globex.json: ...`). Keep the data out of the template
 directory, or in its `samples/`, since every other file in it is sent
 with each document. `platen validate statement/ --data customers/`
 checks each first, for none of the day.
+
+Several documents as one PDF, in order: `platen merge cover/ report/
+-o book.pdf`. It takes what render takes, `--data DIR` too. Each keeps
+its own sheet and `counter(pages)`, and is one of the day's: with fewer
+left, none is made (exit 7). The file is held to the plan's pages whole.
 
 ## Check a template: platen validate
 
