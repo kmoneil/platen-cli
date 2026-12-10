@@ -78,6 +78,12 @@ Since 2026-12-09, whatever version of platen asks:
 - Two locales, `th` and `lo`. In `th` a date in the locale's way
   (`date: format: "long"`) has the Buddhist era's year; a strftime
   format is Gregorian in every locale.
+- Two filters, `add_days` and `add_months`, for a due date: `{{
+  invoice.date | add_days: 30 | date: format: "long" }}`, counted on
+  the calendar of the request's time zone, so 30 days after 2026-10-20
+  in Europe/Berlin is November 19 across the end of summer time, where
+  seconds added to `date: "%s"` gave November 18. A month after 31
+  January is the last of February. `platen skill template` says it.
 
 ## [0.1.1] - 2026-12-09
 

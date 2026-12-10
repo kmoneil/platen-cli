@@ -451,6 +451,9 @@ no warning and exit 0, and a `hint:` line on stderr says so. A
   locale it is `en`, which writes dates the US way (`December 1,
   2026`); `en-GB` writes `1 December 2026`. The zone moves a time
   written with an offset or `Z`; a bare date stays as written.
+  A due date is `{{ invoice.date | add_days: 30 | date: format: "long" }}`
+  (`add_months` for months): seconds added to `date: "%s"` are a day
+  off across a change of the clock.
 - `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
   `{{ report.sales | chart: width: 640, height: 360 }}` draws a chart
