@@ -289,7 +289,7 @@ stdout is one line:
 
     valid, 2 pages, A4
     valid, 2 pages, letter (default), 3 warnings
-    not valid: The template is not valid Liquid (template_invalid)
+    not valid (template_invalid)
 
 After the pages is the first page's sheet: a name (`A4 landscape`) or
 a size (`80 x 178 mm`). `letter (default)` means no `@page` rule set a
@@ -302,7 +302,7 @@ place:
 
 ```console
 $ platen validate broken
-not valid: The template is not valid Liquid (template_invalid)
+not valid (template_invalid)
 platen validate: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)
 at broken/template.html:2:10
 see https://pdf.littleguy.dev/docs/errors#template_invalid

@@ -15,6 +15,9 @@ notes, and will not publish a version without one (RELEASING.md).
   documents are left, for the key from PLATEN_KEY`), after a render too,
   and a key with no count says so. Under `--json` it was there already,
   as `limits`.
+- validate's verdict for a document that is not valid is `not valid
+  (CODE)`, and of several `INPUT: not valid (CODE)`: the title it also
+  had was said again on stderr with its detail, the line under it.
 - A refusal for too many pages says to make the document in parts, each
   a file of its own: a merge is held to the plan's pages as one document
   is, which the hint did not say.

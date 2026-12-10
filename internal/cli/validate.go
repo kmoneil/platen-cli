@@ -45,9 +45,10 @@ var validateCommand = Command{
 		"page that is not there or a picture too large is known before a document\n" +
 		"is spent.\n" +
 		"\n" +
-		"stdout is one line (and a second for a draft written): `valid, 2 pages, A4`, `valid, 2 pages, A4, 3 warnings`,\n" +
-		"or `not valid: TITLE (CODE)`. After the pages is the sheet the first page\n" +
-		"is on; `letter (default)` is the one a document that sets no size with\n" +
+		"stdout is one line (and a second for a draft written): `valid, 2 pages,\n" +
+		"A4`, `valid, 2 pages, A4, 3 warnings`, or `not valid (CODE)`, with why\n" +
+		"on stderr. After the pages is the sheet the first page is on; `letter\n" +
+		"(default)` is the one a document that sets no size with\n" +
 		"`@page { size: ... }` gets. Each warning is a line on stderr, as a\n" +
 		"compiler writes one: `warning CODE FILE:LINE:COLUMN: MESSAGE`. The exit\n" +
 		"is the one render would give: 0, 4 with warnings, and otherwise that of\n" +
@@ -233,7 +234,10 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 			rep.Error.Hint = tooManyPagesHint
 		}
 		inv.reword(rep.Error)
-		rep.Text = fmt.Sprintf("not valid: %s (%s)\n", rep.Error.Title, rep.Error.Code)
+		// The verdict names the code alone: the error on stderr says the
+		// title with its detail, and the two together said the title twice
+		// (t85). A run of several reads INPUT: not valid (CODE) a line.
+		rep.Text = fmt.Sprintf("not valid (%s)\n", rep.Error.Code)
 	case n > 0:
 		rep.Exit = exitcode.Warnings
 		rep.Text = fmt.Sprintf("valid, %s, %s\n", pages, count(n, "warning"))

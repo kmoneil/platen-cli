@@ -661,7 +661,7 @@ func TestValidateOfSeveralSaysWhichIsNotValid(t *testing.T) {
 	s.fails = map[string]string{"{% if x %}": "validate_invalid", "invoice.numbr": "validate_warnings"}
 	r := s.run(dir, "validate", "a.html", "b.html", "c.html", "missing.html")
 	wantOut := "a.html: valid, 1 page, letter (default)\n" +
-		"b.html: not valid: The template is not valid Liquid (template_invalid)\n" +
+		"b.html: not valid (template_invalid)\n" +
 		"c.html: valid, 1 page, letter (default), 2 warnings\n"
 	if r.code != exitcode.MalformedInput.Int() || r.stdout != wantOut {
 		t.Errorf("exit %d\nstdout:\n%s\nwant:\n%s", r.code, r.stdout, wantOut)

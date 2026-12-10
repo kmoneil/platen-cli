@@ -110,24 +110,24 @@ func TestValidateNotValid(t *testing.T) {
 		sent      string // the end of the body
 	}{
 		{"validate_invalid", nil, exitcode.MalformedInput,
-			"not valid: The template is not valid Liquid (template_invalid)\n",
+			"not valid (template_invalid)\n",
 			"platen validate: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)\n" +
 				"at docs/invoice.html:2:10\n" +
 				"see https://pdf.littleguy.dev/docs/errors#template_invalid\n", `}`},
 		{"validate_strict", []string{"--strict"}, exitcode.StrictRefusal,
-			"not valid: The document has warnings, and strict is set (strict_failed)\n",
+			"not valid (strict_failed)\n",
 			"warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
 				"hint: invoice.numbr; did you mean `invoice.number`?\n" +
 				"platen validate: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)\n" +
 				"nothing was made and nothing counted; fix each warning, or draw it without --strict\n" +
 				"see https://pdf.littleguy.dev/docs/errors#strict_failed\n", `,"strict":true}`},
 		{"validate_no_page", []string{"--png", "--page", "9", "--scale", "0.5"}, exitcode.Refused,
-			"not valid: The document has no such page (page_not_found)\n",
+			"not valid (page_not_found)\n",
 			"platen validate: The document has no such page: the document has 1 page, so there is no page 9 (page_not_found)\n" +
 				"--page counts from 1; `platen validate` says how many pages the document has\n" +
 				"see https://pdf.littleguy.dev/docs/errors#page_not_found\n", `,"format":"png","page":9,"scale":0.5}`},
 		{"validate_too_many_pages", nil, exitcode.Refused,
-			"not valid: The document has too many pages (too_many_pages)\n",
+			"not valid (too_many_pages)\n",
 			"platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n" +
 				"shorten the document, or make it in parts, each a file of its own (a merge is held to the plan's pages as one document is); `platen validate` says how many pages each has, and spends none of the day\n" +
 				"see https://pdf.littleguy.dev/docs/errors#too_many_pages\n", `}`},
@@ -409,7 +409,7 @@ func TestValidateWritesNoDraftWhenThereIsNone(t *testing.T) {
 	}
 	s := serveRecordings(t, "validate_invalid")
 	w = in(s, w.dir)
-	if r = w.run(table, "validate", "invoice", "--draft", "look.png"); r.code != exitcode.MalformedInput.Int() || !strings.HasPrefix(r.stdout, "not valid: ") {
+	if r = w.run(table, "validate", "invoice", "--draft", "look.png"); r.code != exitcode.MalformedInput.Int() || r.stdout != "not valid (template_invalid)\n" {
 		t.Errorf("not valid: %+v", r)
 	}
 	if got := listing(t, w.dir); strings.Contains(got, "look") {
