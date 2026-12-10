@@ -22,9 +22,9 @@ const inputHelp = "INPUT is one of three things, and what it is decides how it i
 	"  a directory    a template directory: template.html, and beside it\n" +
 	"                 style.css (the css), data.json (the data, which makes\n" +
 	"                 template.html a Liquid template), platen.json (locale,\n" +
-	"                 time_zone, document, strict, files, shared) and every\n" +
-	"                 other file, which the document loads by its path from\n" +
-	"                 the directory\n" +
+	"                 time_zone, document, strict, pdfa, files, shared) and\n" +
+	"                 every other file, which the document loads by its path\n" +
+	"                 from the directory\n" +
 	"  a .json file   a whole request, as the API takes it; - reads one from stdin\n" +
 	"  another file   the document, as HTML; the rest comes by the options\n" +
 	"\n" +
@@ -43,6 +43,7 @@ type inputOptions struct {
 	timeZone      optString
 	createdAt     optString
 	strict        optBool
+	pdfa          optString
 }
 
 // bindInput declares them on a command's options.
@@ -57,6 +58,7 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	fs.Var(&o.timeZone, "time-zone", "the `zone` a time written with an offset is shown in: Europe/Berlin")
 	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
 	fs.Var(&o.strict, "strict", "make nothing, and exit 5, when the document has a warning; nothing is counted")
+	fs.Var(&o.pdfa, "pdfa", "write the PDF as PDF/A of this `level`, 2b, for a file to be archived: not with a PNG")
 	return o
 }
 
@@ -86,6 +88,7 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		TimeZone:  o.timeZone.v,
 		CreatedAt: o.createdAt.v,
 		Strict:    o.strict.v,
+		PDFA:      o.pdfa.v,
 	})
 	if err == nil {
 		inv.notes = append(inv.notes, body.Notes...)

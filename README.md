@@ -96,6 +96,10 @@ failure, with nothing made and nothing counted.
 The sheet is letter unless the document's CSS says another: for A4, write
 `@page { size: A4 }`. validate's line says which it is.
 
+An invoice or a statement that is to be archived can be a PDF/A-2b:
+`--pdfa 2b` on render, merge and validate, or `"pdfa": "2b"` in
+`platen.json`. It is a PDF only, never a PNG.
+
 A page made for the screen prints with print rules laid over it, and no
 edit to it: `platen render page.html --css-last print.css`. That sheet
 goes after the page's own styles, so it wins where they tie; `--css` goes
@@ -127,7 +131,7 @@ to keep in version control beside what it makes:
       template.html        the document; a Liquid template when there is data
       style.css            a style sheet, optional
       data.json            the data, a JSON object, optional
-      platen.json          locale, time_zone, document, strict, files, shared
+      platen.json          locale, time_zone, document, strict, pdfa, files, shared
       logo.png             any other file is sent, and loaded by this name
       fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
 

@@ -84,6 +84,9 @@ type Options struct {
 	// Locale, TimeZone and CreatedAt are sent as they were typed.
 	Locale, TimeZone, CreatedAt *string
 	Strict                      *bool
+	// PDFA is the level of PDF/A to write the PDF as ("2b"), sent as it
+	// was typed: the server says which levels it writes.
+	PDFA *string
 	// Over is parts of the request held in memory, each a field of the
 	// request as the API takes it and its value as JSON, where the
 	// options above name files: an MCP tool's arguments. Each goes over
@@ -143,7 +146,7 @@ type Body struct {
 // order is the body's fields as they are written: the order the server
 // lists them in. A field of a whole request that is not one of these is
 // written after them, in name order, for the server to refuse by name.
-var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "page", "scale"}
+var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "page", "scale"}
 
 // JSON is the body as it is sent: one line, its fields in a fixed order.
 func (b *Body) JSON() []byte {
@@ -519,6 +522,9 @@ func (b *builder) flags(opt Options) error {
 	}
 	if opt.Strict != nil {
 		b.body.fields["strict"] = json.RawMessage(fmt.Sprint(*opt.Strict))
+	}
+	if opt.PDFA != nil {
+		b.body.SetString("pdfa", *opt.PDFA)
 	}
 	if opt.CreatedAt != nil {
 		return b.createdAt(*opt.CreatedAt)

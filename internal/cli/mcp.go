@@ -118,10 +118,12 @@ const (
 	"path": {"type": "string", "description": "In place of html: a template directory (template.html, and beside it style.css, data.json, platen.json and the files the document loads), an HTML document, or a request in a .json file, on this machine. The other arguments go over it and replace that part: data draws the same template with other data."}`
 
 	renderArgs = `"output": {"type": "string", "description": "The file to write, on this machine: .pdf, or .png for one page as a picture. A file already there is replaced."},
+	"pdfa": {"type": "string", "enum": ["2b"], "description": "2b to write the PDF as PDF/A-2b, for a file to be archived: its metadata as XMP, an sRGB colour profile and an identifier from its bytes. Not with png."},
 	"page": {"type": "integer", "description": "For a .png, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "For a .png, its pixels to a CSS pixel: 1, which is 96 dpi, without it; 0.25 is a thumbnail."}`
 
-	validateArgs = `"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
+	validateArgs = `"pdfa": {"type": "string", "enum": ["2b"], "description": "2b to check the PDF as render_document writes it with pdfa, a PDF/A-2b: its size and sha256 are that file's. Not with draft."},
+	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."}`
 
@@ -203,7 +205,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	const tool = "validate_document"
 	a := readArgs(tool, raw, validateSchema)
 	body, input, rep := t.body(tool, a)
-	draft, page, scale := a.draft(), a.whole("page"), a.number("scale")
+	draft, page, scale, pdfa := a.draft(), a.whole("page"), a.number("scale"), a.text("pdfa")
 	switch {
 	case a.bad != "":
 		return mcp.Failed(a.bad)
@@ -226,6 +228,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	if scale != nil {
 		body.Set("scale", []byte(strconv.FormatFloat(*scale, 'g', -1, 64)))
 	}
+	a.setPDFA(body, pdfa)
 	out, v := verdict(ctx, t.inv, t.c, input, body)
 	if v == nil {
 		return t.failed(tool, out)
@@ -263,7 +266,7 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 	const tool = "render_document"
 	a := readArgs(tool, raw, renderSchema)
 	body, input, rep := t.body(tool, a)
-	output, page, scale := a.text("output"), a.whole("page"), a.number("scale")
+	output, page, scale, pdfa := a.text("output"), a.whole("page"), a.number("scale"), a.text("pdfa")
 	switch {
 	case a.bad != "":
 		return mcp.Failed(a.bad)
@@ -290,6 +293,7 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 		return mcp.Failed(fmt.Sprintf("%s: the document would be written over its own input, %s: name another output", tool, *output))
 	}
 	(&pageOptions{page: optPage{v: page}, scale: optFloat{v: scale}}).apply(body, dest.format)
+	a.setPDFA(body, pdfa)
 	out := render(ctx, t.inv, t.c, input, body, dest)
 	if out.Error != nil {
 		return t.failed(tool, out)
@@ -297,14 +301,33 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 	out.Notes = append(t.inv.notes, out.Notes...)
 	// The command's name, for the line that says what is left of the day.
 	out.Command = "render"
-	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out) + said(out))}}
+	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out, pdfKind(body)) + said(out))}}
+}
+
+// setPDFA puts the call's pdfa in body, as it was written, when it
+// gave one: the server says which levels it writes.
+func (a *toolArgs) setPDFA(body *request.Body, pdfa *string) {
+	if pdfa != nil {
+		body.Set("pdfa", a.fields["pdfa"])
+	}
+}
+
+// pdfKind is what a PDF made from body is called in an answer: PDF/A-2b
+// when the request asks for that level, as the site's own render_document
+// says it, and PDF otherwise.
+func pdfKind(body *request.Body) string {
+	var level string
+	if raw, ok := body.Field("pdfa"); ok && json.Unmarshal(raw, &level) == nil && level != "" {
+		return "PDF/A-" + level
+	}
+	return "PDF"
 }
 
 // written is the lines that say what render_document wrote: where, as a
 // whole path, since the caller may not know where platen was started;
 // what it is; and its hash, which is the same for the same arguments
-// when the document's date is set.
-func (t *toolbox) written(rep report.Report) string {
+// when the document's date is set. kind is what a PDF is called.
+func (t *toolbox) written(rep report.Report, kind string) string {
 	o := rep.Outputs[0]
 	where := t.inv.path(o.Path)
 	if abs, err := filepath.Abs(where); err == nil {
@@ -314,7 +337,7 @@ func (t *toolbox) written(rep report.Report) string {
 	if o.Format == "png" && o.Page != nil && o.Width != nil && o.Height != nil {
 		fmt.Fprintf(&b, "wrote %s: page %d of %d as a PNG, %d by %d pixels", where, *o.Page, o.Pages, *o.Width, *o.Height)
 	} else {
-		fmt.Fprintf(&b, "wrote %s: a PDF of %s", where, count(o.Pages, "page"))
+		fmt.Fprintf(&b, "wrote %s: a %s of %s", where, kind, count(o.Pages, "page"))
 	}
 	if rep.Sheet != nil {
 		b.WriteString(" on " + rep.Sheet.String())

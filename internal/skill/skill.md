@@ -211,6 +211,9 @@ The options that go over any input and replace that part of it:
   and the same input gives the same bytes every time. Without it the
   date is now: take it out of a document of your own.
 - `--strict`: a warning makes nothing (exit 5).
+- `--pdfa 2b`: a PDF/A-2b, for a file to be kept: an invoice or a
+  statement that is archived. Not with a PNG; or `"pdfa": "2b"` in
+  `platen.json`.
 
 ```console
 $ platen render docs/invoice.html --data docs/order.json --strict
@@ -357,7 +360,7 @@ A template directory is how a template is kept and edited:
       template.html    the document; a Liquid template when there is data
       style.css        a style sheet, optional
       data.json        the data, a JSON object, optional
-      platen.json      locale, time_zone, document, strict, files, shared
+      platen.json      locale, time_zone, document, strict, pdfa, files, shared
       logo.png         any other file is sent, and loaded by this name
       fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
 

@@ -58,6 +58,11 @@ notes, and will not publish a version without one (RELEASING.md).
   (`in report/`); in `--json` they carry `input`. Each document is one
   of the day's, and a merge the day has no room for is refused whole,
   nothing spent.
+- `--pdfa 2b` on render, merge, validate and pack, and `"pdfa"` in
+  `platen.json`, ask for the PDF as PDF/A-2b, for a file to be
+  archived; `platen mcp`'s `render_document` and `validate_document`
+  take `pdfa`, and `render_document` says `a PDF/A-2b of N pages`. The
+  server has written PDF/A-2b since 2026-12-10 (Fly v26).
 
 ### Changed
 

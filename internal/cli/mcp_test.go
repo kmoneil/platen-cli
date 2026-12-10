@@ -212,15 +212,15 @@ func TestRenderDocumentSendsTheArgumentsAsTheRequest(t *testing.T) {
 	c := startMCP(t, srv.url, dir)
 	args := `{"html":"<h1>{{ n }}</h1><img src=\"art/logo.png\"><img src=\"s.png\"><img src=\"q.png\">","css":"h1 { color: red }",` +
 		`"data":{"n":1},"locale":"de-CH","time_zone":"Europe/Zurich","strict":false,"document":{"created_at":"2026-12-03T09:00:00Z"},` +
-		`"files":[{"path":"art/logo.png"},{"name":"s.png","path":"seal.png"},{"name":"q.png","data":"UQ=="}],"output":"a.pdf"}`
+		`"files":[{"path":"art/logo.png"},{"name":"s.png","path":"seal.png"},{"name":"q.png","data":"UQ=="}],"output":"a.pdf","pdfa":"2b"}`
 	text, isError := c.text("render_document", args)
-	if isError || !strings.HasPrefix(text, "wrote "+filepath.Join(dir, "a.pdf")+": a PDF of 1 page on letter (default), 6410 bytes\nsha256 ") || !strings.HasSuffix(text, "\n"+left) {
+	if isError || !strings.HasPrefix(text, "wrote "+filepath.Join(dir, "a.pdf")+": a PDF/A-2b of 1 page on letter (default), 6410 bytes\nsha256 ") || !strings.HasSuffix(text, "\n"+left) {
 		t.Errorf("isError %v, text:\n%s", isError, text)
 	}
 	want := `{"html":"<h1>{{ n }}</h1><img src=\"art/logo.png\"><img src=\"s.png\"><img src=\"q.png\">","css":"h1 { color: red }",` +
 		`"data":{"n":1},"locale":"de-CH","time_zone":"Europe/Zurich","strict":false,` +
 		`"files":[{"name":"art/logo.png","data":"TA=="},{"name":"q.png","data":"UQ=="},{"name":"s.png","data":"Uw=="}],` +
-		`"document":{"created_at":"2026-12-03T09:00:00Z"}}`
+		`"document":{"created_at":"2026-12-03T09:00:00Z"},"pdfa":"2b"}`
 	if len(srv.sent) != 1 || !sameJSON(t, srv.sent[0].body, want) {
 		t.Errorf("sent:\n%+v\nwant:\n%s", srv.sent, want)
 	}
@@ -402,7 +402,7 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 		{"validate_document", `{"html":"<p>","data":[1]}`, "validate_document: data is an object, and was given a list"},
 		{"validate_document", `{"html":"<p>","data":"{not json"}`, "validate_document: data is an object, and was given a string"},
 		{"validate_document", `{"html":"<p>","strict":"yes"}`, "validate_document: strict is true or false, and was given a string"},
-		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, files, html, locale, page, path, scale, strict, time_zone"},
+		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, files, html, locale, page, path, pdfa, scale, strict, time_zone"},
 		{"validate_document", `{"html":"<p>","dat":{}}`, "validate_document has no argument called `dat`; did you mean `data`?"},
 		{"validate_document", `{"html":"<p>","output":"a.pdf"}`, "validate_document has no argument called `output`"},
 		{"validate_document", `{"html":"<p>","page":2}`, "validate_document: page and scale are a draft's"},
@@ -556,7 +556,7 @@ func TestA2026ClientCallsWithNoHandshake(t *testing.T) {
 var toolArgFlags = map[string]string{
 	"html": "", "path": "", "document": "created-at",
 	"css": "css", "data": "data", "locale": "locale", "time_zone": "time-zone", "files": "file", "strict": "strict",
-	"output": "o", "page": "page", "scale": "scale", "draft": "draft",
+	"pdfa": "pdfa", "output": "o", "page": "page", "scale": "scale", "draft": "draft",
 }
 
 // notToolArgs is the options of render and validate no tool has an

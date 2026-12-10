@@ -88,14 +88,16 @@ func TestMergeOneTemplateOverADirectoryOfData(t *testing.T) {
 		"d/notes.txt":      "not data",
 		"d/older/old.json": `{}`,
 	})
-	r := in(s, dir).run(table, "merge", "t", "--data", "d", "-o", "all.pdf")
+	r := in(s, dir).run(table, "merge", "t", "--data", "d", "-o", "all.pdf", "--pdfa", "2b")
 	if r.code != exitcode.Warnings.Int() || r.stdout != "all.pdf\n" ||
 		!strings.HasPrefix(r.stderr, "warning field_missing t/template.html:1:16 in d/globex.json: ") ||
 		!strings.Contains(r.stderr, "warning resource_not_found logo.png in d/globex.json: ") {
 		t.Fatalf("exit %d\nstdout %q\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
-	want := `{"documents":[{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","data":{"invoice":{"number":1}}},` +
-		`{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","data":{"invoice":{"number":2}}}]}`
+	// --pdfa is the whole file's, and goes on each document, as the
+	// server asks.
+	want := `{"documents":[{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","data":{"invoice":{"number":1}},"pdfa":"2b"},` +
+		`{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","data":{"invoice":{"number":2}},"pdfa":"2b"}]}`
 	if len(s.sent) != 1 || s.sent[0].body != want {
 		t.Errorf("sent %+v\nwant %s", s.sent, want)
 	}
