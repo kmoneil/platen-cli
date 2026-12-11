@@ -37,6 +37,11 @@ notes, and will not publish a version without one (RELEASING.md).
   an account`. `platen mcp` says it on a session's first answer only. In
   a trial, every agent found the old line long and empty, and guessed
   its limits from refusals.
+- `platen skill template` says that what `capture` holds prints as
+  markup, and through a filter as text, its tags shown as letters,
+  until `| raw` after the filter makes it markup again. In a trial, a
+  lease printed `<bdi dir="ltr">` as letters on a page validate called
+  clean, and the agent found why only from a draft.
 
 ### Fixed
 

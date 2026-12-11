@@ -452,7 +452,9 @@ no warning and exit 0, and a `hint:` line on stderr says so. A
 `data.json` of `{}` is data.
 
 - `{{ invoice.number }}` prints a field, escaped for HTML.
-  `{{ body_html | raw }}` prints HTML as it is.
+  `{{ body_html | raw }}` prints HTML as it is. A `capture` prints as
+  markup; through a filter its tags are text, so add `| raw`:
+  `{{ cell | strip | raw }}`.
 - `{% for line in invoice.lines %} ... {% endfor %}` repeats;
   `{% if invoice.paid %} ... {% endif %}` chooses.
 - A filter after a bar changes a value: `{{ name | upcase }}`.
@@ -473,9 +475,8 @@ no warning and exit 0, and a `hint:` line on stderr says so. A
   from an option in the data: `series`, `xAxis`, `yAxis`, `legend`,
   `title`. Each is vector in the PDF. `platen examples codes -d codes`
   has the codes working.
-- A field the data does not have prints nothing and is a
-  `field_missing` warning, with its line and column in
-  `template.html`.
+- A field the data does not have prints nothing: a `field_missing`
+  warning.
 - A partial is another file sent with the template, named by its path,
   whole or without `.liquid`: `{% render 'row', line: line %}` draws
   `row.liquid`. `render` sees the data and what it is given; `include`
@@ -489,7 +490,7 @@ The lists age, so ask the server for them:
 of barcode and the filters it has today, each with its arguments.
 `platen capabilities template money date` says a filter whole: what it
 does, with examples, and what each argument takes. Read that, which
-costs nothing, before drawing a page to find out what a filter does.
+costs nothing, before drawing a page to learn a filter.
 
 ## CSS for print: platen print
 
