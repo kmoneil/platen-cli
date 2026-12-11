@@ -54,6 +54,9 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- `platen skill` opens with the one-call forms, before the loop of a
+  kept template: a Markdown file, a page of HTML (from stdin too), a
+  sheet as data, and the options that change the data for a check.
 - `platen skill render` says where a PDF's properties come from: its
   title from `<title>`, its author from `<meta name="author">`, its
   subject and keywords from `<meta name="description">` and

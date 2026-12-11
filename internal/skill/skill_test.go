@@ -81,7 +81,7 @@ func TestTheShortGuideFitsAndHoldsWhatEveryCommandNeeds(t *testing.T) {
 			t.Errorf("the part %s is %d bytes, past 8,000: an agent is shown the start of a long output", name, len(part))
 		}
 	}
-	for _, part := range []string{"## The loop", "## Warnings", "## Exit status", "## Limits", "## Every command"} {
+	for _, part := range []string{"## One call", "## The loop", "## Warnings", "## Exit status", "## Limits", "## Every command"} {
 		if !strings.Contains(short, "\n"+part+"\n") {
 			t.Errorf("the short guide lacks %q", part)
 		}

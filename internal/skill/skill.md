@@ -9,10 +9,25 @@ platen is the command line for pdf.littleguy.dev. It sends a document,
 or a Liquid template and the JSON that fills it, to the server, which
 draws the PDF. It never draws offline, so it needs the network.
 
+## One call
+
+A document made once needs no directory and no script:
+
+- Words, lists and tables: write Markdown. `platen render notes.md`
+  (`--theme report`, `letter` or `brief`; `platen skill render`).
+- A page of HTML: `platen render page.html`, or from stdin,
+  `platen render - --as html -o out.pdf`.
+- A spreadsheet's rows in a table or a chart: `platen render
+  report.html --data sales.csv` (`platen skill template`).
+- With other data, to check it: `--set`, `--unset`, `--repeat`
+  (`platen skill validate`).
+
+`platen validate` first, with the same arguments, costs nothing.
+
 ## The loop
 
-Start from an example that draws, change its files, check it, then make
-the document once:
+For a document that is kept and made again, start from an example that
+draws, change its files, check it, then make the document once:
 
 ```console
 $ platen examples invoice -d invoice
@@ -45,8 +60,6 @@ invoice.pdf
 
 A single HTML file works without a directory:
 `platen render letter.html --data letter.json --file logo.png`.
-Words with no layout to design go as Markdown:
-`platen render notes.md --theme brief` (`platen skill render`).
 
 ## Warnings
 
