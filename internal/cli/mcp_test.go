@@ -516,6 +516,7 @@ func TestDocumentReferenceGivesTheReferenceByTopic(t *testing.T) {
 		{"date", []string{"date: [format], [format:], [time:], [time_zone:]\n  A date or a time"}},
 		{"capabilities", []string{"each section is a topic of document_reference.\n\n", "\n  fonts "}},
 		{"page", []string{"sizes"}},
+		{"template.charts", []string{"  option  an object in the data: series, xAxis, yAxis, legend, title\n"}},
 	} {
 		text, isError := c.text("document_reference", `{"topic":"`+tc.topic+`"}`)
 		if tc.topic != "directory" && strings.Contains(text, guideLegend) || tc.topic == "files" && strings.Contains(text, "What the server says of fonts") {
@@ -536,7 +537,7 @@ func TestDocumentReferenceGivesTheReferenceByTopic(t *testing.T) {
 			asked++
 		}
 	}
-	if asked != 5 || len(srv.sent) != 5 {
+	if asked != 6 || len(srv.sent) != 6 {
 		t.Errorf("asked %d times, of %d requests: one for each topic but directory and files", asked, len(srv.sent))
 	}
 

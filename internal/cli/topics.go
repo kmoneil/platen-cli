@@ -120,6 +120,14 @@ func (t *toolbox) topic(ctx context.Context, name string) (text, bad string) {
 		writeColumns(&b, rows)
 		return b.String(), ""
 	}
+	// A field of a section, as the server's words name one (t107).
+	if strings.Contains(name, ".") {
+		if value, _, _ := fieldAt(sections, name); value != nil {
+			if text, err := fieldText(name, value); err == nil {
+				return text, ""
+			}
+		}
+	}
 	var known []string
 	for _, s := range sections {
 		known = append(known, s.name)

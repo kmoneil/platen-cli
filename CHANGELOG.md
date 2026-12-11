@@ -6,6 +6,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `platen capabilities template.charts` prints one field of a section, as
+  the server's own words name one (the filter guide's row for `chart`
+  points at `template.charts`); `template charts` gives it too, and
+  `template.money` the filter, as `template money` does. A path that is
+  not there says where it stopped and what was there. `document_reference`
+  takes the same as its `topic`. In a trial, an agent could not follow
+  the pointer and counted it a broken lead.
+
 ### Changed
 
 - `platen skill render` says where a PDF's properties come from: its

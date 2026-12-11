@@ -246,6 +246,52 @@ func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
 	}
 }
 
+// A field of a section is named as the server's own words name it, with
+// a dot: the filter guide's row for chart points at `template.charts`,
+// and a cold run that could not follow it counted it a broken lead
+// (t107). The same field after its section, as `template charts`, is
+// taken too, and a path that is not there says where it stopped.
+func TestCapabilitiesPrintsAFieldOfASection(t *testing.T) {
+	s := serveRecordings(t, "capabilities")
+	for _, c := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"template.charts"}, "  option  an object in the data: series, xAxis, yAxis, legend, title\n"},
+		{[]string{"template.cldr"}, "  49.0.0\n"},
+		{[]string{"template.barcodes"}, "  code128, gs1128, code39, ean13, ean8, upca, itf, datamatrix, pdf417\n"},
+		{[]string{"template", "charts"}, "charts\n  option  an object in the data: series, xAxis, yAxis, legend, title\n"},
+		{[]string{"template", "upcase", "charts"}, "upcase\n  The text in capitals, by Unicode's mappings and the request's locale:\n  `straße` is `STRASSE`.\n\ncharts\n  option  an object in the data: series, xAxis, yAxis, legend, title\n"},
+		{[]string{"formats", "template.cldr"}, "formats\n  pdf, png\n\ntemplate.cldr\n  49.0.0\n"},
+		// A filter by its section, as `template upcase` gives it.
+		{[]string{"template.upcase"}, "upcase\n  The text in capitals, by Unicode's mappings and the request's locale:\n  `straße` is `STRASSE`.\n"},
+	} {
+		r := at(s).run(table, append([]string{"capabilities"}, c.argv...)...)
+		if r.code != exitOK || r.stdout != c.want || r.stderr != "" {
+			t.Errorf("%v: %+v", c.argv, r)
+		}
+	}
+	// A guide by its path is its calls, and the command for one whole.
+	r := at(s).run(table, "capabilities", "template.filter_guide")
+	if r.code != exitOK || !strings.HasPrefix(r.stdout, "  How each is called: ") || !strings.Contains(r.stdout, "`platen\n  capabilities template NAME`") || !strings.Contains(r.stdout, "\n  money: currency, [display:], [minor:], [decimals:]\n") {
+		t.Errorf("a guide by its path: %+v", r)
+	}
+
+	for _, c := range []struct {
+		path, said string
+	}{
+		{"template.chrt", "`template` has no field `chrt`; did you mean `charts`?\nits fields are language, revision, when, escapes, tags, filters, filter_guide, locales, default_locale, time_zones, cldr, barcodes, charts\n"},
+		{"templat.charts", "the server's capabilities have no section `templat`; did you mean `template`?\nthe sections are renderer, formats, pdfa, request, template, fonts, page, css, never, warnings, errors, plans\n"},
+		{"template.charts.optoin", "`template.charts` has no field `optoin`; did you mean `option`?\nits fields are option\n"},
+		{"template.cldr.major", "`template.cldr` has no fields, so none is called `major`: `platen capabilities template.cldr` says what it is\nrun `platen help capabilities` for how it is called\n"},
+	} {
+		r := at(s).run(table, "capabilities", c.path)
+		if r.code != exitUsage || r.stdout != "" || r.stderr != "platen capabilities: "+c.said {
+			t.Errorf("%s: exit %d:\n%s", c.path, r.code, r.stderr)
+		}
+	}
+}
+
 // What makes a guide is its shape, so one the server adds under another
 // name prints the same way, and a list that only looks like one does not.
 func TestAGuideIsKnownByItsShape(t *testing.T) {

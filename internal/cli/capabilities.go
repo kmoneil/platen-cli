@@ -20,7 +20,7 @@ import (
 var capabilitiesCommand = Command{
 	Name:    "capabilities",
 	Summary: "say what the server draws, a section at a time",
-	Args:    "[SECTION...] | SECTION NAME...",
+	Args:    "[SECTION[.FIELD]...] | SECTION NAME...",
 	Help: "Prints what the server says it can do. It is the server's own answer,\n" +
 		"made when the server was built, so it is current where a list in a guide\n" +
 		"would have aged.\n" +
@@ -31,6 +31,9 @@ var capabilitiesCommand = Command{
 		"    platen capabilities template money date\n" +
 		"                                    a filter whole: what it does, and what\n" +
 		"                                    each argument takes\n" +
+		"    platen capabilities template.charts\n" +
+		"                                    one field of a section, as the\n" +
+		"                                    server's words name one\n" +
 		"    platen capabilities css --open  the CSS that no test holds yet\n" +
 		"    platen capabilities plans       each plan's limits\n" +
 		"\n" +
@@ -119,10 +122,10 @@ func capabilitiesText(inv *Invocation, sections []field, open bool) (text string
 	}
 	var b strings.Builder
 	for i, name := range inv.Args {
-		at := slices.IndexFunc(sections, func(s field) bool { return s.name == name })
-		if at < 0 {
-			rep := inv.usagef("the server's capabilities have no section `%s`%s", name, near.DidYouMean(near.Nearest(name, names)))
-			rep.Error.Hint = "the sections are " + strings.Join(names, ", ")
+		value, stopped, had := fieldAt(sections, name)
+		entry, isEntry := entryAt(sections, name)
+		if value == nil && !isEntry {
+			rep := noField(inv, name, stopped, had)
 			return "", &rep, nil
 		}
 		if len(inv.Args) > 1 {
@@ -132,10 +135,15 @@ func capabilitiesText(inv *Invocation, sections []field, open bool) (text string
 			b.WriteString(name + "\n")
 		}
 		var body string
-		if open {
-			body, err = openText(sections[at].value)
-		} else {
-			body, err = sectionText(name, sections[at].value)
+		switch {
+		case value == nil:
+			var e strings.Builder
+			writeEntry(&e, entry)
+			body = e.String()
+		case open:
+			body, err = openText(value)
+		default:
+			body, err = fieldText(name, value)
 		}
 		if err != nil {
 			return "", nil, fmt.Errorf("%s: %w", name, err)
@@ -143,6 +151,76 @@ func capabilitiesText(inv *Invocation, sections []field, open bool) (text string
 		b.WriteString(body)
 	}
 	return b.String(), nil, nil
+}
+
+// fieldAt is the value a name gives: a section, or a path into one with a
+// dot before each field, as the server's own words point at one
+// (`template.charts`, in the filter guide's row for chart). When it is not
+// there, value is nil, stopped is the path up to where it stopped ("" for
+// no such section) and had is the names there were to choose from there.
+func fieldAt(sections []field, path string) (value json.RawMessage, stopped string, had []string) {
+	fields := sections
+	for i, name := range strings.Split(path, ".") {
+		at := slices.IndexFunc(fields, func(f field) bool { return f.name == name })
+		if at < 0 {
+			for _, f := range fields {
+				had = append(had, f.name)
+			}
+			return nil, strings.Join(strings.Split(path, ".")[:i], "."), had
+		}
+		value = fields[at].value
+		if fields, _ = objectFields(value); fields == nil {
+			fields = []field{}
+		}
+	}
+	return value, "", nil
+}
+
+// entryAt is the entry of a section's guides that SECTION.NAME names, as
+// `platen capabilities SECTION NAME` takes it: `template.chart` is the
+// filter, where `template.charts` is a field.
+func entryAt(sections []field, path string) (guideEntry, bool) {
+	section, name, ok := strings.Cut(path, ".")
+	at := slices.IndexFunc(sections, func(s field) bool { return s.name == section })
+	if !ok || at < 0 {
+		return guideEntry{}, false
+	}
+	for _, e := range guidesIn(sections[at].value) {
+		if e.Name == name {
+			return e, true
+		}
+	}
+	return guideEntry{}, false
+}
+
+// noField is the usage error of a name fieldAt did not find.
+func noField(inv *Invocation, path, stopped string, had []string) report.Report {
+	if stopped == "" {
+		name, _, _ := strings.Cut(path, ".")
+		rep := inv.usagef("the server's capabilities have no section `%s`%s", name, near.DidYouMean(near.Nearest(name, had)))
+		rep.Error.Hint = "the sections are " + strings.Join(had, ", ")
+		return rep
+	}
+	name, _, _ := strings.Cut(strings.TrimPrefix(path, stopped+"."), ".")
+	if len(had) == 0 {
+		return inv.usagef("`%s` has no fields, so none is called `%s`: `platen capabilities %s` says what it is", stopped, name, stopped)
+	}
+	rep := inv.usagef("`%s` has no field `%s`%s", stopped, name, near.DidYouMean(near.Nearest(name, had)))
+	rep.Error.Hint = "its fields are " + strings.Join(had, ", ")
+	return rep
+}
+
+// fieldText is a section or a field of one laid out: a guide as its
+// calls, and anything else as sectionText lays a section out. path is
+// where it is, whose section is the one a guide's entries are asked of.
+func fieldText(path string, raw json.RawMessage) (string, error) {
+	section, _, _ := strings.Cut(path, ".")
+	if entries, ok := guideOf(raw); ok {
+		var b strings.Builder
+		writeGuide(&b, entries, section, "  ")
+		return b.String(), nil
+	}
+	return sectionText(section, raw)
 }
 
 // width is how wide a wrapped list is let run.
@@ -687,17 +765,28 @@ func entriesText(inv *Invocation, sections []field, names []string) (text string
 	}
 	var b strings.Builder
 	for i, name := range inv.Args[1:] {
-		at := slices.Index(has, name)
-		if at < 0 {
-			rep := inv.usagef("`%s` is nothing the section `%s` says how to call, and no section%s",
-				name, section, near.DidYouMean(near.Nearest(name, append(slices.Clone(has), names...))))
-			rep.Error.Hint = "`platen capabilities " + section + "` lists what it has, and `platen capabilities` the sections"
-			return "", &rep, true
-		}
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		writeEntry(&b, entries[at])
+		at := slices.Index(has, name)
+		if at >= 0 {
+			writeEntry(&b, entries[at])
+			continue
+		}
+		// A field of the section is taken as SECTION.FIELD is, under its
+		// name: `template charts` is what an agent tried for
+		// `template.charts` (t107).
+		if value, _, _ := fieldAt(sections, section+"."+name); value != nil {
+			text, err := fieldText(section+"."+name, value)
+			if err == nil {
+				b.WriteString(name + "\n" + text)
+				continue
+			}
+		}
+		rep := inv.usagef("`%s` is nothing the section `%s` says how to call, and no section%s",
+			name, section, near.DidYouMean(near.Nearest(name, append(slices.Clone(has), names...))))
+		rep.Error.Hint = "`platen capabilities " + section + "` lists what it has, and `platen capabilities` the sections"
+		return "", &rep, true
 	}
 	return b.String(), nil, true
 }

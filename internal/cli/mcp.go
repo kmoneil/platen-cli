@@ -139,7 +139,7 @@ const (
 	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."}`
 
 	referenceArgs = `"name": {"type": "string", "description": "An example's name, such as invoice, receipt or page-numbers. Leave it out for the list."},
-	"topic": {"type": "string", "description": "In place of name, a part of the reference: template (the language, and its filters and locales), print (CSS for print), files (images and fonts), directory (a template directory and platen.json), errors or limits; capabilities, or one of its sections, for what the server draws now; or a filter's name, as date, for that filter whole."},
+	"topic": {"type": "string", "description": "In place of name, a part of the reference: template (the language, and its filters and locales), print (CSS for print), files (images and fonts), directory (a template directory and platen.json), errors or limits; capabilities, or one of its sections or a field of one (template.charts), for what the server draws now; or a filter's name, as date, for that filter whole."},
 	"directory": {"type": "string", "description": "With name, write the example into this directory on this machine as files to edit, a template directory, which path then takes. Without it, the example comes back as a request."},
 	"force": {"type": "boolean", "description": "With directory, write into a directory that is not empty."}`
 )
