@@ -155,12 +155,47 @@ func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input st
 	} else {
 		out.Text += fmt.Sprintf("draft of page %d of %d: %s\n", d.Page, v.Pages, path)
 	}
-	// A sheet is drawn at the scale asked for only when it fits.
-	if s := page.scale.v; all && s != nil && d.Scale > 0 && d.Scale < *s {
-		out.Notes = append(out.Notes, fmt.Sprintf("the sheet is at scale %s, not %s: the most at which it fits the plan's pixels",
-			strconv.FormatFloat(d.Scale, 'g', -1, 64), strconv.FormatFloat(*s, 'g', -1, 64)))
+	if note := lowerScale(d, page.scale.v, all, "`platen render --png"+pageFlag(page)+" --scale %s`"); note != "" {
+		out.Notes = append(out.Notes, note)
 	}
 	return out
+}
+
+// draftMost is the most scale a draft is drawn at, whatever is asked: the
+// server's draft_max_scale, which its capabilities do not give.
+const draftMost = 1
+
+// lowerScale is the note for a draft drawn at a lower scale than asked,
+// "" for none: past a draft's most, which a render of the page as a PNG
+// is not held to (render is how the caller says one, with a %s for the
+// scale), or lowered until it fits the plan's pixels.
+// In the 2026-12-10 cold runs, agents who asked for a draft at 2 or 4 to
+// read small print got one at 1 and were not told (t104).
+func lowerScale(d *api.Draft, asked *float64, all bool, render string) string {
+	if asked == nil || d.Scale <= 0 || d.Scale >= *asked {
+		return ""
+	}
+	what := "the draft"
+	if all {
+		what = "the sheet"
+	}
+	got, want := strconv.FormatFloat(d.Scale, 'g', -1, 64), strconv.FormatFloat(*asked, 'g', -1, 64)
+	switch {
+	case d.Scale < draftMost:
+		return fmt.Sprintf("%s is at scale %s, not %s: the most at which it fits the plan's pixels", what, got, want)
+	case all:
+		return fmt.Sprintf("%s is at scale %s, not %s: a draft's most", what, got, want)
+	}
+	return fmt.Sprintf("%s is at scale %s, not %s: a draft's most; %s draws more, as one of the day's documents",
+		what, got, want, fmt.Sprintf(render, want))
+}
+
+// pageFlag is the --page of a draft of one page, as render takes it.
+func pageFlag(page *pageOptions) string {
+	if page.page.v == nil {
+		return ""
+	}
+	return " --page " + strconv.Itoa(*page.page.v)
 }
 
 // noDraft is the note for a valid document the server drew no draft of.

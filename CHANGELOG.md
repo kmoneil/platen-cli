@@ -16,6 +16,16 @@ notes, and will not publish a version without one (RELEASING.md).
   agents with a conference's or an archive's rules to meet had to guess
   them.
 
+### Fixed
+
+- A draft asked for at a scale past 1, a draft's most, says it was drawn
+  at 1, and names the `render --png` that draws more; `validate_document`
+  says it in the tools' words. A draft of one page lowered to fit the
+  plan's pixels says that too, as a sheet's did. Before, `--draft
+  look.png --scale 2` wrote a picture at 1 without a word, and agents in
+  a trial who asked for 2 or 4 to read small print took it for what they
+  had asked.
+
 ## [0.1.4] - 2026-12-10
 
 ### Added

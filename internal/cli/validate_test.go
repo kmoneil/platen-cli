@@ -304,6 +304,38 @@ func TestValidateWritesADraft(t *testing.T) {
 	}
 }
 
+// A draft of one page is drawn at 1 at most, whatever is asked, and one
+// that would pass the plan's pixels lower still: either is said, the first
+// with the render that draws more, so that a draft asked for at 2 to read
+// small print is not taken for one at 2 (t104). One at what was asked, or
+// under it, is not said.
+func TestValidateSaysADraftWasDrawnLower(t *testing.T) {
+	at := func(scale string) *world {
+		rec := apitest.Load(t, "validate_draft")
+		if !bytes.Contains(rec.Body, []byte(`"scale":0.25,"width"`)) {
+			t.Fatalf("the recording's draft is not at 0.25")
+		}
+		rec.Body = bytes.Replace(rec.Body, []byte(`"scale":0.25,"width"`), []byte(`"scale":`+scale+`,"width"`), 1)
+		return &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+	}
+	for _, c := range []struct {
+		drawn, argv, note string
+	}{
+		{"1", "--scale 2", "note: the draft is at scale 1, not 2: a draft's most; `platen render --png --scale 2` draws more, as one of the day's documents\n"},
+		{"1", "--page 1 --scale 4", "note: the draft is at scale 1, not 4: a draft's most; `platen render --png --page 1 --scale 4` draws more, as one of the day's documents\n"},
+		{"0.6", "--scale 0.8", "note: the draft is at scale 0.6, not 0.8: the most at which it fits the plan's pixels\n"},
+		{"0.6", "--scale 2", "note: the draft is at scale 0.6, not 2: the most at which it fits the plan's pixels\n"},
+		{"1", "--scale 1", ""},
+		{"0.25", "--scale 0.25", ""},
+		{"1", "", ""},
+	} {
+		r := at(c.drawn).run(table, append([]string{"validate", "invoice", "--draft", "look.png"}, strings.Fields(c.argv)...)...)
+		if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\ndraft of page 1 of 1: look.png\n" || r.stderr != c.note+left {
+			t.Errorf("drawn at %s, %q: %+v", c.drawn, c.argv, r)
+		}
+	}
+}
+
 // --page all with --draft asks for every page on one sheet: `draft` is
 // "all" and no page is sent, since the server refuses one beside it. The
 // second line says which pages and how many to a row, and the output how
@@ -368,6 +400,14 @@ func TestValidateSaysWhatASheetCouldNotBe(t *testing.T) {
 	}
 	if got := listing(t, w.dir); strings.Contains(got, "sheet") {
 		t.Errorf("a file was written with no draft: %s", got)
+	}
+
+	// A sheet asked for past a draft's most is at the most.
+	rec = apitest.Load(t, "validate_draft_all")
+	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":0.25,"width"`), []byte(`"scale":1,"width"`), 1)
+	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "2"); r.code != exitOK || r.stderr != "note: the sheet is at scale 1, not 2: a draft's most\n"+left {
+		t.Errorf("past a draft's most: %+v", r)
 	}
 
 	s := serveRecordings(t, "validate_draft_all")

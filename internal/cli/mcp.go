@@ -278,6 +278,15 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 			content = append(content, mcp.Image(d.PNG, "image/png"))
 			out.Text += fmt.Sprintf("draft of page %d of %d, in the picture: %d by %d pixels\n", d.Page, v.Pages, d.Width, d.Height)
 		}
+		if d != nil && len(d.PNG) > 0 {
+			render := "render_document with an output named .png"
+			if page != nil {
+				render += ", page " + strconv.Itoa(*page) + ","
+			}
+			if note := lowerScale(d, scale, draft == "all", render+" and scale %s"); note != "" {
+				out.Notes = append(out.Notes, note)
+			}
+		}
 	}
 	return mcp.Result{Content: append(content, mcp.Text(out.Text+said(out)))}
 }

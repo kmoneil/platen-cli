@@ -287,9 +287,9 @@ document to know, returns nothing, and spends none of the day: only
 the minute's rate.
 
 `--draft FILE.png` also writes a page as a picture with DRAFT over it,
-to look at: `--page N` chooses it and `--scale S` its size. `--page
-all` is every page, up to 20, on one sheet: a document's headers and
-page numbers in one look.
+to look at: `--page N` chooses it and `--scale S` its size, up to 1.
+`--page all` is every page, up to 20, on one sheet: a document's
+headers and page numbers in one look.
 
 stdout is one line:
 

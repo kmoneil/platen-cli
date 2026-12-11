@@ -336,6 +336,22 @@ func TestValidateDocumentReturnsADraftToLookAt(t *testing.T) {
 			t.Errorf("%s: a draft was written to disk: %s", c.args, got)
 		}
 	}
+
+	// A draft drawn lower than asked says so, in the tools' words (t104).
+	rec := apitest.Load(t, "validate_draft")
+	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":0.25,"width"`), []byte(`"scale":1,"width"`), 1)
+	client := startMCP(t, serveBody(t, rec), dir)
+	for args, want := range map[string]string{
+		`"draft":"page","scale":2`:          "note: the draft is at scale 1, not 2: a draft's most; render_document with an output named .png and scale 2 draws more, as one of the day's documents\n",
+		`"draft":"page","page":1,"scale":3`: "note: the draft is at scale 1, not 3: a draft's most; render_document with an output named .png, page 1, and scale 3 draws more, as one of the day's documents\n",
+		`"draft":"page","scale":1`:          "",
+	} {
+		content, isError := client.call("validate_document", `{"path":"invoice",`+args+`}`)
+		said, _ := content[len(content)-1]["text"].(string)
+		if isError || len(content) != 2 || said != "valid, 1 page, letter (default)\ndraft of page 1 of 1, in the picture: 204 by 264 pixels\n"+want+left {
+			t.Errorf("%s: %v\n%s", args, isError, said)
+		}
+	}
 }
 
 // A refusal is a failed call, in the lines stderr would have: the
