@@ -376,8 +376,8 @@ what is left (`19 of the day's documents are left`, and whose key it is a
 count of when one was sent): the count is the
 address's, so whoever else draws from it spends it too. A key the server
 counts no documents for has no count, and the line says that instead,
-with the pages and body size each document is held to all the same, as
-without an account, from the server's capabilities. `platen mcp` says
+with the pages and body size each document is held to all the same, the
+paid plan's, from the server's capabilities. `platen mcp` says
 it once a session. When a
 limit is reached, the error says how long to wait.
 

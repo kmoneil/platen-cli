@@ -114,10 +114,10 @@ func capabilitiesOf(ctx context.Context, inv *Invocation, c *api.Client, fresh b
 }
 
 // keyHeld is what a document is held to under a key no count holds: the
-// plan without an account's pages and body size, as the server's
-// capabilities give them, since an operator's key is drawn under that
-// plan (platen's README, "Operator keys"), and the design's rule 8 has
-// the server's word for a limit, never a copy here. They come from the
+// paid plan's pages and body size, as the server's capabilities give
+// them, since an operator's key is drawn under that plan's numbers
+// (platen t213; before it, the plan without an account's), and the
+// design's rule 8 has the server's word for a limit, never a copy here. They come from the
 // kept copy, or are asked for and kept as long as the server says (an
 // hour), with no wait sat through: the line is not worth one. nil when
 // they cannot be had, and the line says it in words.
@@ -139,7 +139,7 @@ func keyHeld(ctx context.Context, inv *Invocation, c *api.Client) *report.Docume
 	if json.Unmarshal(raw, &caps) != nil {
 		return nil
 	}
-	l := caps.Plans["anonymous"].Limits
+	l := caps.Plans["paid"].Limits
 	if l.Pages <= 0 || l.BodyBytes <= 0 {
 		return nil
 	}

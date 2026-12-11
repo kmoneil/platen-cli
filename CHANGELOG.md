@@ -54,6 +54,11 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- The line for a key the server counts no documents for names the paid
+  plan's pages and body size, which is what the server now holds such a
+  key to: it said "5 pages ... as without an account" while documents of
+  30 pages were drawn, and six of ten trial runs spent time finding the
+  real limit.
 - `platen skill` opens with the one-call forms, before the loop of a
   kept template: a Markdown file, a page of HTML (from stdin too), a
   sheet as data, and the options that change the data for a check.

@@ -64,8 +64,8 @@ func TestAKeyFromTheEnvironmentGoesWithEveryRequest(t *testing.T) {
 }
 
 // uncountedLine is the line of what is left of a key no count holds, with
-// the recorded capabilities' plan without an account.
-const uncountedLine = "the key from PLATEN_KEY: no documents counted; each held to 5 pages and a body of 1 MB, as without an account\n"
+// the recorded capabilities' paid plan.
+const uncountedLine = "the key from PLATEN_KEY: no documents counted; each held to 500 pages and a body of 8 MB, as the paid plan\n"
 
 // serveUncounted is a fake of the server as a holder's key meets it: the
 // recording called name with no RateLimit fields, for every request but
@@ -155,7 +155,7 @@ func TestTheKeyLineReadsTheLimitsOnceAndDoesWithout(t *testing.T) {
 	keyless.Header.Del("RateLimit")
 	keyless.Header.Del("RateLimit-Policy")
 	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, keyless), cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
-	want := "the key from PLATEN_KEY: no documents counted; each held to the pages and body size of the plan without an account\n"
+	want := "the key from PLATEN_KEY: no documents counted; each held to the pages and body size of the paid plan\n"
 	if r := w.run(table, "validate", "invoice"); r.code != exitOK || r.stderr != want {
 		t.Errorf("no capabilities: %+v", r)
 	}

@@ -59,7 +59,7 @@ type Report struct {
 	// Never the key, and not in --json, whose null limits say it.
 	KeyFrom string `json:"-"`
 	// KeyHeld is what each document is held to when no count holds the
-	// key (Uncounted): the plan without an account's, as the server's
+	// key (Uncounted): the paid plan's, as the server's
 	// capabilities give it. nil when they could not be read. Not in
 	// --json, where `platen capabilities plans` gives every plan's.
 	KeyHeld *DocumentLimits `json:"-"`
@@ -505,9 +505,9 @@ func leftLine(r Report) string {
 	if r.Uncounted() {
 		head := "the key from " + r.KeyFrom + ": no documents counted; each held to "
 		if h := r.KeyHeld; h != nil && h.Pages > 0 && h.BodyBytes > 0 {
-			return head + fmt.Sprintf("%d pages and a body of %s, as without an account", h.Pages, LimitBytes(h.BodyBytes))
+			return head + fmt.Sprintf("%d pages and a body of %s, as the paid plan", h.Pages, LimitBytes(h.BodyBytes))
 		}
-		return head + "the pages and body size of the plan without an account"
+		return head + "the pages and body size of the paid plan"
 	}
 	whose := ""
 	if r.KeyFrom != "" {
