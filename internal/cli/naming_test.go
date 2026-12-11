@@ -42,9 +42,11 @@ func moduleRoot(t *testing.T) string {
 }
 
 // notOurs is the directories of a working tree that are not the
-// repository's: what a build leaves, and what .gitignore keeps out.
+// repository's: what a build leaves, and what .gitignore or
+// .git/info/exclude keeps out. _reports holds the cold runs, whose agents
+// write what they guess the engine is.
 var notOurs = map[string]bool{
-	"_tmp": true, "_plans": true, "_reviews": true,
+	"_tmp": true, "_plans": true, "_reviews": true, "_reports": true,
 	"bin": true, "dist": true, "vendor": true,
 }
 
