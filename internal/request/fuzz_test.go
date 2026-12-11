@@ -512,3 +512,30 @@ func FuzzEdits(f *testing.F) {
 		}
 	})
 }
+
+// FuzzFrontMatter splits any text: what comes back after the front matter
+// is the end of the text, a text with none is given back whole, and a
+// heading is one line of it.
+func FuzzFrontMatter(f *testing.F) {
+	for _, s := range []string{
+		notes, "---\ntitle: A\n---\nBody", "---\r\ntitle: 'A'\r\n...\r\n", "---\n---\n", "---", "", "---\n: x\n- y\n#z: 1\n---\n# H\n",
+		"text\n---\n", "---\ntitle: \"\n---\n", "```\n# code\n```\n# Real ##", "---\ntitle:\n", "\xef\xbb\xbf---\na: b\n---\n",
+	} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		meta, body := frontMatter(text)
+		if !strings.HasSuffix(text, body) {
+			t.Fatalf("%q: the body %q is not its end", text, body)
+		}
+		if body != text && !strings.HasPrefix(text, "---") {
+			t.Fatalf("%q: front matter was taken from text that opens with none", text)
+		}
+		if body == text && len(meta) != 0 {
+			t.Fatalf("%q: fields %v and no front matter taken", text, meta)
+		}
+		if h := firstHeading(body); strings.ContainsAny(h, "\n") || !strings.Contains(body, h) {
+			t.Fatalf("%q: heading %q", text, h)
+		}
+	})
+}

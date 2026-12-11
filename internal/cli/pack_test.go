@@ -448,3 +448,26 @@ func TestPackChangesTheDataAsTheOptionsSay(t *testing.T) {
 		}
 	}
 }
+
+// A Markdown file is an input like the others: pack prints the request it
+// makes, in the theme asked for, and render names the PDF after it.
+func TestAMarkdownFileIsAnInput(t *testing.T) {
+	dir := files(t, map[string]string{"notes.md": "---\ntitle: Notes\n---\n# Heading\n", "a.html": "<p>"})
+	w := offline(dir)
+	r := w.run(table, "pack", "notes.md", "--theme", "letter", "--compact")
+	if r.code != exitOK || r.stderr != "" || !strings.Contains(r.stdout, `<main>{{ body | markdown }}</main>`) ||
+		!strings.Contains(r.stdout, `/* letter: `) || !strings.Contains(r.stdout, `"data":{"body":"# Heading\n","lang":"en","title":"Notes"}`) {
+		t.Errorf("%+v", r)
+	}
+	r = w.run(table, "pack", "a.html", "--theme", "letter")
+	if r.code != int(exitcode.Usage) || !strings.HasPrefix(r.stderr, "platen pack: --theme is the style sheet of a Markdown file, and a.html is not one") {
+		t.Errorf("--theme on HTML: %+v", r)
+	}
+	for command, says := range map[string]string{
+		"render": "  a .md file     Markdown", "validate": "  a .md file     Markdown", "pack": "  a .md file     Markdown", "merge": "a Markdown file or a document as HTML",
+	} {
+		if help := w.run(table, "help", command).stdout; !strings.Contains(help, "  --theme NAME ") || !strings.Contains(help, says) {
+			t.Errorf("help %s does not say what a Markdown file is", command)
+		}
+	}
+}

@@ -653,7 +653,7 @@ func TestRenderUsage(t *testing.T) {
 		{[]string{"a.html", "--page", "two", "--png"}, "", "option `--page` does not take \"two\": want a whole number"},
 		{[]string{"a.html", "--scale", "NaN", "--png"}, "", "option `--scale` does not take \"NaN\": want a number, such as 2 or 0.5"},
 		{[]string{"a.html", "--strict=maybe"}, "", "option `--strict` does not take \"maybe\": want true or false"},
-		{[]string{"a.html", "--as", "pdf"}, "", `--as takes html or request, and was given "pdf"`},
+		{[]string{"a.html", "--as", "pdf"}, "", `--as takes html, markdown or request, and was given "pdf"`},
 		{[]string{"a.html", "--locle", "fr"}, "", "unknown option `--locle`; did you mean `--locale`?"},
 	}
 	for _, c := range cases {

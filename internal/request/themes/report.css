@@ -1,0 +1,21 @@
+/* report: a document of sections, with its title and the page's number on every page but the first. */
+@page {
+  margin: 24mm 20mm 22mm;
+  @top-left { content: element(doctitle) }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Inter, sans-serif; color: #6b7280 }
+}
+@page :first { @top-left { content: none } }
+html { font: 10pt/1.55 Inter, sans-serif; color: #111827 }
+body { margin: 0 }
+.doc-title { font-size: 8pt; color: #6b7280 }
+h1 { margin: 0 0 6mm; font-size: 24pt; font-weight: 700; letter-spacing: -0.02em }
+h2 { margin: 9mm 0 3mm; padding-bottom: 1.5mm; border-bottom: 0.3mm solid #111827; font-size: 14pt; font-weight: 700 }
+h3 { margin: 6mm 0 2mm; font-size: 11pt; font-weight: 600 }
+h4 { margin: 5mm 0 1mm; font-size: 8pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #374151 }
+p { margin: 0 0 3mm }
+th { border-bottom: 0.3mm solid #111827; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.06em; color: #374151 }
+td { border-bottom: 0.2mm solid #e5e7eb }
+pre { background: #f3f4f6; border-radius: 1mm }
+blockquote { border-left: 0.8mm solid #d1d5db; color: #374151 }
+hr { border-top: 0.2mm solid #d1d5db }
+a { text-decoration: underline; text-decoration-color: #9ca3af }

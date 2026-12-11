@@ -72,6 +72,9 @@ type Options struct {
 	// As says what INPUT is when its name does not: "html" for a
 	// document, "request" for a whole request, "" to go by the name.
 	As string
+	// Theme is the built-in style sheet a Markdown file is drawn in, by
+	// its name; "" for the one its front matter names, or DefaultTheme.
+	Theme string
 	// Data and CSS are files, or - for stdin.
 	Data, CSS string
 	// CSSLast is a style sheet, a file or - for stdin, laid at the end of
@@ -239,11 +242,19 @@ func Build(src Source, input string, opt Options) (*Body, error) {
 		return nil, err
 	}
 	b.body.Shape = shape
+	if opt.Theme != "" && shape != Markdown {
+		return nil, usage("--theme is the style sheet of a Markdown file, and " + input + " is not one: a file named .md, or --as markdown")
+	}
+	if opt.Data != "" && shape == Markdown {
+		return nil, usage("--data fills a template, and a Markdown file is drawn as it is written: " + input + " takes none; --set title=... changes what its front matter gives")
+	}
 	switch shape {
 	case Directory:
 		err = b.directory(input)
 	case Document:
 		err = b.document(input)
+	case Markdown:
+		err = b.markdown(input, opt.Theme)
 	default:
 		err = b.whole(input)
 	}
@@ -373,13 +384,16 @@ func (b *builder) resolve(name string) string {
 // shape is what INPUT is read as.
 func (b *builder) shape(input, as string) (string, error) {
 	switch as {
-	case "", "html", "request":
+	case "", "html", "request", "markdown":
 	default:
-		return "", usage(fmt.Sprintf("--as takes html or request, and was given %q", as))
+		return "", usage(fmt.Sprintf("--as takes html, markdown or request, and was given %q", as))
 	}
 	if input == "-" {
-		if as == "html" {
+		switch as {
+		case "html":
 			return Document, nil
+		case "markdown":
+			return Markdown, nil
 		}
 		return Whole, nil
 	}
@@ -394,6 +408,8 @@ func (b *builder) shape(input, as string) (string, error) {
 		return Directory, nil
 	case as == "html":
 		return Document, nil
+	case as == "markdown" || (as == "" && isMarkdown(input)):
+		return Markdown, nil
 	case as == "request" || strings.EqualFold(filepath.Ext(input), ".json"):
 		return Whole, nil
 	default:

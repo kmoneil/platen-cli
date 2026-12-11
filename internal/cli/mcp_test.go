@@ -697,6 +697,7 @@ var notToolArgs = map[string]string{
 	// holds the data and gives it changed.
 	"set": "an agent gives the data as it wants it, in `data`", "unset": "an agent gives the data as it wants it, in `data`",
 	"repeat": "an agent gives the data as it wants it, in `data`",
+	"theme":  "a Markdown file given as path names its theme in its front matter",
 }
 
 // The tools' arguments and the options of render and validate are held

@@ -45,6 +45,8 @@ invoice.pdf
 
 A single HTML file works without a directory:
 `platen render letter.html --data letter.json --file logo.png`.
+Words with no layout to design go as Markdown:
+`platen render notes.md --theme brief` (`platen skill render`).
 
 ## Warnings
 
@@ -269,6 +271,13 @@ Several documents as one PDF, in order: `platen merge cover/ report/
 -o book.pdf`. It takes what render takes, `--data DIR` too. Each keeps
 its own sheet and `counter(pages)`, and is one of the day's: with fewer
 left, none is made (exit 7). The file is held to the plan's pages whole.
+
+A Markdown file (`.md`, or `--as markdown`) is drawn as written, in a
+built-in sheet: `--theme report` (the default), `letter` or `brief`;
+`--css FILE` is one of your own. Tables, footnotes, task lists and
+pictures by path (`--file`, `--find-files`) are drawn; HTML in it is
+not. `key: value` lines between two `---` lines at its start give
+`title`, `author`, `lang`, `size` (`A4`) and `theme`.
 
 ## Check a template: platen validate
 

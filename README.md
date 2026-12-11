@@ -148,8 +148,18 @@ copy: `"shared": {"style.css": "../shared/style.css", "logo.png":
 the directory. `--data march.json` draws the same template with
 other data, and `--set customer.name=Ada`, `--unset customer.name` and
 `--repeat items=60` change the data for one call, to see the document
-with a field gone or a long list without writing a second file. With `document.created_at` set in `platen.json`, or
-`--created-at`, the same directory makes the same bytes every time.
+with a field gone or a long list without writing a second file. With
+`document.created_at` set in `platen.json`, or `--created-at`, the same
+directory makes the same bytes every time.
+
+A Markdown file is a document with no HTML written: `platen render
+notes.md` draws it in a built-in style sheet, `--theme report` (the
+default), `letter` or `brief`, with its tables, footnotes, task lists
+and pictures. Lines of `key: value` between two lines of three dashes
+at its start give the `title`, `author`, `lang`, `size` (`A4`, `letter`) and
+`theme`; `--css FILE` is a sheet of your own in a theme's place, and
+`--css-last FILE` goes over one. `platen pack notes.md | platen unpack -
+-d notes` writes it as a template directory, to take further by hand.
 
 A single HTML file sends only what is named with it: `--file logo.png`,
 or `--file fonts` for a directory. `--find-files` sends instead each file

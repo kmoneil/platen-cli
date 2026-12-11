@@ -8,6 +8,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- A Markdown file is an input: `platen render notes.md` (validate, pack
+  and merge too, and `--as markdown` for stdin or another name) draws
+  it as written, with its tables, footnotes, task lists and pictures,
+  in a built-in style sheet: `--theme report` (the default), `letter`
+  or `brief`. Front matter, lines of `key: value` between two lines of
+  `---` at the start, gives the title, author, language, sheet (`size:
+  A4`) and theme; other keys are passed by. `--css` is a sheet of one's
+  own in the theme's place. In trials, half the agents handed their
+  words as Markdown rewrote them as HTML first, one with a script of
+  223 lines.
 - `--set PATH=VALUE`, `--unset PATH` and `--repeat PATH=N` on render,
   validate, pack and merge change the data for that call alone, in the
   order typed: a value put at a path (JSON when it reads as JSON, text

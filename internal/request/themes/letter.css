@@ -1,0 +1,19 @@
+/* letter: prose to be read, in a serif, with wide margins and a number from the second page. */
+@page {
+  margin: 28mm 26mm 26mm;
+  @bottom-center { content: counter(page); font: 9pt "Liberation Serif", serif; color: #555 }
+}
+@page :first { @bottom-center { content: none } }
+html { font: 11pt/1.5 "Liberation Serif", serif; color: #111 }
+body { margin: 0 }
+.doc-title { display: none }
+h1 { margin: 0 0 8mm; font-size: 17pt; font-weight: 700 }
+h2 { margin: 7mm 0 2mm; font-size: 13pt; font-weight: 700 }
+h3 { margin: 5mm 0 1mm; font-size: 11pt; font-weight: 700; font-style: italic }
+h4 { margin: 4mm 0 1mm; font-size: 11pt; font-weight: 400; font-style: italic }
+p { margin: 0 0 3.5mm }
+th { border-bottom: 0.3mm solid #111 }
+td { border-bottom: 0.15mm solid #bbb }
+pre { border: 0.2mm solid #bbb }
+blockquote { font-style: italic }
+hr { border-top: 0.2mm solid #999; width: 30%; margin-left: auto; margin-right: auto }

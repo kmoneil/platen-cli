@@ -17,7 +17,7 @@ import (
 )
 
 // inputHelp is how every command that takes an INPUT says what one is.
-const inputHelp = "INPUT is one of three things, and what it is decides how it is read:\n" +
+const inputHelp = "INPUT is one of four things, and what it is decides how it is read:\n" +
 	"\n" +
 	"  a directory    a template directory: template.html, and beside it\n" +
 	"                 style.css (the css), data.json (the data, which makes\n" +
@@ -26,6 +26,10 @@ const inputHelp = "INPUT is one of three things, and what it is decides how it i
 	"                 every other file, which the document loads by its path\n" +
 	"                 from the directory\n" +
 	"  a .json file   a whole request, as the API takes it; - reads one from stdin\n" +
+	"  a .md file     Markdown, drawn as it is written in a built-in style sheet:\n" +
+	"                 --theme report (the default), letter or brief. Lines of\n" +
+	"                 `key: value` between two lines of --- at its start give\n" +
+	"                 the title, author, lang, size (A4, letter) and theme\n" +
 	"  another file   the document, as HTML; the rest comes by the options\n" +
 	"\n" +
 	"The options go over any of them and replace that part: --data march.json\n" +
@@ -42,6 +46,7 @@ const inputHelp = "INPUT is one of three things, and what it is decides how it i
 // inputOptions are the options of every command that takes an INPUT.
 type inputOptions struct {
 	as, data, css string
+	theme         string
 	cssLast       string
 	files         list
 	edits         []request.Edit
@@ -55,7 +60,8 @@ type inputOptions struct {
 // bindInput declares them on a command's options.
 func bindInput(fs *flag.FlagSet) *inputOptions {
 	o := &inputOptions{}
-	fs.StringVar(&o.as, "as", "", "what INPUT is when its name does not say: `html` or request")
+	fs.StringVar(&o.as, "as", "", "what INPUT is when its name does not say: `html`, markdown or request")
+	fs.StringVar(&o.theme, "theme", "", "the built-in style sheet a Markdown file is drawn in: report, letter or brief (`name`)")
 	fs.StringVar(&o.data, "data", "", "the template's data, a JSON object in `file` (- for stdin)")
 	fs.StringVar(&o.css, "css", "", "a style sheet in `file` (- for stdin), read before the document's own styles, which win a tie")
 	fs.StringVar(&o.cssLast, "css-last", "", "a style sheet in `file` (- for stdin), put after the document's own styles as its last <style>, so it wins a tie: print rules over a page not to be edited")
@@ -89,6 +95,7 @@ func (o *inputOptions) dataDir(inv *Invocation) string {
 func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *report.Report) {
 	body, err := request.Build(request.Source{Dir: inv.Dir, Stdin: inv.Stdin}, input, request.Options{
 		As:        o.as,
+		Theme:     o.theme,
 		Data:      o.data,
 		CSS:       o.css,
 		CSSLast:   o.cssLast,

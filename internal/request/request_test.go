@@ -847,7 +847,7 @@ func TestMistakesInTheFlagsAreUsage(t *testing.T) {
 		opt          Options
 		want         string
 	}{
-		{"a.html", "", Options{As: "pdf"}, `--as takes html or request, and was given "pdf"`},
+		{"a.html", "", Options{As: "pdf"}, `--as takes html, markdown or request, and was given "pdf"`},
 		{"t", "", Options{As: "html"}, "--as says what a file or stdin is, and t is a directory"},
 		{"-", "{}", Options{Data: "-"}, "stdin can be read once, and both INPUT and --data ask for it"},
 		{"a.html", "{}", Options{Data: "-", CSS: "-"}, "stdin can be read once, and both --data and --css ask for it"},

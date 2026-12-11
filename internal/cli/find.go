@@ -58,8 +58,8 @@ func (o *inputOptions) found(ctx context.Context, inv *Invocation, c *api.Client
 // image), so the server is asked again until a round finds nothing new;
 // files that ask for nothing end it. The body returned carries them all.
 //
-// Only for a document: a template directory sends its files already,
-// and a request is sent as it is.
+// Only for a document, as HTML or as Markdown: a template directory sends
+// its files already, and a request is sent as it is.
 func (o *inputOptions) findFiles(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body) (*request.Body, *report.Report) {
 	switch {
 	case input == "-":
@@ -68,7 +68,7 @@ func (o *inputOptions) findFiles(ctx context.Context, inv *Invocation, c *api.Cl
 	case body.Shape == request.Directory:
 		rep := inv.usagef("--find-files is for a document: a template directory sends every file in it already")
 		return nil, &rep
-	case body.Shape != request.Document:
+	case body.Shape != request.Document && body.Shape != request.Markdown:
 		rep := inv.usagef("--find-files is for a document: a request is sent as it is, with the files its `files` names")
 		return nil, &rep
 	}

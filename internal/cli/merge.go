@@ -26,9 +26,9 @@ var mergeCommand = Command{
 		"written, one line.\n" +
 		"\n" +
 		"Each INPUT is what render takes: a template directory, a .json request,\n" +
-		"or a document as HTML. The options go over every one, as render's do\n" +
-		"over several. --data DIR draws the one INPUT once for each .json file in\n" +
-		"DIR, in the order of their names, as one file:\n" +
+		"a Markdown file or a document as HTML. The options go over every one, as\n" +
+		"render's do over several. --data DIR draws the one INPUT once for each\n" +
+		".json file in DIR, in the order of their names, as one file:\n" +
 		"`platen merge statement/ --data customers/ -o statements.pdf`.\n" +
 		"\n" +
 		"Each document keeps its own sheet and its own page count, so\n" +
