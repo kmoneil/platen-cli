@@ -141,7 +141,8 @@ input. `platen help COMMAND` lists a command's options.
 - `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
 - `platen unpack REQUEST -d DIR`: a JSON request as files to edit.
-- `platen capabilities [SECTION]`: what the server draws, and its limits.
+- `platen capabilities [SECTION]`: what the server draws, and its limits;
+  `--find WORD` searches it all.
 - `platen test DIR...`: each template against the document it holds, for CI.
 - `platen mcp`: the same as tools over MCP, for an agent with no shell.
 - `platen skill [TOPIC]`: this guide; `--install DIR` makes it a skill.

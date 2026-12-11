@@ -307,3 +307,37 @@ func TestAGuideIsKnownByItsShape(t *testing.T) {
 		t.Errorf("one of it:\n%s", r.stdout)
 	}
 }
+
+// --find looks through every section for a word, in names and in text,
+// whatever its case, and says where each is; finding none is an answer.
+func TestCapabilitiesFindsAWord(t *testing.T) {
+	s := serveRecordings(t, "capabilities")
+	r := at(s).run(table, "capabilities", "--find", "MONEY")
+	if r.code != exitOK || r.stderr != "" {
+		t.Fatalf("%+v", r)
+	}
+	for _, want := range []string{"  template.filters ", "  template.filter_guide money\n", "  template.filter_guide money.does "} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("--find MONEY lacks %q:\n%s", want, r.stdout)
+		}
+	}
+	for _, line := range strings.Split(r.stdout, "\n") {
+		if line != strings.TrimRight(line, " ") || utf8.RuneCountInString(line) > 200 {
+			t.Errorf("a line that trails or runs on: %q", line)
+		}
+	}
+	r = at(s).run(table, "capabilities", "--find", "acroform")
+	if r.code != exitOK || r.stdout != "nothing in the server's capabilities holds `acroform`: it is not among what the server says it draws; `platen capabilities never` lists what it leaves out\n" {
+		t.Errorf("%+v", r)
+	}
+	for argv, want := range map[string]string{
+		"--find bleed css":    "--find looks through every section: leave out css",
+		"--find bleed --open": "--find looks through every section, and --open lists one: ask for one of the two",
+		"--find=":             "--find takes a word to look for, as `platen capabilities --find bleed`",
+	} {
+		r := at(s).run(table, append([]string{"capabilities"}, strings.Fields(argv)...)...)
+		if r.code != int(exitcode.Usage) || !strings.HasPrefix(r.stderr, "platen capabilities: "+want+"\n") {
+			t.Errorf("%s: %+v", argv, r)
+		}
+	}
+}

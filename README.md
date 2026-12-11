@@ -114,7 +114,7 @@ before them, as a template's own style sheet does.
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
-| `platen capabilities` | what the server draws, and each plan's limits, a section at a time |
+| `platen capabilities` | what the server draws, and each plan's limits, a section at a time; `--find WORD` for every place a word is in it |
 | `platen test` | each template directory against the document it holds, for CI; `--update` holds it |
 | `platen mcp` | the same as three tools over MCP, for an agent with no shell |
 | `platen skill` | the guide for AI agents, built in |

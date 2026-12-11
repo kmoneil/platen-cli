@@ -8,6 +8,12 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `platen capabilities --find WORD` lists every name and text in the
+  server's capabilities that holds a word, each with where it is, as a
+  path `platen capabilities` takes and the entry's name; when nothing
+  does, it says so, and points at the sections that list what the
+  server leaves out. In trials, agents with a rule to meet (bleed,
+  bookmarks, form fields) piped the JSON into a script to search it.
 - A Markdown file is an input: `platen render notes.md` (validate, pack
   and merge too, and `--as markdown` for stdin or another name) draws
   it as written, with its tables, footnotes, task lists and pictures,
