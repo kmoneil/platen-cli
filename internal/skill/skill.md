@@ -466,6 +466,15 @@ data it is not: `{{ invoice.number }}` is drawn as those letters, with
 no warning and exit 0, and a `hint:` line on stderr says so. A
 `data.json` of `{}` is data.
 
+Data is a JSON object, or a sheet: `--data sales.csv` (or `.tsv`) is
+`rows`, a list of objects with the header's names as keys, with no
+script to convert it. A column is numbers when every cell in it is a
+plain number (`3`, `-1.50`), so `{% if r.revenue > 1000 %}`, `sort` and
+`sum` work on it; one cell such as `0042` or `1,200` makes the column
+text. `--data NAME=FILE` puts a sheet or a JSON file under a name, as
+often as wanted: `--data sales=q4.csv --data company=acme.json`.
+`where`, `sum`, `sort` and `money` do a sheet's sums in the template.
+
 - `{{ invoice.number }}` prints a field, escaped for HTML.
   `{{ body_html | raw }}` prints HTML as it is. A `capture` prints as
   markup; through a filter its tags are text, so add `| raw`:

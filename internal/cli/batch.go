@@ -316,7 +316,7 @@ func (r *batchRun) newer(p planned, body *request.Body) bool {
 			from = append(from, r.inv.path(name))
 		}
 	}
-	for _, spec := range r.in.files {
+	for _, spec := range slices.Concat([]string(r.in.files), r.in.dataNamed) {
 		if _, path, named := strings.Cut(spec, "="); named {
 			spec = path
 		}

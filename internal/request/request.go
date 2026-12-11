@@ -75,8 +75,12 @@ type Options struct {
 	// Theme is the built-in style sheet a Markdown file is drawn in, by
 	// its name; "" for the one its front matter names, or DefaultTheme.
 	Theme string
-	// Data and CSS are files, or - for stdin.
+	// Data and CSS are files, or - for stdin. Data is a JSON object, or a
+	// sheet (.csv, .tsv), which is the data's `rows`.
 	Data, CSS string
+	// DataNamed is each --data NAME=FILE: a JSON file or a sheet put
+	// under a name in the data, over Data or the input's own.
+	DataNamed []string
 	// CSSLast is a style sheet, a file or - for stdin, laid at the end of
 	// the document as its last <style>, so that it wins a tie with the
 	// document's own rules, where CSS loses one.
@@ -245,7 +249,7 @@ func Build(src Source, input string, opt Options) (*Body, error) {
 	if opt.Theme != "" && shape != Markdown {
 		return nil, usage("--theme is the style sheet of a Markdown file, and " + input + " is not one: a file named .md, or --as markdown")
 	}
-	if opt.Data != "" && shape == Markdown {
+	if (opt.Data != "" || len(opt.DataNamed) > 0) && shape == Markdown {
 		return nil, usage("--data fills a template, and a Markdown file is drawn as it is written: " + input + " takes none; --set title=... changes what its front matter gives")
 	}
 	switch shape {
@@ -504,19 +508,8 @@ func (b *builder) flags(opt Options) error {
 	if err := b.over(opt.Over); err != nil {
 		return err
 	}
-	if opt.Data != "" {
-		if st, err := os.Stat(b.resolve(opt.Data)); opt.Data != "-" && err == nil && st.IsDir() {
-			return usage(fmt.Sprintf("--data %s is a directory: give one data file; `platen render` and `platen validate` take a directory of them, a document each", opt.Data))
-		}
-		data, shown, err := b.read(opt.Data, "--data")
-		if err != nil {
-			return err
-		}
-		raw, err := dataObject(data, shown)
-		if err != nil {
-			return err
-		}
-		b.body.fields["data"], b.body.Places.Data = raw, shown
+	if err := b.data(opt); err != nil {
+		return err
 	}
 	if opt.CSS != "" {
 		data, shown, err := b.read(opt.CSS, "--css")
@@ -551,6 +544,38 @@ func (b *builder) flags(opt Options) error {
 	}
 	if opt.CreatedAt != nil {
 		return b.createdAt(*opt.CreatedAt)
+	}
+	return nil
+}
+
+// data lays --data over the body: one file as the data whole, a JSON
+// object or a sheet, and then each file given by name.
+func (b *builder) data(opt Options) error {
+	if opt.Data != "" {
+		if st, err := os.Stat(b.resolve(opt.Data)); opt.Data != "-" && err == nil && st.IsDir() {
+			return usage(fmt.Sprintf("--data %s is a directory: give one data file; `platen render` and `platen validate` take a directory of them, a document each", opt.Data))
+		}
+		data, shown, err := b.read(opt.Data, "--data")
+		if err != nil {
+			return err
+		}
+		var raw json.RawMessage
+		if isSheet(opt.Data) {
+			// A sheet alone is the data's `rows`.
+			rows, err := sheetRows(data, shown)
+			if err != nil {
+				return err
+			}
+			raw = append(append([]byte(`{"rows":`), rows...), '}')
+		} else if raw, err = dataObject(data, shown); err != nil {
+			return err
+		}
+		b.body.fields["data"], b.body.Places.Data = raw, shown
+	}
+	for _, spec := range opt.DataNamed {
+		if err := b.namedData(spec); err != nil {
+			return err
+		}
 	}
 	return nil
 }

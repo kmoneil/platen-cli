@@ -41,20 +41,30 @@ const inputHelp = "INPUT is one of four things, and what it is decides how it is
 	"--set, --unset and --repeat change the data, wherever it came from, for\n" +
 	"this call alone and in the order given: --unset customer.name is the\n" +
 	"document without that field, --repeat items=60 with a long list. A path\n" +
-	"is written as a template writes one: customer.name, items.0.price."
+	"is written as a template writes one: customer.name, items.0.price.\n" +
+	"\n" +
+	"--data takes a sheet too: sales.csv (or .tsv) is the data's `rows`, each\n" +
+	"row an object of the header's names. A column is numbers when every cell\n" +
+	"in it is one (3, -1.50; not 007 or 1,200), and text otherwise. --data\n" +
+	"NAME=FILE puts a sheet, or a JSON file, under a name in the data, and may\n" +
+	"be given again: --data sales=q4.csv --data company=acme.json."
 
 // inputOptions are the options of every command that takes an INPUT.
 type inputOptions struct {
-	as, data, css string
-	theme         string
-	cssLast       string
-	files         list
-	edits         []request.Edit
-	locale        optString
-	timeZone      optString
-	createdAt     optString
-	strict        optBool
-	pdfa          optString
+	as, css string
+	// data is --data FILE, the data whole; dataNamed each --data
+	// NAME=FILE, a file under a name in it.
+	data      string
+	dataNamed []string
+	theme     string
+	cssLast   string
+	files     list
+	edits     []request.Edit
+	locale    optString
+	timeZone  optString
+	createdAt optString
+	strict    optBool
+	pdfa      optString
 }
 
 // bindInput declares them on a command's options.
@@ -62,7 +72,7 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	o := &inputOptions{}
 	fs.StringVar(&o.as, "as", "", "what INPUT is when its name does not say: `html`, markdown or request")
 	fs.StringVar(&o.theme, "theme", "", "the built-in style sheet a Markdown file is drawn in: report, letter or brief (`name`)")
-	fs.StringVar(&o.data, "data", "", "the template's data, a JSON object in `file` (- for stdin)")
+	fs.Var(dataFlag{o}, "data", "the template's data: a JSON object in `file` (- for stdin), or a sheet (.csv, .tsv), which is the data's rows; NAME=FILE puts a JSON file or a sheet under a name in the data, and may be given again")
 	fs.StringVar(&o.css, "css", "", "a style sheet in `file` (- for stdin), read before the document's own styles, which win a tie")
 	fs.StringVar(&o.cssLast, "css-last", "", "a style sheet in `file` (- for stdin), put after the document's own styles as its last <style>, so it wins a tie: print rules over a page not to be edited")
 	fs.Var(&o.files, "file", "send `path` as a file the document loads, named by its path from the document; NAME=PATH says the name; a directory is sent whole; may be given again")
@@ -97,6 +107,7 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		As:        o.as,
 		Theme:     o.theme,
 		Data:      o.data,
+		DataNamed: o.dataNamed,
 		CSS:       o.css,
 		CSSLast:   o.cssLast,
 		Files:     o.files,
@@ -372,6 +383,26 @@ func (l *list) Set(v string) error {
 		return errors.New("want a path")
 	}
 	*l = append(*l, v)
+	return nil
+}
+
+// dataFlag is --data: FILE is the data whole, given once, and NAME=FILE a
+// file under a name in it, given as often as wanted.
+type dataFlag struct{ o *inputOptions }
+
+func (f dataFlag) String() string { return "" }
+
+func (f dataFlag) Set(v string) error {
+	switch {
+	case v == "":
+		return errors.New("want a file")
+	case strings.Contains(v, "="):
+		f.o.dataNamed = append(f.o.dataNamed, v)
+	case f.o.data != "":
+		return errors.New("one file is the data whole, and " + f.o.data + " is it already: give another as NAME=FILE, under a name in the data")
+	default:
+		f.o.data = v
+	}
 	return nil
 }
 

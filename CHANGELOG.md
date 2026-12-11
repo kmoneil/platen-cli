@@ -8,6 +8,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--data` takes a sheet: `--data sales.csv` (or `.tsv`) is the data's
+  `rows`, each row an object of the header's names in their order. A
+  column is numbers when every cell in it that is not empty is a plain
+  number (`3`, `-1.50`; not `007`, `+44` or `1,200`), with an empty cell
+  null, and text otherwise, so a template's comparisons and `sort` work
+  on it. A `.csv` whose header has semicolons and no comma is split at
+  those. `--data NAME=FILE` puts a sheet or a JSON file under a name in
+  the data, over the data whole or a directory's own, and may be given
+  again. In trials, agents handed a spreadsheet's export wrote a script
+  to make `data.json` of it.
 - `platen capabilities --find WORD` lists every name and text in the
   server's capabilities that holds a word, each with where it is, as a
   path `platen capabilities` takes and the entry's name; when nothing

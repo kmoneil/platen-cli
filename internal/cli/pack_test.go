@@ -471,3 +471,22 @@ func TestAMarkdownFileIsAnInput(t *testing.T) {
 		}
 	}
 }
+
+// --data takes a sheet as the data's rows, one file as the data whole and
+// any number of files by name.
+func TestDataIsASheetOrFilesByName(t *testing.T) {
+	dir := files(t, map[string]string{"a.html": "<p>{{ rows }}</p>", "q4.csv": "month,v\nOct,1\n", "co.json": `{"name": "Acme"}`})
+	w := offline(dir)
+	r := w.run(table, "pack", "a.html", "--data", "q4.csv", "--compact")
+	if r.code != exitOK || r.stdout != `{"html":"<p>{{ rows }}</p>","data":{"rows":[{"month":"Oct","v":1}]}}`+"\n" {
+		t.Errorf("a sheet: %+v", r)
+	}
+	r = w.run(table, "pack", "a.html", "--data", "co.json", "--data", "sales=q4.csv", "--data=co=co.json", "--compact")
+	if r.code != exitOK || r.stdout != `{"html":"<p>{{ rows }}</p>","data":{"name":"Acme","sales":[{"month":"Oct","v":1}],"co":{"name":"Acme"}}}`+"\n" {
+		t.Errorf("by name: %+v", r)
+	}
+	r = w.run(table, "pack", "a.html", "--data", "co.json", "--data", "q4.csv")
+	if r.code != int(exitcode.Usage) || !strings.Contains(r.stderr, "one file is the data whole, and co.json is it already: give another as NAME=FILE, under a name in the data") {
+		t.Errorf("two files whole: %+v", r)
+	}
+}
