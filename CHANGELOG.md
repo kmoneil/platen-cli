@@ -25,6 +25,11 @@ notes, and will not publish a version without one (RELEASING.md).
   by, from `<html lang>`, which `--locale` does not set. In a trial,
   agents with a conference's or an archive's rules to meet had to guess
   them.
+- `platen skill template` says what a partial is: another file sent with
+  the template, named by its path, whole or without `.liquid`, and what
+  `render` and `include` each see. `platen skill pack` says `document`
+  in `platen.json` has one key, `created_at`. In a trial, agents found
+  both by sending what failed.
 
 ### Fixed
 

@@ -154,7 +154,8 @@ above:
 - `platen skill examples`: the starters and the print-CSS examples.
 - `platen skill pack`: the template directory's layout, pack and unpack.
 - `platen skill test`: holding a template's document in CI, and --update.
-- `platen skill template`: fields, loops, money and dates, codes, charts.
+- `platen skill template`: fields, loops, money and dates, codes, charts,
+  partials.
 - `platen skill print`: page numbers, running headers, breaks, footnotes.
 - `platen skill files`: images and fonts, and why nothing is fetched.
 - `platen skill errors`: each error and warning code, and what to change.
@@ -228,16 +229,6 @@ its author from `<meta name="author">`, its subject and keywords from
 `<meta name="description">` and `<meta name="keywords">`, and its
 language, which a screen reader goes by, from `<html lang>`
 (`--locale` does not set it).
-
-```console
-$ platen render docs/invoice.html --data docs/order.json --strict
-warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
-platen render: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)
-nothing was made and nothing counted; fix each warning, or draw it without --strict
-...
-$ echo $?
-5
-```
 
 Several inputs make a document each, named after its input, in the
 working directory or in `-d DIR`: `platen render invoices/*/ -d out`.
@@ -381,6 +372,9 @@ a file:
     {"locale": "de-CH", "time_zone": "Europe/Zurich",
      "document": {"created_at": "2026-12-03T09:00:00Z"}}
 
+`document` has one key, `created_at` (`--created-at`); the PDF's title
+and language are the HTML's (`platen skill render`).
+
 Its `files`, when given, lists which files travel: names, directories,
 or patterns such as `fonts/*.woff2`. An entry is a name first: one that
 names a file, as `a[1].png` may, is that file, and a pattern only when it
@@ -482,6 +476,10 @@ no warning and exit 0, and a `hint:` line on stderr says so. A
 - A field the data does not have prints nothing and is a
   `field_missing` warning, with its line and column in
   `template.html`.
+- A partial is another file sent with the template, named by its path,
+  whole or without `.liquid`: `{% render 'row', line: line %}` draws
+  `row.liquid`. `render` sees the data and what it is given; `include`
+  sees the caller's variables too.
 - Start the document with `<!doctype html>`, or it is laid out in
   quirks mode. No script runs: what a page would compute, the template
   computes from the data.
