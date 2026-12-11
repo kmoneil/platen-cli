@@ -296,6 +296,11 @@ func FuzzUnpack(f *testing.F) {
 		`{"html": "x", "files": [{"name": "../x", "data": ""}]}`, `{"html": "x", "files": [{"name": "a", "data": ""}, {"name": "a/b", "data": ""}]}`,
 		`{"html": "x", "files": [{"Name": "a.png", "Data": "QQ=="}]}`,
 		`{"html": "\ud800 \u0000 é", "format": "png", "page": 2, "scale": 2, "zz": 1}`, `{"html": 1}`, `{"html": "x", "data": []}`, `{}`,
+		// A document that links its style sheet (t106): sent as a file, and
+		// as css, which the directory sends as the file.
+		`{"html": "<link rel=stylesheet href=style.css>", "files": [{"name": "style.css", "data": "cHt9"}]}`,
+		`{"html": "<link rel=stylesheet href=style.css>", "css": "p{}"}`,
+		`{"html": "<link rel=stylesheet href=style.css>", "css": "p{}", "files": [{"name": "style.css", "data": "cHt9"}]}`,
 	} {
 		f.Add([]byte(s))
 	}
@@ -348,6 +353,16 @@ func sameRequest(t *testing.T, raw []byte, body *Body) {
 	var was map[string]json.RawMessage
 	if err := json.Unmarshal(bytes.TrimPrefix(raw, bom), &was); err != nil {
 		t.Fatal(err)
+	}
+	var html, css string
+	if json.Unmarshal(was["html"], &html) == nil && json.Unmarshal(was["css"], &css) == nil && linksStyle(html) {
+		// The css of a document that links style.css goes as that file
+		// (t106), which unpack says (Moved).
+		var list []map[string]string
+		_ = json.Unmarshal(was["files"], &list)
+		list = append(list, map[string]string{"name": styleFile, "data": base64.StdEncoding.EncodeToString([]byte(css))})
+		delete(was, "css")
+		was["files"], _ = json.Marshal(list)
 	}
 	for _, key := range []string{"html", "css", "data", "locale", "time_zone", "strict", "document", "files"} {
 		a, inA := was[key]

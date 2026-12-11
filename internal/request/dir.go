@@ -77,7 +77,8 @@ func (b *builder) directory(input string) error {
 		full, _ := d.sharedPath(s)
 		b.body.Shared = append(b.body.Shared, full)
 	}
-	if err := b.parts(d, cfg); err != nil {
+	style, err := b.parts(d, cfg)
+	if err != nil {
 		return err
 	}
 
@@ -100,6 +101,11 @@ func (b *builder) directory(input string) error {
 	if err := b.sharedFiles(d, cfg); err != nil {
 		return err
 	}
+	if style != nil {
+		// Whatever platen.json's `files` says: it is a part, which the
+		// document's own link loads.
+		b.files[styleFile] = *style
+	}
 	if len(b.files) == 0 {
 		// No files is no `files` field, not an empty list.
 		b.files = nil
@@ -108,45 +114,51 @@ func (b *builder) directory(input string) error {
 }
 
 // parts reads the parts of a template directory into the body: its
-// document, and its style sheet and data when it has them.
-func (b *builder) parts(d dir, cfg dirConfig) error {
+// document, and its style sheet and data when it has them. The style
+// sheet of a document that links to it (linksStyle) is not put in the
+// body: it is returned, to be sent as the file the link loads.
+func (b *builder) parts(d dir, cfg dirConfig) (style *File, err error) {
 	html, from, err := d.part(templateFile, cfg)
 	if errors.Is(err, fs.ErrNotExist) && from == d.name(templateFile) {
-		return &Error{
+		return nil, &Error{
 			Exit: exitcode.File, Code: report.CodeUnreadableInput, Title: "The directory has no template.html",
 			Detail: d.shown + " has no template.html, which is the document of a template directory",
 			Hint:   "a template directory holds template.html, and beside it may hold style.css, data.json, platen.json and the files the document loads",
 		}
 	}
 	if err != nil {
-		return unreadable(from, err)
+		return nil, unreadable(from, err)
 	}
 	if err := notUTF8(html, from, "The document is not UTF-8"); err != nil {
-		return err
+		return nil, err
 	}
 	b.body.SetString("html", string(html))
 	b.body.Places.HTML = from
 
 	if css, from, err := d.part(styleFile, cfg); err == nil {
 		if err := notUTF8(css, from, "The style sheet is not UTF-8"); err != nil {
-			return err
+			return nil, err
 		}
-		b.body.SetString("css", string(css))
-		b.body.Places.CSS = from
+		if linksStyle(string(html)) {
+			style = &File{Name: styleFile, Data: base64.StdEncoding.EncodeToString(css)}
+		} else {
+			b.body.SetString("css", string(css))
+			b.body.Places.CSS = from
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) || from != d.name(styleFile) {
-		return unreadable(from, err)
+		return nil, unreadable(from, err)
 	}
 
 	if data, from, err := d.part(dataFile, cfg); err == nil {
 		raw, err := dataObject(data, from)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		b.body.fields["data"], b.body.Places.Data = raw, from
 	} else if !errors.Is(err, fs.ErrNotExist) || from != d.name(dataFile) {
-		return unreadable(from, err)
+		return nil, unreadable(from, err)
 	}
-	return nil
+	return style, nil
 }
 
 // dir is a directory whose files are being read: where it is on disk, and

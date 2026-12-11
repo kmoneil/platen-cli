@@ -137,7 +137,11 @@ to keep in version control beside what it makes:
       fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
 
 Every file in it travels with the request but dot files, PDFs and a
-top-level `samples/`. Directories that share a file, as an invoice and its
+top-level `samples/`. `style.css` goes as the request's `css`, applied
+before the document's own styles; a `<link rel="stylesheet"
+href="style.css">` in `template.html` may stay, so the template opens
+styled in a browser, and then `style.css` goes as the file the link
+loads, in the link's place. Directories that share a file, as an invoice and its
 German do a style sheet and a logo, name it in `platen.json` and keep one
 copy: `"shared": {"style.css": "../shared/style.css", "logo.png":
 "../shared/logo.png"}`, each the name the document uses and the path from

@@ -359,7 +359,7 @@ A template directory is how a template is kept and edited:
 
     invoice/
       template.html    the document; a Liquid template when there is data
-      style.css        a style sheet, optional
+      style.css        a style sheet, optional, linked or not
       data.json        the data, a JSON object, optional
       platen.json      locale, time_zone, document, strict, pdfa, files, shared
       logo.png         any other file is sent, and loaded by this name
@@ -377,8 +377,7 @@ and language are the HTML's (`platen skill render`).
 
 Its `files`, when given, lists which files travel: names, directories,
 or patterns such as `fonts/*.woff2`. An entry is a name first: one that
-names a file, as `a[1].png` may, is that file, and a pattern only when it
-names none. A key it does not have is refused by name. A link that leads
+names a file is that file, and a pattern only when it names none. A key it does not have is refused by name. A link that leads
 out of the directory is refused. For a file sibling directories share,
 `shared` gives the name the document uses and the path from the
 directory: `{"logo.png": "../shared/logo.png"}`; `style.css` or

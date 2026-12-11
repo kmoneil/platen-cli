@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,6 +34,10 @@ type Unpacked struct {
 	// no place for: how a document is asked for (format, page, scale),
 	// a field the server does not have, a file's content_type.
 	LeftOut []string
+	// Moved says what the directory sends otherwise than the request did,
+	// to the same end: the css of a document that links style.css, which
+	// a directory sends as the file the link loads (linksStyle).
+	Moved []string
 }
 
 // nothingWritten ends every hint of a request that cannot be unpacked.
@@ -73,6 +78,10 @@ type unpacker struct {
 	shown  string
 	fields map[string]json.RawMessage
 	out    *Unpacked
+	// linked is whether the request has no css and its document links
+	// to style.css (linksStyle): a file of that name is then the
+	// directory's style sheet, sent as the file its link loads.
+	linked bool
 }
 
 // bad is the error for a request that is JSON and cannot be a directory.
@@ -95,12 +104,17 @@ func (u *unpacker) texts() error {
 	}
 	u.out.Parts = append(u.out.Parts, Part{templateFile, []byte(html)})
 
+	_, hasCSS := u.fields["css"]
+	u.linked = !hasCSS && linksStyle(html)
 	if raw, ok := u.fields["css"]; ok {
 		var css string
 		if json.Unmarshal(raw, &css) != nil {
 			return u.bad("`css` is %s, and must be a string", kindOf(raw))
 		}
 		u.out.Parts = append(u.out.Parts, Part{styleFile, []byte(css)})
+		if linksStyle(html) {
+			u.out.Moved = append(u.out.Moved, "the request's css is style.css, which the document links to, so the directory sends it as the file the link loads")
+		}
 	}
 	if raw, ok := u.fields["data"]; ok {
 		if bytes.TrimSpace(raw)[0] != '{' {
@@ -137,6 +151,20 @@ func (u *unpacker) files() (parts []Part, listed bool, err error) {
 	seen := map[string]bool{}
 	for _, f := range files {
 		name := f.Name
+		if u.linked && name == styleFile && !seen[name] {
+			// The style sheet a directory sends as a file, since its
+			// document links to it: style.css again, after template.html.
+			seen[name] = true
+			data, err := base64.StdEncoding.DecodeString(f.Data)
+			if err != nil {
+				return nil, false, u.bad("the `data` of %s is not base64", name)
+			}
+			if f.typed {
+				u.out.LeftOut = append(u.out.LeftOut, "the content_type of "+name)
+			}
+			u.out.Parts = slices.Insert(u.out.Parts, 1, Part{styleFile, data})
+			continue
+		}
 		if err := u.fileName(name); err != nil {
 			return nil, false, err
 		}

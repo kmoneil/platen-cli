@@ -45,6 +45,14 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Fixed
 
+- A template directory's `template.html` may keep a `<link
+  rel="stylesheet" href="style.css">`, so it opens styled in a browser:
+  `style.css` then goes as the file the link loads, in the link's place,
+  and not as the request's `css` as well. It was a `resource_not_found`
+  warning, exit 4, and a refusal under strict, with a hint to take the
+  link out, which two agents in a trial did not want to do. `platen
+  unpack` writes such a file back as `style.css`, and says when a
+  request's `css` will go as that file.
 - A validate's verdict of not valid carries its request id, on stderr
   and in `--json`'s `error.request_id`, and its `status` is the
   answer's, 200, where it was 0, which elsewhere means nothing reached

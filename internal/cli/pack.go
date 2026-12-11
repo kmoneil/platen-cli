@@ -185,6 +185,9 @@ func unpackInto(inv *Invocation, raw []byte, shown, dir string, force bool) repo
 	for _, name := range replaced {
 		fmt.Fprintf(&aside, "platen %s: replaced %s/%s\n", inv.Command.Name, shownDir, name)
 	}
+	for _, m := range plan.Moved {
+		fmt.Fprintf(&aside, "platen %s: %s\n", inv.Command.Name, m)
+	}
 	if len(plan.LeftOut) > 0 {
 		fmt.Fprintf(&aside, "platen %s: left out %s: a template directory has no place for %s\n",
 			inv.Command.Name, strings.Join(plan.LeftOut, ", "), itOrThem(len(plan.LeftOut)))

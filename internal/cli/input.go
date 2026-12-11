@@ -314,11 +314,13 @@ func besideHint(inv *Invocation, input string, body *request.Body, subject strin
 	if what := request.PartOfDirectory(subject); what != "" && body.Shape == request.Directory {
 		// One of the directory's own files, which no list leaves out: it
 		// went, as a part of the request the document cannot load.
-		h := given + " is the directory's " + what[len("the "):] + ", sent as a part of the request and never as a file the document loads"
 		if what == "the style sheet" {
-			h += "; it is applied without a link, so take the link to it out"
+			// A <link rel="stylesheet"> to it sends it as the file the
+			// link loads (t106), so this is another way of naming it: an
+			// @import, a link of another kind.
+			return given + " is the directory's style sheet, sent as the request's css and applied without a link; only `<link rel=\"stylesheet\" href=\"style.css\">` loads it as a file"
 		}
-		return h
+		return given + " is the directory's " + what[len("the "):] + ", sent as a part of the request and never as a file the document loads"
 	}
 	if body.Shape == request.Directory {
 		return given + " is in the directory and was not sent: platen.json's `files` leaves it out, or its name is one that is passed over (a dot file, a PDF, samples/)"

@@ -419,11 +419,12 @@ func TestRenderHints(t *testing.T) {
 		t.Errorf("a 255-byte name:\n%s\nwant:\n%s", h, want)
 	}
 
-	// The directory's own style sheet, linked as a web page links one: it
-	// went as the css, so no list left it out and nothing is to be added.
-	dir = files(t, map[string]string{"t/template.html": "<link rel=stylesheet href=style.css>", "t/style.css": "p{}", "t/data.json": "{}"})
+	// The directory's own style sheet, named other than by a stylesheet
+	// link, which would have sent it as a file (t106): it went as the
+	// css, so no list left it out and nothing is to be added.
+	dir = files(t, map[string]string{"t/template.html": "<style>@import \"style.css\";</style>", "t/style.css": "p{}", "t/data.json": "{}"})
 	own := &Invocation{Env: Env{Dir: dir}}
-	if h, want := besideHint(own, "t", &request.Body{Shape: request.Directory}, "style.css"), "t/style.css is the directory's style sheet, sent as a part of the request and never as a file the document loads; it is applied without a link, so take the link to it out"; h != want {
+	if h, want := besideHint(own, "t", &request.Body{Shape: request.Directory}, "style.css"), "t/style.css is the directory's style sheet, sent as the request's css and applied without a link; only `<link rel=\"stylesheet\" href=\"style.css\">` loads it as a file"; h != want {
 		t.Errorf("the directory's style sheet:\n%s\nwant:\n%s", h, want)
 	}
 	if h, want := besideHint(own, "t", &request.Body{Shape: request.Directory}, "data.json"), "t/data.json is the directory's data, sent as a part of the request and never as a file the document loads"; h != want {
