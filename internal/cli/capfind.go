@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -15,17 +14,62 @@ type found struct {
 	where, text string
 }
 
+// otherWords are the server's words for what a person calls something
+// else: the capabilities name CSS and filters as they are written, and a
+// search for `rtl` found nothing and read as "not drawn" (cold round of
+// 2026-12-11). Each is looked for beside the word asked.
+var otherWords = map[string][]string{
+	"rtl":               {"direction", "unicode-bidi"},
+	"right-to-left":     {"direction", "unicode-bidi"},
+	"bidi":              {"direction"},
+	"arabic":            {"direction", "unicode-bidi"},
+	"hebrew":            {"direction", "unicode-bidi"},
+	"header":            {"running(", "string-set", "@page"},
+	"footer":            {"running(", "string-set", "@page"},
+	"page number":       {"counter("},
+	"page numbers":      {"counter("},
+	"toc":               {"target-counter", "leader("},
+	"table of contents": {"target-counter", "leader("},
+	"landscape":         {"orientation", "@page size"},
+	"portrait":          {"orientation", "@page size"},
+	"tagged":            {"pdfua"},
+	"tags":              {"pdfua"},
+	"accessible":        {"pdfua"},
+	"accessibility":     {"pdfua"},
+	"pdf/ua":            {"pdfua"},
+	"pdf/a":             {"pdfa"},
+	"archive":           {"pdfa"},
+	"archival":          {"pdfa"},
+}
+
 // findText is what `platen capabilities --find WORD` prints: a line for
-// each name or text that holds the word, whatever its letters' case, and
-// when none does a line that says so, which is an answer too: what the
-// server does not list, it does not say it draws.
-func findText(sections []field, word string) string {
+// each name or text that holds the word, whatever its letters' case, in
+// every section or in those named, and the server's own words for it
+// when it has others. When none holds it a line says so: the word was
+// not found, which is less than the thing not being drawn.
+func findText(sections []field, word string, within []string) string {
+	words := append([]string{strings.ToLower(word)}, otherWords[strings.ToLower(word)]...)
 	var hits []found
 	for _, s := range sections {
-		findIn(s.value, s.name, strings.ToLower(word), &hits)
+		for _, w := range words {
+			findIn(s.value, s.name, w, &hits)
+		}
+	}
+	hits = slices.DeleteFunc(hits, func(h found) bool {
+		return len(within) > 0 && !slices.ContainsFunc(within, func(in string) bool {
+			return h.where == in || strings.HasPrefix(h.where, in+".") || strings.HasPrefix(h.where, in+" ")
+		})
+	})
+	hits = unique(hits)
+	in := "the server's capabilities"
+	if len(within) > 0 {
+		in = "`" + strings.Join(within, "`, `") + "` of the server's capabilities"
 	}
 	if len(hits) == 0 {
-		said := "nothing in the server's capabilities holds `" + word + "`: it is not among what the server says it draws"
+		said := "nothing in " + in + " holds `" + word + "`: the word is not there, which does not say the thing is not drawn. They name CSS, filters and options as they are written, so try that word for it"
+		if len(within) > 0 {
+			said += ", or leave out the section"
+		}
 		var others []string
 		for _, name := range []string{"lacks", "never"} {
 			if slices.ContainsFunc(sections, func(f field) bool { return f.name == name }) {
@@ -37,7 +81,7 @@ func findText(sections []field, word string) string {
 			if len(others) == 1 {
 				list = " lists"
 			}
-			said += "; " + strings.Join(others, " and ") + list + " what it leaves out"
+			said += "; " + strings.Join(others, " and ") + list + " what the server leaves out"
 		}
 		return said + "\n"
 	}
@@ -46,6 +90,9 @@ func findText(sections []field, word string) string {
 		rows = append(rows, []string{h.where, h.text})
 	}
 	var b strings.Builder
+	if also := words[1:]; len(also) > 0 {
+		b.WriteString("the server's words for `" + word + "` are `" + strings.Join(also, "`, `") + "`, looked for too:\n")
+	}
 	writeColumns(&b, rows)
 	// A row with no text ends at its place.
 	lines := strings.Split(b.String(), "\n")
@@ -115,37 +162,74 @@ func nameOf(item json.RawMessage) string {
 	return ""
 }
 
-// excerpt is a text that holds a word, whole when it is short and
-// otherwise the part around the word, cut at characters.
+// excerpt is a text that holds a word: whole when it is short, otherwise
+// the sentence the word is in, and only when that runs on too the part
+// around the word, cut between words.
 func excerpt(s, word string) string {
-	const most = 110
+	const most = 200
 	s = strings.Join(strings.Fields(s), " ")
-	r := []rune(s)
-	if len(r) <= most {
+	if utf8.RuneCountInString(s) <= most {
 		return s
 	}
-	at := utf8.RuneCountInString(s[:max(strings.Index(strings.ToLower(s), word), 0)])
-	from := max(at-most/3, 0)
-	to := min(from+most, len(r))
-	out := strings.TrimSpace(string(r[from:to]))
-	if from > 0 {
+	at := max(strings.Index(strings.ToLower(s), word), 0)
+	from := strings.LastIndex(s[:at], ". ") + 1
+	to := len(s)
+	if end := strings.Index(s[at:], ". "); end >= 0 {
+		to = at + end + 1
+	}
+	if sentence := strings.TrimSpace(s[from:to]); utf8.RuneCountInString(sentence) <= most {
+		return sentence
+	}
+	r := []rune(s)
+	start := max(utf8.RuneCountInString(s[:at])-most/3, 0)
+	end := min(start+most, len(r))
+	// Back to a space, so no word is cut.
+	for start > 0 && start < end && r[start-1] != ' ' {
+		start++
+	}
+	for end < len(r) && end > start && r[end] != ' ' {
+		end--
+	}
+	out := strings.TrimSpace(string(r[start:end]))
+	if start > 0 {
 		out = "..." + out
 	}
-	if to < len(r) {
+	if end < len(r) {
 		out += "..."
 	}
 	return out
 }
 
 // findUsage is why --find cannot be asked as it was; "" when it can.
+// Sections named with it are where to look, each one the server has.
 func findUsage(word string, args []string, open bool) string {
 	switch {
 	case strings.TrimSpace(word) == "":
 		return "--find takes a word to look for, as `platen capabilities --find bleed`"
 	case open:
-		return "--find looks through every section, and --open lists one: ask for one of the two"
-	case len(args) > 0:
-		return fmt.Sprintf("--find looks through every section: leave out %s", strings.Join(args, " "))
+		return "--find looks for a word, and --open lists one section: ask for one of the two"
 	}
 	return ""
+}
+
+// findWithin is the sections a --find was asked to look in, or the one
+// named that the server does not have.
+func findWithin(sections []field, args []string) (unknown string) {
+	for _, arg := range args {
+		name, _, _ := strings.Cut(arg, ".")
+		if !slices.ContainsFunc(sections, func(f field) bool { return f.name == name }) {
+			return arg
+		}
+	}
+	return ""
+}
+
+// unique is the places found with none said twice, in their order.
+func unique(hits []found) []found {
+	seen := map[found]bool{}
+	return slices.DeleteFunc(hits, func(h found) bool {
+		twice := seen[h]
+		seen[h] = true
+		return twice
+	})
 }

@@ -322,17 +322,37 @@ func TestCapabilitiesFindsAWord(t *testing.T) {
 		}
 	}
 	for _, line := range strings.Split(r.stdout, "\n") {
-		if line != strings.TrimRight(line, " ") || utf8.RuneCountInString(line) > 200 {
+		if line != strings.TrimRight(line, " ") || utf8.RuneCountInString(line) > 260 {
 			t.Errorf("a line that trails or runs on: %q", line)
 		}
 	}
 	r = at(s).run(table, "capabilities", "--find", "acroform")
-	if r.code != exitOK || r.stdout != "nothing in the server's capabilities holds `acroform`: it is not among what the server says it draws; `platen capabilities never` lists what it leaves out\n" {
+	if r.code != exitOK || r.stdout != "nothing in the server's capabilities holds `acroform`: the word is not there, which does not say the thing is not drawn. They name CSS, filters and options as they are written, so try that word for it; `platen capabilities never` lists what the server leaves out\n" {
+		t.Errorf("%+v", r)
+	}
+	// A word a person uses is looked for by the server's words for it too.
+	r = at(s).run(table, "capabilities", "--find", "RTL")
+	if r.code != exitOK || !strings.HasPrefix(r.stdout, "the server's words for `RTL` are `direction`, `unicode-bidi`, looked for too:\n") ||
+		!strings.Contains(r.stdout, "  css.kinds property.verified  unicode-bidi\n") {
+		t.Errorf("%+v", r)
+	}
+	// A section named is where to look.
+	r = at(s).run(table, "capabilities", "template", "--find", "money")
+	if r.code != exitOK || !strings.Contains(r.stdout, "  template.filter_guide money\n") {
+		t.Errorf("%+v", r)
+	}
+	for _, line := range strings.Split(strings.TrimRight(r.stdout, "\n"), "\n") {
+		if !strings.HasPrefix(line, "  template.") {
+			t.Errorf("in template alone, and: %q", line)
+		}
+	}
+	r = at(s).run(table, "capabilities", "plans", "--find", "money")
+	if r.code != exitOK || !strings.HasPrefix(r.stdout, "nothing in `plans` of the server's capabilities holds `money`: ") || !strings.Contains(r.stdout, ", or leave out the section") {
 		t.Errorf("%+v", r)
 	}
 	for argv, want := range map[string]string{
-		"--find bleed css":    "--find looks through every section: leave out css",
-		"--find bleed --open": "--find looks through every section, and --open lists one: ask for one of the two",
+		"--find bleed nosuch": "--find bleed nosuch: the server's capabilities have no section `nosuch`; `platen capabilities` lists them",
+		"--find bleed --open": "--find looks for a word, and --open lists one section: ask for one of the two",
 		"--find=":             "--find takes a word to look for, as `platen capabilities --find bleed`",
 	} {
 		r := at(s).run(table, append([]string{"capabilities"}, strings.Fields(argv)...)...)

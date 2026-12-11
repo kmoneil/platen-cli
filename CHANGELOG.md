@@ -57,6 +57,12 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- `platen capabilities --find` looks for the server's own words beside
+  a word a person uses (`rtl` finds `direction` and `unicode-bidi`,
+  `footer` the running elements, `tagged` the `pdfua` option), prints
+  the sentence a word is in whole, and takes sections to look in
+  (`platen capabilities css --find break`). Finding nothing now says
+  the word is not there, not that the thing is not drawn.
 - The line for a key the server counts no documents for names the paid
   plan's pages and body size, which is what the server now holds such a
   key to: it said "5 pages ... as without an account" while documents of

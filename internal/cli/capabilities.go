@@ -39,6 +39,8 @@ var capabilitiesCommand = Command{
 		"    platen capabilities --find bleed\n" +
 		"                                    every name and text that holds a word,\n" +
 		"                                    with where it is; or that none does\n" +
+		"    platen capabilities css --find break\n" +
+		"                                    the same, in one section\n" +
 		"\n" +
 		"The sections are the answer's own fields, so one the server adds shows\n" +
 		"here with no new platen. With --json the report's `capabilities` is the\n" +
@@ -51,7 +53,7 @@ var capabilitiesCommand = Command{
 		fresh := fs.Bool("fresh", false, "ask the server, even when a copy it said may be kept is still current")
 		open := fs.Bool("open", false, "with the section css, list each thing no test holds yet")
 		var find optString
-		fs.Var(&find, "find", "list every name and text in the capabilities that holds this `word`, each with where it is")
+		fs.Var(&find, "find", "list every name and text in the capabilities that holds this `word`, each with where it is; in the sections named, or in all")
 		net := bindNet(fs)
 		return func(ctx context.Context, inv *Invocation) report.Report {
 			if find.v != nil {
@@ -75,7 +77,10 @@ var capabilitiesCommand = Command{
 				return unreadableCapabilities(err, c.BaseURL)
 			}
 			if find.v != nil {
-				return report.Report{Capabilities: raw, Text: findText(sections, strings.TrimSpace(*find.v))}
+				if unknown := findWithin(sections, inv.Args); unknown != "" {
+					return inv.usagef("--find %s %s: the server's capabilities have no section `%s`; `platen capabilities` lists them", *find.v, unknown, unknown)
+				}
+				return report.Report{Capabilities: raw, Text: findText(sections, strings.TrimSpace(*find.v), inv.Args)}
 			}
 			text, bad, err := capabilitiesText(inv, sections, *open)
 			switch {
