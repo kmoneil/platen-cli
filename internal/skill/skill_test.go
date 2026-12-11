@@ -73,8 +73,13 @@ func TestTheShortGuideFitsAndHoldsWhatEveryCommandNeeds(t *testing.T) {
 	if len(short) > 12_000 {
 		t.Errorf("the short guide is %d bytes", len(short))
 	}
-	if len(Text) > 36_000 {
-		t.Errorf("the guide is %d bytes, past what an agent is shown of one output", len(Text))
+	// Past the short guide an agent reads a part at a time (`platen skill
+	// render`), so each part is held to what one output shows whole, and
+	// the guide as a whole to nothing: only --all prints it.
+	for _, name := range Topics() {
+		if part, _ := Topic(name); len(part) > 8_000 {
+			t.Errorf("the part %s is %d bytes, past 8,000: an agent is shown the start of a long output", name, len(part))
+		}
 	}
 	for _, part := range []string{"## The loop", "## Warnings", "## Exit status", "## Limits", "## Every command"} {
 		if !strings.Contains(short, "\n"+part+"\n") {
