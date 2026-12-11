@@ -45,7 +45,8 @@ const inputHelp = "INPUT is one of four things, and what it is decides how it is
 	"\n" +
 	"--data takes a sheet too: sales.csv (or .tsv) is the data's `rows`, each\n" +
 	"row an object of the header's names. A column is numbers when every cell\n" +
-	"in it is one (3, -1.50; not 007 or 1,200), and text otherwise. --data\n" +
+	"in it is one (3, -1.50, and \"1,200.00\" with its commas between\n" +
+	"thousands; not 007), and text otherwise. --data\n" +
 	"NAME=FILE puts a sheet, or a JSON file, under a name in the data, and may\n" +
 	"be given again: --data sales=q4.csv --data company=acme.json."
 

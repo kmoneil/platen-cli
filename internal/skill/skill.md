@@ -482,9 +482,11 @@ no warning and exit 0, and a `hint:` line on stderr says so. A
 Data is a JSON object, or a sheet: `--data sales.csv` (or `.tsv`) is
 `rows`, a list of objects with the header's names as keys, with no
 script to convert it. A column is numbers when every cell in it is a
-plain number (`3`, `-1.50`), so `{% if r.revenue > 1000 %}`, `sort` and
-`sum` work on it; one cell such as `0042` or `1,200` makes the column
-text. `--data NAME=FILE` puts a sheet or a JSON file under a name, as
+number (`3`, `-1.50`, and an export's `"1,200.00"`, read as 1200.00),
+so `{% if r.revenue > 1000 %}`, `sort` and `sum` work on it; one cell
+such as `0042` or `n/a` makes the column text. A semicolon sheet's
+`1,5` and `1.234,50` are read too, when its cells show which a comma
+means. `--data NAME=FILE` puts a sheet or a JSON file under a name, as
 often as wanted: `--data sales=q4.csv --data company=acme.json`.
 `where`, `sum`, `sort` and `money` do a sheet's sums in the template.
 

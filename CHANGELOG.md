@@ -11,9 +11,12 @@ notes, and will not publish a version without one (RELEASING.md).
 - `--data` takes a sheet: `--data sales.csv` (or `.tsv`) is the data's
   `rows`, each row an object of the header's names in their order. A
   column is numbers when every cell in it that is not empty is a plain
-  number (`3`, `-1.50`; not `007`, `+44` or `1,200`), with an empty cell
+  number (`3`, `-1.50`; not `007` or `+44`), with an empty cell
   null, and text otherwise, so a template's comparisons and `sort` work
-  on it. A `.csv` whose header has semicolons and no comma is split at
+  on it. Commas between thousands are read, as an accounts export
+  quotes them (`"1,200.00"` is 1200.00), and in a sheet split at
+  semicolons or tabs a decimal comma (`1,5`, `1.234,50`) when its cells
+  show which the comma means; `1,200` alone there stays text. A `.csv` whose header has semicolons and no comma is split at
   those. `--data NAME=FILE` puts a sheet or a JSON file under a name in
   the data, over the data whole or a directory's own, and may be given
   again. In trials, agents handed a spreadsheet's export wrote a script

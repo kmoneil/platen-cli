@@ -34,8 +34,9 @@ var plainNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 // names, in their order.
 //
 // A column is numbers when every cell in it that is not empty reads as a
-// plain number, and then an empty cell is null; any other column is text,
-// every cell as it was written. So a column is of one kind, which is what
+// number, plain or with the sheet's marks between thousands (marksOf), and
+// then an empty cell is null; any other column is text, every cell as it
+// was written. So a column is of one kind, which is what
 // a template's comparisons and `sort` need: they refuse, or misorder,
 // numbers written as text. A .tsv is split at tabs. A .csv is split at
 // commas, or at semicolons when its header has those and no comma, as a
@@ -94,7 +95,8 @@ func sheetRows(data []byte, shown string) (json.RawMessage, error) {
 			return nil, bad(fmt.Sprintf("%s, line %d: the row has %d cells and the header names %d columns", shown, line, len(row), len(header)), line, 1)
 		}
 	}
-	return writeRows(header, rows, numberColumns(len(header), rows)), nil
+	m := marksOf(rows, r.Comma)
+	return writeRows(header, rows, numberColumns(len(header), rows, m), m), nil
 }
 
 // sheetHeader is a sheet's first line as the names of its columns, each
@@ -115,9 +117,84 @@ func sheetHeader(first []string, shown string) ([]string, error) {
 	return header, nil
 }
 
+// How a sheet writes its numbers past the plain ones.
+type marks int
+
+const (
+	// plainMarks: only a plain number is one.
+	plainMarks marks = iota
+	// commaGroups: commas between thousands, a point before the
+	// fraction, as 1,200.50.
+	commaGroups
+	// commaDecimal: a comma before the fraction, points between
+	// thousands, as 1.200,50.
+	commaDecimal
+)
+
+var (
+	// 1,200 and 12,000.50: thousands grouped by commas.
+	groupedByComma = regexp.MustCompile(`^-?[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]+)?$`)
+	// 1.200 and 12.000,50: thousands grouped by points.
+	groupedByPoint = regexp.MustCompile(`^-?[1-9][0-9]{0,2}(\.[0-9]{3})+(,[0-9]+)?$`)
+	// 1,5 and 0,25: a comma before the fraction.
+	commaFraction = regexp.MustCompile(`^-?(0|[1-9][0-9]*),[0-9]+$`)
+	// What only commas between thousands explain: 1,234.5 and 1,234,567.
+	onlyGroups = regexp.MustCompile(`^-?[1-9][0-9]{0,2}((,[0-9]{3})+\.[0-9]+|(,[0-9]{3}){2,})$`)
+	// What only a decimal comma explains: 1.234,5.
+	onlyDecimal = regexp.MustCompile(`^-?[1-9][0-9]{0,2}(\.[0-9]{3})+,[0-9]+$`)
+)
+
+// marksOf is how a sheet writes its numbers. One split at commas has its
+// commas between thousands: a cell with one is in quotes, as an accounts
+// export writes "1,200.00". One split at semicolons or tabs may mean a
+// comma either way, so it is read from the cells: a decimal comma when a
+// cell shows one that nothing else explains (1,5 or 1.234,5) and none
+// shows commas between thousands (1,234.5), those when it is the other
+// way about, and neither, so text, when the sheet does not say: 1,200
+// alone is 1200 or 1.2.
+func marksOf(rows [][]string, comma rune) marks {
+	if comma == ',' {
+		return commaGroups
+	}
+	groups, decimal := false, false
+	for _, row := range rows {
+		for _, cell := range row {
+			switch {
+			case onlyGroups.MatchString(cell):
+				groups = true
+			case onlyDecimal.MatchString(cell), commaFraction.MatchString(cell) && !groupedByComma.MatchString(cell):
+				decimal = true
+			}
+		}
+	}
+	switch {
+	case groups && !decimal:
+		return commaGroups
+	case decimal && !groups:
+		return commaDecimal
+	}
+	return plainMarks
+}
+
+// number is a cell as JSON writes the number it is, and whether it is
+// one, in a sheet that marks its numbers so.
+func number(cell string, m marks) (string, bool) {
+	switch {
+	case m == commaDecimal && groupedByPoint.MatchString(cell):
+		return strings.Replace(strings.ReplaceAll(cell, ".", ""), ",", ".", 1), true
+	case plainNumber.MatchString(cell):
+		return cell, true
+	case m == commaGroups && groupedByComma.MatchString(cell):
+		return strings.ReplaceAll(cell, ",", ""), true
+	case m == commaDecimal && commaFraction.MatchString(cell):
+		return strings.Replace(cell, ",", ".", 1), true
+	}
+	return "", false
+}
+
 // numberColumns is which columns are numbers: those with a cell that is
-// not empty, and none that is not a plain number.
-func numberColumns(columns int, rows [][]string) []bool {
+// not empty, and none that is not a number.
+func numberColumns(columns int, rows [][]string, m marks) []bool {
 	numbers := make([]bool, columns)
 	for c := range numbers {
 		filled := false
@@ -127,7 +204,7 @@ func numberColumns(columns int, rows [][]string) []bool {
 				continue
 			}
 			filled = true
-			if !plainNumber.MatchString(row[c]) {
+			if _, is := number(row[c], m); !is {
 				numbers[c] = false
 				break
 			}
@@ -138,7 +215,7 @@ func numberColumns(columns int, rows [][]string) []bool {
 }
 
 // writeRows is the rows as a JSON list of objects.
-func writeRows(header []string, rows [][]string, numbers []bool) json.RawMessage {
+func writeRows(header []string, rows [][]string, numbers []bool, m marks) json.RawMessage {
 	var out bytes.Buffer
 	out.WriteByte('[')
 	for n, row := range rows {
@@ -162,7 +239,8 @@ func writeRows(header []string, rows [][]string, numbers []bool) json.RawMessage
 			case cell == "":
 				out.WriteString("null")
 			default:
-				out.WriteString(cell)
+				written, _ := number(cell, m)
+				out.WriteString(written)
 			}
 		}
 		out.WriteByte('}')

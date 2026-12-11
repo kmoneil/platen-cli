@@ -545,7 +545,7 @@ func FuzzFrontMatter(f *testing.F) {
 func FuzzSheet(f *testing.F) {
 	for _, s := range []string{
 		"a,b\n1,2\n", "a;b\n1,5;x\n", "\xef\xbb\xbfa\r\n\"x\"\"y\"\r\n", "a,a\n", "a,,b\n", "", "a\n\"open", "a,b\n1,2,3\n", "n\n007\n1e5\n-0\n-1.50\n",
-		"a\tb\n1\t2\n", "a\n\n\n", ",\n", "a\n\xff\n", "\"a\nb\",c\n1,2\n", "a,b\n1\n",
+		"a\tb\n1\t2\n", "a\n\n\n", "a;b\n1,5;1.234,5\n", "a\n\"1,200.00\"\n\"-0,5\"\n", "a;b\n1,234.5;1,5\n", ",\n", "a\n\xff\n", "\"a\nb\",c\n1,2\n", "a,b\n1\n",
 	} {
 		f.Add([]byte(s), false)
 	}
