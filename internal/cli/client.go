@@ -68,6 +68,7 @@ func (o *netOptions) client(inv *Invocation) (*api.Client, *report.Report) {
 		return nil, &rep
 	}
 	c := api.New(base, api.UserAgent(buildinfo.Version()))
+	inv.client = c
 	c.Timeout = time.Duration(o.timeout)
 	c.Sleep = inv.sleep
 	if o.noRetry {

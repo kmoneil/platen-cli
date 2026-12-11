@@ -99,7 +99,9 @@ func TestValidateSaysWhenCSSFromTheDataWantsRaw(t *testing.T) {
 }
 
 // Not valid exits as a render of the same input would, and the reason
-// prints as a refusal does.
+// prints as a refusal does, with the request it came in: an agent read a
+// verdict with none, and a status of 0, as the CLI refusing on its own
+// before the server was asked (t103).
 func TestValidateNotValid(t *testing.T) {
 	cases := []struct {
 		recording string
@@ -113,24 +115,28 @@ func TestValidateNotValid(t *testing.T) {
 			"not valid (template_invalid)\n",
 			"platen validate: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)\n" +
 				"at docs/invoice.html:2:10\n" +
-				"see https://pdf.littleguy.dev/docs/errors#template_invalid\n", `}`},
+				"see https://pdf.littleguy.dev/docs/errors#template_invalid\n" +
+				"request recorded0request\n", `}`},
 		{"validate_strict", []string{"--strict"}, exitcode.StrictRefusal,
 			"not valid (strict_failed)\n",
 			"warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it\n" +
 				"hint: invoice.numbr; did you mean `invoice.number`?\n" +
 				"platen validate: The document has warnings, and strict is set: strict is set and the document has 1 warning, so it was not made (strict_failed)\n" +
 				"nothing was made and nothing counted; fix each warning, or draw it without --strict\n" +
-				"see https://pdf.littleguy.dev/docs/errors#strict_failed\n", `,"strict":true}`},
+				"see https://pdf.littleguy.dev/docs/errors#strict_failed\n" +
+				"request recorded0request\n", `,"strict":true}`},
 		{"validate_no_page", []string{"--png", "--page", "9", "--scale", "0.5"}, exitcode.Refused,
 			"not valid (page_not_found)\n",
 			"platen validate: The document has no such page: the document has 1 page, so there is no page 9 (page_not_found)\n" +
 				"--page counts from 1; `platen validate` says how many pages the document has\n" +
-				"see https://pdf.littleguy.dev/docs/errors#page_not_found\n", `,"format":"png","page":9,"scale":0.5}`},
+				"see https://pdf.littleguy.dev/docs/errors#page_not_found\n" +
+				"request recorded0request\n", `,"format":"png","page":9,"scale":0.5}`},
 		{"validate_too_many_pages", nil, exitcode.Refused,
 			"not valid (too_many_pages)\n",
 			"platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n" +
 				"shorten the document, or make it in parts, each a file of its own (a merge is held to the plan's pages as one document is); `platen validate` says how many pages each has, and spends none of the day\n" +
-				"see https://pdf.littleguy.dev/docs/errors#too_many_pages\n", `}`},
+				"see https://pdf.littleguy.dev/docs/errors#too_many_pages\n" +
+				"request recorded0request\n", `}`},
 	}
 	for _, c := range cases {
 		s := serveRecordings(t, c.recording)
@@ -148,6 +154,7 @@ func TestValidateNotValid(t *testing.T) {
 	for _, part := range []string{
 		`"exit":3,`,
 		`"error":{"code":"template_invalid","title":"The template is not valid Liquid",`,
+		`"status":200,"retry_after":0,"docs":"https://pdf.littleguy.dev/docs/errors#template_invalid","request_id":"recorded0request",`,
 		`"file":"docs/invoice.html","line":2,"column":10}`,
 		`"valid":false,"pages":0}`,
 	} {

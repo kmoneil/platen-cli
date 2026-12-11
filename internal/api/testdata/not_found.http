@@ -1,4 +1,5 @@
 HTTP 404
 content-type: application/problem+json
+x-request-id: recorded0request
 
 {"type":"about:blank","title":"Not Found","status":404,"request_id":"recorded0request"}

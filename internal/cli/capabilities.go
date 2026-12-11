@@ -100,6 +100,39 @@ func capabilitiesOf(ctx context.Context, inv *Invocation, c *api.Client, fresh b
 	return raw, nil
 }
 
+// keyHeld is what a document is held to under a key no count holds: the
+// plan without an account's pages and body size, as the server's
+// capabilities give them, since an operator's key is drawn under that
+// plan (platen's README, "Operator keys"), and the design's rule 8 has
+// the server's word for a limit, never a copy here. They come from the
+// kept copy, or are asked for and kept as long as the server says (an
+// hour), with no wait sat through: the line is not worth one. nil when
+// they cannot be had, and the line says it in words.
+func keyHeld(ctx context.Context, inv *Invocation, c *api.Client) *report.DocumentLimits {
+	quiet := *c
+	quiet.Retries, quiet.OnWait = 0, nil
+	raw, err := capabilitiesOf(ctx, inv, &quiet, false)
+	if err != nil {
+		return nil
+	}
+	var caps struct {
+		Plans map[string]struct {
+			Limits struct {
+				Pages     int   `json:"pages"`
+				BodyBytes int64 `json:"body_bytes"`
+			} `json:"limits"`
+		} `json:"plans"`
+	}
+	if json.Unmarshal(raw, &caps) != nil {
+		return nil
+	}
+	l := caps.Plans["anonymous"].Limits
+	if l.Pages <= 0 || l.BodyBytes <= 0 {
+		return nil
+	}
+	return &report.DocumentLimits{Pages: l.Pages, BodyBytes: l.BodyBytes}
+}
+
 // capabilitiesText is what stdout carries: the sections a line each when
 // none is named, and otherwise each named one, laid out from its shape.
 // bad is the usage error of a name that is no section.

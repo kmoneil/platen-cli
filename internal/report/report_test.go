@@ -483,6 +483,14 @@ func TestTextSaysWhatIsLeftAfterARender(t *testing.T) {
 		// A validation spends none, and a render that failed made none.
 		{"validate", Report{Command: "validate", Limits: map[string]Limit{"day": {Left: 19}}}, ""},
 		{"a failure", Report{Command: "render", Exit: exitcode.Refused, Error: &Error{Code: "invalid_request"}, Limits: map[string]Limit{"day": {Left: 19}}}, "platen render:  (invalid_request)\n"},
+		// A key no count holds: what a document is held to, when it is
+		// known, and in words when it is not (t103).
+		{"a key not counted", Report{Command: "render", Outputs: made, KeyFrom: "PLATEN_KEY", KeyHeld: &DocumentLimits{Pages: 5, BodyBytes: 4 << 20}},
+			"the key from PLATEN_KEY: no documents counted; each held to 5 pages and a body of 4 MB, as without an account\n"},
+		{"a key not counted, limits unknown", Report{Command: "render", Outputs: made, KeyFrom: "PLATEN_KEY"},
+			"the key from PLATEN_KEY: no documents counted; each held to the pages and body size of the plan without an account\n"},
+		{"a key counted", Report{Command: "render", Outputs: made, KeyFrom: "PLATEN_KEY", KeyHeld: &DocumentLimits{Pages: 5, BodyBytes: 1 << 20}, Limits: map[string]Limit{"day": {Left: 3}}},
+			"3 of the day's documents are left, for the key from PLATEN_KEY\n"},
 	} {
 		if _, stderr := write(false, c.r); stderr != c.want {
 			t.Errorf("%s: stderr %q, want %q", c.name, stderr, c.want)
@@ -494,6 +502,12 @@ func TestTextSaysWhatIsLeftAfterARender(t *testing.T) {
 	for seconds, want := range map[int64]string{0: "0 s", 59: "59 s", 60: "1 min", 61: "2 min", 3600: "1 h", 3601: "1 h 1 min", 86400: "24 h"} {
 		if got := SpanText(seconds); got != want {
 			t.Errorf("SpanText(%d) = %q, want %q", seconds, got, want)
+		}
+	}
+	// As the server's plans are written: in MB of 2^20 bytes.
+	for n, want := range map[int64]string{1 << 20: "1 MB", 32 << 20: "32 MB", 3 << 19: "1.5 MB", 512 << 10: "512 KB", 1000: "1000 bytes"} {
+		if got := LimitBytes(n); got != want {
+			t.Errorf("LimitBytes(%d) = %q, want %q", n, got, want)
 		}
 	}
 }

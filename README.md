@@ -325,7 +325,7 @@ Ten fields are always there:
 - `warnings_dropped`: how many more warnings there were than the server listed.
 - `render_ms` and `renderer`: how long the server took, and the build that drew it; null when it was not asked.
 - `limits`: what is `left` of each limit and the seconds until it `resets_in`; null when the server said nothing.
-- `error`: null, or `code`, `title`, `detail`, `hint`, `status`, `retry_after`, `docs` and `request_id`, and `file`, `line` and `column` when it has a place.
+- `error`: null, or `code`, `title`, `detail`, `hint`, `status`, `retry_after`, `docs` and `request_id`, and `file`, `line` and `column` when it has a place. `status` is 0, with no `request_id`, only for what never reached the server; a validate's verdict of not valid has 200 and its request.
 
 `validate` adds the `bytes` and `sha256` of the file a render would
 write, the same from run to run when the document's date is set, so a
@@ -356,8 +356,10 @@ that finds one valid, so before anything is spent, a line on stderr says
 what is left (`19 of the day's documents are left`, and whose key it is a
 count of when one was sent): the count is the
 address's, so whoever else draws from it spends it too. A key the server
-counts no documents for has no count, and the line says that instead; it
-is held to a document's limits all the same. When a
+counts no documents for has no count, and the line says that instead,
+with the pages and body size each document is held to all the same, as
+without an account, from the server's capabilities. `platen mcp` says
+it once a session. When a
 limit is reached, the error says how long to wait.
 
 Drawing counts too: without an account, an address may keep the

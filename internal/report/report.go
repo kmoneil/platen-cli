@@ -20,6 +20,7 @@ import (
 	"math"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -57,6 +58,11 @@ type Report struct {
 	// none went: for the line that says why an answer named no limit.
 	// Never the key, and not in --json, whose null limits say it.
 	KeyFrom string `json:"-"`
+	// KeyHeld is what each document is held to when no count holds the
+	// key (Uncounted): the plan without an account's, as the server's
+	// capabilities give it. nil when they could not be read. Not in
+	// --json, where `platen capabilities plans` gives every plan's.
+	KeyHeld *DocumentLimits `json:"-"`
 	// Error is why the run failed, null when it did not.
 	Error *Error `json:"error"`
 
@@ -254,6 +260,13 @@ type StandIn struct {
 	Family string `json:"family"`
 }
 
+// DocumentLimits is what one document is held to: its pages, and the
+// bytes of the request it is drawn from.
+type DocumentLimits struct {
+	Pages     int
+	BodyBytes int64
+}
+
 // Limit is one of the caller's limits as an answer left it.
 type Limit struct {
 	// Left is how many more the limit allows.
@@ -276,7 +289,9 @@ type Error struct {
 	Detail string `json:"detail"`
 	// Hint is what to do next, "" when there is nothing to add.
 	Hint string `json:"hint"`
-	// Status is the HTTP status, 0 when no answer came from the server.
+	// Status is the HTTP status of the answer it came in, 0 when no
+	// answer came from the server: 200 for a validate's verdict that the
+	// document is not valid.
 	Status int `json:"status"`
 	// RetryAfter is the seconds to wait before asking again, 0 for none.
 	RetryAfter int `json:"retry_after"`
@@ -475,8 +490,10 @@ func writeText(stdout, stderr io.Writer, r Report) {
 // is not worded as this run's own. A render sent with a key whose answer
 // named no limit at all (an operator's key, which no count holds) says
 // that, since the guide promises a line and agents went looking for it,
-// and that a document's own limits hold: "no limit" alone was read as no
-// limit of pages either.
+// and what a document is held to all the same: "no limit" alone was read
+// as no limit of pages either. Those are named (KeyHeld), since every
+// cold run of 2026-12-10 found the line long and empty, and guessed the
+// pages from refusals (t103).
 // "" when the server named no such limit without a key, and when no
 // answer said (answered).
 //
@@ -485,8 +502,12 @@ func leftLine(r Report) string {
 	if !answered(r) {
 		return ""
 	}
-	if len(r.Limits) == 0 && r.KeyFrom != "" {
-		return "no count of what is left: the server counts no documents for the key from " + r.KeyFrom + ", and holds each to its pages and size all the same"
+	if r.Uncounted() {
+		head := "the key from " + r.KeyFrom + ": no documents counted; each held to "
+		if h := r.KeyHeld; h != nil && h.Pages > 0 && h.BodyBytes > 0 {
+			return head + fmt.Sprintf("%d pages and a body of %s, as without an account", h.Pages, LimitBytes(h.BodyBytes))
+		}
+		return head + "the pages and body size of the plan without an account"
 	}
 	whose := ""
 	if r.KeyFrom != "" {
@@ -506,6 +527,28 @@ func leftLine(r Report) string {
 		return fmt.Sprintf("%d of the %s's documents are left%s", l.Left, span, whose)
 	}
 	return ""
+}
+
+// Uncounted is whether the line of what is left is the one of a key no
+// count holds: an answer that says what is left (answered), sent with a
+// key, named no limit. Its caller fills KeyHeld for it.
+func (r Report) Uncounted() bool {
+	return answered(r) && len(r.Limits) == 0 && r.KeyFrom != ""
+}
+
+// LimitBytes is a limit of bytes as the server's plans are written, in
+// MB of 2^20 bytes: 1 MB, 32 MB, and 1.5 MB for one between.
+func LimitBytes(n int64) string {
+	const mb, kb = 1 << 20, 1 << 10
+	switch {
+	case n >= mb && n%mb == 0:
+		return fmt.Sprintf("%d MB", n/mb)
+	case n >= mb:
+		return strconv.FormatFloat(float64(n)/mb, 'f', 1, 64) + " MB"
+	case n >= kb && n%kb == 0:
+		return fmt.Sprintf("%d KB", n/kb)
+	}
+	return fmt.Sprintf("%d bytes", n)
 }
 
 // answered is whether the report is of an answer that says what is left:

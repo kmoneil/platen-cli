@@ -172,6 +172,26 @@ type toolbox struct {
 	// legendSaid is whether a part of the guide has been given under
 	// guideLegend; the parts after it open with guideAgain.
 	legendSaid bool
+	// keySaid is whether the line of a key no count holds has been said:
+	// it is said once a session, since nothing in it changes from one
+	// call to the next, and every cold run of 2026-12-10 read it after
+	// each (t103). A count that is left is said each time: it falls.
+	keySaid bool
+}
+
+// keyLine readies the line of what is left of a report the session is
+// about to answer with: the limits of a key no count holds on the first
+// that says it, and no line on those after.
+func (t *toolbox) keyLine(ctx context.Context, rep *report.Report) {
+	if !rep.Uncounted() {
+		return
+	}
+	if t.keySaid {
+		rep.KeyFrom = ""
+		return
+	}
+	t.keySaid = true
+	rep.KeyHeld = keyHeld(ctx, t.inv, t.c)
 }
 
 // documentTools is the three tools, asking the server through c.
@@ -262,6 +282,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	// says it as render_document does (t84), so that a key, and the count
 	// it is held to, are known before a document is spent.
 	out.Command = "validate"
+	t.keyLine(ctx, &out)
 	content := []mcp.Content{}
 	if draft != "" {
 		d := v.Draft
@@ -331,6 +352,7 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 	out.Notes = append(t.inv.notes, out.Notes...)
 	// The command's name, for the line that says what is left of the day.
 	out.Command = "render"
+	t.keyLine(ctx, &out)
 	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out, pdfKind(body)) + said(out))}}
 }
 

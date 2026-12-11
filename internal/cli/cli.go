@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmoneil/platen-cli/internal/api"
 	"github.com/kmoneil/platen-cli/internal/near"
 	"github.com/kmoneil/platen-cli/internal/report"
 )
@@ -119,6 +120,10 @@ type Invocation struct {
 	// keyFrom is where the key sent with the last request came from, ""
 	// when none went: the name of a place, never the key.
 	keyFrom string
+	// client is the one the command asked the server through, nil when
+	// it made none: the line of what is left asks it for the limits a key
+	// no count holds is held to.
+	client *api.Client
 	// tool is whether an MCP tool's call is being answered (`platen mcp`):
 	// what to do next is then said in the tools' arguments, where a
 	// command's run names its options.
@@ -218,6 +223,10 @@ func dispatch(ctx context.Context, argv []string, env Env, table []Command) (rep
 		inv := &Invocation{Env: env, Command: cmd, Args: args, JSON: asJSON, Table: table}
 		rep = b.run(ctx, inv)
 		rep.Notes = append(inv.notes, rep.Notes...)
+		rep.Command = cmd.Name
+		if !asJSON && inv.client != nil && rep.Uncounted() {
+			rep.KeyHeld = keyHeld(ctx, inv, inv.client)
+		}
 	}
 	rep.Command = cmd.Name
 	return rep, asJSON

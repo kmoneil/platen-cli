@@ -118,8 +118,8 @@ wait of up to 10 seconds platen sits through itself, twice at most,
 and a run of several waits out one of up to 2 minutes.
 `platen capabilities plans` gives every plan's limits as the server
 has them now. A key goes in `PLATEN_KEY`. One the server refuses is
-exit 8; one it counts no documents for has no count, and that line says so:
-a document's own limits, its pages among them, hold all the same.
+exit 8; one it counts no documents for has no count, and the line says
+so, and the pages and body size each document is held to all the same.
 
 Nothing outside the request is fetched: an image or a font at an
 `https:` URL is not loaded. Download it and send it as a file.
@@ -659,7 +659,8 @@ the command worked or not. The exit status is the same as without it.
   resets; null when the server said nothing.
 - `error`: null, or `code`, `title`, `detail`, `hint`, `status`,
   `retry_after`, `docs`, `request_id`, and `file`, `line`, `column`
-  when it has a place.
+  when it has a place. `status` 0 and no `request_id`: it never
+  reached the server.
 - `hints`: present only when there is one.
 - render and validate add `sheet`, the first page's paper (`name` or
   null, `landscape`, `width_mm`, `height_mm`, and `default`, true when

@@ -30,9 +30,21 @@ notes, and will not publish a version without one (RELEASING.md).
   `render` and `include` each see. `platen skill pack` says `document`
   in `platen.json` has one key, `created_at`. In a trial, agents found
   both by sending what failed.
+- With a key the server counts no documents for, the line after a
+  render or a validate is shorter and says what each document is held
+  to, read from the server's capabilities: `the key from PLATEN_KEY: no
+  documents counted; each held to 5 pages and a body of 1 MB, as without
+  an account`. `platen mcp` says it on a session's first answer only. In
+  a trial, every agent found the old line long and empty, and guessed
+  its limits from refusals.
 
 ### Fixed
 
+- A validate's verdict of not valid carries its request id, on stderr
+  and in `--json`'s `error.request_id`, and its `status` is the
+  answer's, 200, where it was 0, which elsewhere means nothing reached
+  the server. An agent read a `too_many_pages` verdict as the CLI
+  refusing on its own.
 - A draft asked for at a scale past 1, a draft's most, says it was drawn
   at 1, and names the `render --png` that draws more; `validate_document`
   says it in the tools' words. A draft of one page lowered to fit the

@@ -17,7 +17,8 @@
 #
 # What depends on when the recording ran is replaced by a fixed value, so
 # that recording again shows a difference only where the API's answer
-# changed: the request id in a body, how long the draw took, what is left
+# changed: the request id in a body and in the X-Request-Id header, how
+# long the draw took, what is left
 # of the limits, and a wait (the Retry-After header, and the "try again in
 # N s" of the detail), which becomes 2 s.
 #
@@ -67,9 +68,10 @@ keep() {
     fi
     {
         printf 'HTTP %s\n' "$2"
-        tr -d '\r' < "$tmp/head" | grep -i -E '^(content-type|retry-after|cache-control|ratelimit|ratelimit-policy):' |
+        tr -d '\r' < "$tmp/head" | grep -i -E '^(content-type|retry-after|cache-control|ratelimit|ratelimit-policy|x-request-id):' |
             awk -F': ' '{ printf "%s: %s\n", tolower($1), substr($0, length($1) + 3) }' |
-            sed -E -e 's/^retry-after: [0-9]+$/retry-after: 2/' -e "s/^ratelimit: .*\$/ratelimit: $left/" | sort || true
+            sed -E -e 's/^retry-after: [0-9]+$/retry-after: 2/' -e "s/^ratelimit: .*\$/ratelimit: $left/" \
+                -e 's/^x-request-id: .*$/x-request-id: recorded0request/' | sort || true
         printf '\n'
         sed -E -e 's/"request_id":"[^"]*"/"request_id":"recorded0request"/' \
             -e 's/"render_ms":[0-9]+/"render_ms":12/' \

@@ -242,14 +242,18 @@ func TestRenderDocumentSendsTheArgumentsAsTheRequest(t *testing.T) {
 // as `platen validate` does (t84): it was the CLI's alone (t90).
 func TestValidateDocumentSaysWhoseKeyAndWhatIsLeft(t *testing.T) {
 	dir := files(t, invoiceTree)
-	keyless := apitest.Load(t, "validate_clean")
-	keyless.Header.Del("RateLimit")
-	keyless.Header.Del("RateLimit-Policy")
-	c := startMCP(t, serveBody(t, keyless), dir, cred.EnvKey, testKey)
-	want := "valid, 1 page, letter (default)\n" +
-		"no count of what is left: the server counts no documents for the key from PLATEN_KEY, and holds each to its pages and size all the same\n"
+	s := serveUncounted(t, "validate_clean")
+	c := startMCP(t, s.url, dir, cred.EnvKey, testKey)
+	want := "valid, 1 page, letter (default)\n" + uncountedLine
 	if text, isError := c.text("validate_document", `{"path":"invoice"}`); isError || text != want || leaks(text) {
 		t.Errorf("a key with no count: isError %v, text:\n%s", isError, text)
+	}
+	// Nothing in it changes, so a session says it once (t103).
+	if text, isError := c.text("validate_document", `{"path":"invoice"}`); isError || text != "valid, 1 page, letter (default)\n" {
+		t.Errorf("a key with no count, again: isError %v, text:\n%s", isError, text)
+	}
+	if got := strings.Join(s.paths(), ", "); got != "POST /v1/validate, GET /v1/capabilities, POST /v1/validate" {
+		t.Errorf("asked: %s", got)
 	}
 
 	c = startMCP(t, serveBody(t, apitest.Load(t, "validate_clean")), dir, cred.EnvKey, testKey)
@@ -279,7 +283,8 @@ func TestValidateDocumentAnswersTheVerdict(t *testing.T) {
 			"hint: docs/logo.png is beside docs/invoice.html and was not sent; add {\"path\":\"docs/logo.png\"} to `files`\n" + left,
 		"not valid: The template is not valid Liquid: if is never closed: endif is missing (template_invalid)\n" +
 			"at docs/invoice.html:2:10\n" +
-			"see https://pdf.littleguy.dev/docs/errors#template_invalid\n",
+			"see https://pdf.littleguy.dev/docs/errors#template_invalid\n" +
+			"request recorded0request\n",
 	} {
 		text, isError := c.text("validate_document", `{"path":"docs/invoice.html","data":{"invoice":{"number":42}}}`)
 		if isError || text != want {

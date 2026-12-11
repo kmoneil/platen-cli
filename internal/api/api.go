@@ -264,6 +264,10 @@ type Verdict struct {
 	Renderer string  `json:"renderer"`
 	// Limits is what the answer's RateLimit header said.
 	Limits []RateLimit `json:"-"`
+	// RequestID is the server's name for the request, from the answer's
+	// X-Request-Id header: a verdict that is not valid is a refusal, and
+	// is given with its request as a problem document is.
+	RequestID string `json:"-"`
 }
 
 // Draft is one page of a document as a PNG with DRAFT written over it,
@@ -365,6 +369,7 @@ func (c *Client) Validate(ctx context.Context, body []byte) (*Verdict, error) {
 		return nil, badAnswer("the server's verdict is not valid and gives no reason")
 	}
 	v.Limits = RateLimits(header)
+	v.RequestID = header.Get("X-Request-Id")
 	return &v, nil
 }
 

@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -60,26 +63,101 @@ func TestAKeyFromTheEnvironmentGoesWithEveryRequest(t *testing.T) {
 	}
 }
 
-// A holder's answer has no RateLimit fields: the document is written all
-// the same, and the line the guide promises after a render says why there
-// is no count, where the key came from, and never the key. Without a key,
-// an answer that names no limit gets no line: there is nothing to say why.
-func TestAnAnswerWithNoLimitsIsStillADocument(t *testing.T) {
-	rec := apitest.Load(t, "render_clean")
+// uncountedLine is the line of what is left of a key no count holds, with
+// the recorded capabilities' plan without an account.
+const uncountedLine = "the key from PLATEN_KEY: no documents counted; each held to 5 pages and a body of 1 MB, as without an account\n"
+
+// serveUncounted is a fake of the server as a holder's key meets it: the
+// recording called name with no RateLimit fields, for every request but
+// GET /v1/capabilities, which has the recorded capabilities. It keeps
+// what it was sent.
+func serveUncounted(t *testing.T, name string) *server {
+	t.Helper()
+	rec := apitest.Load(t, name)
 	rec.Header.Del("RateLimit")
 	rec.Header.Del("RateLimit-Policy")
-	url := serveBody(t, rec)
-	w := &world{env: map[string]string{api.EnvBaseURL: url, cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
-	want := "no count of what is left: the server counts no documents for the key from PLATEN_KEY, and holds each to its pages and size all the same\n"
-	if r := w.run(table, "render", "invoice"); r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != want || leaks(r.stderr) {
+	caps := apitest.Load(t, "capabilities")
+	s := &server{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		s.mu.Lock()
+		s.sent = append(s.sent, sent{r.Method, r.URL.Path, r.Header.Clone(), string(body)})
+		s.mu.Unlock()
+		if r.URL.Path == "/v1/capabilities" {
+			caps.Write(w)
+			return
+		}
+		rec.Write(w)
+	}))
+	t.Cleanup(srv.Close)
+	s.url = srv.URL
+	return s
+}
+
+// paths is each path the fake server was sent, in order.
+func (s *server) paths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, x := range s.sent {
+		out = append(out, x.method+" "+x.path)
+	}
+	return out
+}
+
+// A holder's answer has no RateLimit fields: the document is written all
+// the same, and the line the guide promises after a render says why there
+// is no count, where the key came from, never the key, and what each
+// document is held to all the same, from the server's capabilities (t103).
+// Without a key, an answer that names no limit gets no line: there is
+// nothing to say why.
+func TestAnAnswerWithNoLimitsIsStillADocument(t *testing.T) {
+	s := serveUncounted(t, "render_clean")
+	w := &world{env: map[string]string{api.EnvBaseURL: s.url, cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
+	if r := w.run(table, "render", "invoice"); r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != uncountedLine || leaks(r.stderr) {
 		t.Errorf("%+v", r)
 	}
+	if got := strings.Join(s.paths(), ", "); got != "POST /v1/render, GET /v1/capabilities" {
+		t.Errorf("asked: %s", got)
+	}
+	// --json has no line, and asks nothing for one.
+	before := len(s.paths())
 	if r := w.run(table, "render", "invoice", "--json"); !strings.Contains(r.stdout, `"limits":null`) || r.stderr != "" {
 		t.Errorf("limits: %s, stderr %q", r.stdout, r.stderr)
 	}
-	bare := &world{env: map[string]string{api.EnvBaseURL: url}, dir: files(t, invoiceTree), config: t.TempDir()}
+	if got := s.paths()[before:]; len(got) != 1 {
+		t.Errorf("--json asked: %q", got)
+	}
+	bare := &world{env: map[string]string{api.EnvBaseURL: s.url}, dir: files(t, invoiceTree), config: t.TempDir()}
 	if r := bare.run(table, "render", "invoice"); r.code != exitOK || r.stderr != "" {
 		t.Errorf("no key: %+v", r)
+	}
+}
+
+// The limits come from capabilities kept while the server says they may
+// be, so a run after the first asks only for its document; and when they
+// cannot be had, the line says what it can in words and nothing fails.
+func TestTheKeyLineReadsTheLimitsOnceAndDoesWithout(t *testing.T) {
+	s := serveUncounted(t, "validate_clean")
+	w := &world{env: map[string]string{api.EnvBaseURL: s.url, cred.EnvKey: testKey}, dir: files(t, invoiceTree), cache: t.TempDir()}
+	for range 2 {
+		if r := w.run(table, "validate", "invoice"); r.code != exitOK || r.stderr != uncountedLine {
+			t.Errorf("%+v", r)
+		}
+	}
+	if got := strings.Join(s.paths(), ", "); got != "POST /v1/validate, GET /v1/capabilities, POST /v1/validate" {
+		t.Errorf("asked: %s", got)
+	}
+
+	// A server whose capabilities are not to be had: every path answers
+	// with the verdict, which has no plans.
+	keyless := apitest.Load(t, "validate_clean")
+	keyless.Header.Del("RateLimit")
+	keyless.Header.Del("RateLimit-Policy")
+	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, keyless), cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
+	want := "the key from PLATEN_KEY: no documents counted; each held to the pages and body size of the plan without an account\n"
+	if r := w.run(table, "validate", "invoice"); r.code != exitOK || r.stderr != want {
+		t.Errorf("no capabilities: %+v", r)
 	}
 }
 
@@ -89,12 +167,8 @@ func TestAnAnswerWithNoLimitsIsStillADocument(t *testing.T) {
 // key that is counted is named in it; a verdict that is not valid, which
 // has its error to say, does not say it.
 func TestAValidateSaysWhoseKeyAndWhatIsLeft(t *testing.T) {
-	keyless := apitest.Load(t, "validate_clean")
-	keyless.Header.Del("RateLimit")
-	keyless.Header.Del("RateLimit-Policy")
-	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, keyless), cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
-	want := "no count of what is left: the server counts no documents for the key from PLATEN_KEY, and holds each to its pages and size all the same\n"
-	if r := w.run(table, "validate", "invoice"); r.code != exitOK || r.stderr != want || leaks(r.stderr) {
+	w := &world{env: map[string]string{api.EnvBaseURL: serveUncounted(t, "validate_clean").url, cred.EnvKey: testKey}, dir: files(t, invoiceTree)}
+	if r := w.run(table, "validate", "invoice"); r.code != exitOK || r.stderr != uncountedLine || leaks(r.stderr) {
 		t.Errorf("a key with no count: %+v", r)
 	}
 

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -284,7 +285,7 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 	n := len(rep.Warnings) + rep.WarningsDropped
 	switch {
 	case !v.Valid:
-		rep.Exit, rep.Error = verdictError(v.Refused)
+		rep.Exit, rep.Error = verdictError(v)
 		if h := inv.filterHint(rep.Error); h != "" && rep.Error.Hint == "" {
 			rep.Error.Hint = h
 		}
@@ -312,17 +313,25 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 }
 
 // verdictError is a verdict's reason as a refusal is reported, and the
-// exit a render of the same input would give.
-func verdictError(r *api.Refused) (exitcode.Code, *report.Error) {
+// exit a render of the same input would give. Its status is the answer's,
+// 200, and its request the answer's X-Request-Id: with 0 and no request,
+// as an error made here has, an agent read a too_many_pages verdict as
+// the CLI refusing on its own, before the server was asked (t103).
+func verdictError(v *api.Verdict) (exitcode.Code, *report.Error) {
+	r := v.Refused
 	if r == nil {
 		// Not valid, and no reason given: the answer is not one the
 		// server's contract has.
 		return exitcode.Unavailable, &report.Error{
 			Code: report.CodeBadAnswer, Title: "The answer was not the server's",
 			Detail: "the server said the document is not valid, and not why",
+			Status: http.StatusOK, RequestID: v.RequestID,
 		}
 	}
-	e := &report.Error{Code: r.Code, Title: r.Title, Detail: r.Detail, Line: r.Line, Column: r.Column, Hint: hints[r.Code]}
+	e := &report.Error{
+		Code: r.Code, Title: r.Title, Detail: r.Detail, Line: r.Line, Column: r.Column, Hint: hints[r.Code],
+		Status: http.StatusOK, RequestID: v.RequestID,
+	}
 	if e.Code != "" && !strings.ContainsAny(e.Code, "/#? ") {
 		e.Docs = api.DefaultBaseURL + "/docs/errors#" + e.Code
 	}
