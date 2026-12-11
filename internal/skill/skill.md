@@ -148,7 +148,8 @@ input. `platen help COMMAND` lists a command's options.
 Each has a part of this guide, to read before going beyond the calls
 above:
 
-- `platen skill render`: outputs, formats, pictures, the same bytes twice.
+- `platen skill render`: outputs, pictures, the PDF's title and
+  language, the same bytes twice.
 - `platen skill validate`: the verdict, and what its exit means.
 - `platen skill examples`: the starters and the print-CSS examples.
 - `platen skill pack`: the template directory's layout, pack and unpack.
@@ -222,6 +223,12 @@ The options that go over any input and replace that part of it:
   statement that is archived. Not with a PNG; or `"pdfa": "2b"` in
   `platen.json`.
 
+The PDF's properties come from the document: its title from `<title>`,
+its author from `<meta name="author">`, its subject and keywords from
+`<meta name="description">` and `<meta name="keywords">`, and its
+language, which a screen reader goes by, from `<html lang>`
+(`--locale` does not set it).
+
 ```console
 $ platen render docs/invoice.html --data docs/order.json --strict
 warning field_missing docs/invoice.html:1:16: the data has no invoice.numbr; nothing was printed for it
@@ -231,10 +238,6 @@ nothing was made and nothing counted; fix each warning, or draw it without --str
 $ echo $?
 5
 ```
-
-What the input gets wrong that needs no server (JSON that does not
-parse, a file that is not UTF-8, a path that leaves the directory) is
-said with its file, line and column, and nothing is sent.
 
 Several inputs make a document each, named after its input, in the
 working directory or in `-d DIR`: `platen render invoices/*/ -d out`.

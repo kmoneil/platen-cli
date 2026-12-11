@@ -4,6 +4,18 @@ What changed in each release, for someone deciding whether to take it.
 The release workflow publishes a version's section as that release's
 notes, and will not publish a version without one (RELEASING.md).
 
+## [Unreleased]
+
+### Changed
+
+- `platen skill render` says where a PDF's properties come from: its
+  title from `<title>`, its author from `<meta name="author">`, its
+  subject and keywords from `<meta name="description">` and
+  `<meta name="keywords">`, and its language, which a screen reader goes
+  by, from `<html lang>`, which `--locale` does not set. In a trial,
+  agents with a conference's or an archive's rules to meet had to guess
+  them.
+
 ## [0.1.4] - 2026-12-10
 
 ### Added
