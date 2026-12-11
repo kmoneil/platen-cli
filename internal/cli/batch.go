@@ -300,7 +300,9 @@ func (r *batchRun) body(inv *Invocation, p planned) (*request.Body, *report.Repo
 // names.
 func (r *batchRun) newer(p planned, body *request.Body) bool {
 	doc, err := os.Stat(r.inv.path(p.dest.path))
-	if err != nil || doc.IsDir() {
+	// Data changed for this call is in no file, so no file's time says
+	// the document on disk was made from it.
+	if err != nil || doc.IsDir() || len(r.in.edits) > 0 {
 		return false
 	}
 	from := []string{r.inv.path(p.from)}

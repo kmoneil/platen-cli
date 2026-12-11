@@ -477,3 +477,38 @@ func FuzzWithTest(f *testing.F) {
 		}
 	})
 }
+
+// FuzzEdits makes one change of each kind to any data, by any path: none
+// panics, and what an edit leaves is a JSON object still, with what a
+// --set made there to be found.
+func FuzzEdits(f *testing.F) {
+	for _, c := range [][3]string{
+		{orderData, "customer.name", "Ada"}, {orderData, "items.0.qty", "3"}, {orderData, "items[2]", `{"a":1}`},
+		{orderData, "dup", "null"}, {orderData, "items", "5"}, {`{"a": [[1, 2], []]}`, "a.0.1", "x"}, {`{}`, "a.b.c", "1"},
+		{`{"": {"": 1}}`, "..", ""}, {`{"a": 1, "a": {"b": 2}}`, "a.b", "007"}, {"{\"a\":\n[ ]}", "a.0", " [1] "},
+		{`{"é": {"é": 1}}`, "é.é", "\xff"}, {`{"a": [1]}`, "a.00000000001", "1"}, {`{"a": [1]}`, "a", "100000"},
+	} {
+		f.Add([]byte(c[0]), c[1], c[2])
+	}
+	f.Fuzz(func(t *testing.T, data []byte, path, value string) {
+		if _, err := object(data, "d.json", "The data"); err != nil {
+			return
+		}
+		data = bytes.TrimSpace(bytes.TrimPrefix(data, bom))
+		for _, given := range []Edit{{EditSet, path + "=" + value}, {EditUnset, path}, {EditRepeat, path + "=" + value}} {
+			b := &builder{body: &Body{fields: map[string]json.RawMessage{"data": data}}}
+			if b.edits([]Edit{given}) != nil {
+				continue
+			}
+			out := b.body.fields["data"]
+			if !json.Valid(out) || kindOf(out) != "an object" {
+				t.Fatalf("--%s %q left %q of %q", given.Op, given.Spec, out, data)
+			}
+			// What --set made can be found again by the same path.
+			again := &builder{body: &Body{fields: map[string]json.RawMessage{"data": out}}}
+			if given.Op == EditSet && !strings.Contains(path, "=") && again.edits([]Edit{{EditUnset, path}}) != nil {
+				t.Fatalf("--set %q, and the path is not there in %q", given.Spec, out)
+			}
+		}
+	})
+}

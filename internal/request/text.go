@@ -110,9 +110,16 @@ func object(data []byte, shown, what string) (map[string]json.RawMessage, error)
 	return nil, e
 }
 
-// kindOf says what a JSON text that is not an object is.
+// kindOf says what a JSON text is, as a sentence names it; "" for no
+// text at all.
 func kindOf(data []byte) string {
-	switch c := bytes.TrimSpace(data)[0]; {
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 {
+		return ""
+	}
+	switch c := data[0]; {
+	case c == '{':
+		return "an object"
 	case c == '[':
 		return "a list"
 	case c == '"':

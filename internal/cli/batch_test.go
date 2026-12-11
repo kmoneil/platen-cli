@@ -451,6 +451,19 @@ func TestChangedMakesOnlyWhatChanged(t *testing.T) {
 	if r.code != exitOK || r.stdout != "" || r.stderr != "note: 3 inputs unchanged since their documents were written, and not asked for: a b c.html\n" {
 		t.Errorf("%+v", r)
 	}
+
+	// Data changed for the call is in no file: every document is made.
+	s = serveLimited(t, 10, time.Second, 40)
+	r = s.run(dir, "render", "a", "b", "c.html", "-d", "out", "--changed", "--css", "print.css", "--set", "n=2", "--json")
+	var made []string
+	for _, row := range rows(t, r).Inputs {
+		if row.Result == "made" {
+			made = append(made, row.Input)
+		}
+	}
+	if strings.Join(made, " ") != "a b c.html" {
+		t.Errorf("with --set, made %v", made)
+	}
 }
 
 // statements is a template and a directory of data files for it, with

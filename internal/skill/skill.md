@@ -311,6 +311,12 @@ The page count is worth reading: a plan has a limit of pages, and
 `--page N` past the last is refused. With `--strict`, a document with
 a warning is `not valid` (exit 5).
 
+To check it with other data, change the data in the call, no second
+file written: `--unset customer.name` (a field or a row gone), `--set
+items.0.price=null` (JSON when it reads as JSON, else text; makes the
+field if need be), `--repeat items=60` (a list that long, its rows
+repeated). A path the data lacks is refused, exit 1.
+
 Several inputs, or `--data DIR` as render takes it, are checked each:
 a set before render spends the day on it. stdout is a verdict line
 each after its input's name (`customers/acme.json: valid, 1 page,

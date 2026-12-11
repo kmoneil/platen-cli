@@ -87,6 +87,10 @@ type Options struct {
 	// PDFA is the level of PDF/A to write the PDF as ("2b"), sent as it
 	// was typed: the server says which levels it writes.
 	PDFA *string
+	// Edits are changes to the data for this request alone (--set,
+	// --unset, --repeat), made in the order given, after the data is read
+	// from wherever it comes: the input, Over or Data.
+	Edits []Edit
 	// Over is parts of the request held in memory, each a field of the
 	// request as the API takes it and its value as JSON, where the
 	// options above name files: an MCP tool's arguments. Each goes over
@@ -525,6 +529,9 @@ func (b *builder) flags(opt Options) error {
 	}
 	if opt.PDFA != nil {
 		b.body.SetString("pdfa", *opt.PDFA)
+	}
+	if err := b.edits(opt.Edits); err != nil {
+		return err
 	}
 	if opt.CreatedAt != nil {
 		return b.createdAt(*opt.CreatedAt)

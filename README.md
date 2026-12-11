@@ -146,7 +146,9 @@ German do a style sheet and a logo, name it in `platen.json` and keep one
 copy: `"shared": {"style.css": "../shared/style.css", "logo.png":
 "../shared/logo.png"}`, each the name the document uses and the path from
 the directory. `--data march.json` draws the same template with
-other data. With `document.created_at` set in `platen.json`, or
+other data, and `--set customer.name=Ada`, `--unset customer.name` and
+`--repeat items=60` change the data for one call, to see the document
+with a field gone or a long list without writing a second file. With `document.created_at` set in `platen.json`, or
 `--created-at`, the same directory makes the same bytes every time.
 
 A single HTML file sends only what is named with it: `--file logo.png`,

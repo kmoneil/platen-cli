@@ -693,6 +693,10 @@ var notToolArgs = map[string]string{
 	// Each file it sends is said on stderr before it goes, and a tool's
 	// stderr is the server's log, which the agent does not read.
 	"find-files": "an agent names each file it sends, in `files`",
+	// They save a shell writing a second data file; an agent with tools
+	// holds the data and gives it changed.
+	"set": "an agent gives the data as it wants it, in `data`", "unset": "an agent gives the data as it wants it, in `data`",
+	"repeat": "an agent gives the data as it wants it, in `data`",
 }
 
 // The tools' arguments and the options of render and validate are held

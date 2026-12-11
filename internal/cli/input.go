@@ -32,13 +32,19 @@ const inputHelp = "INPUT is one of three things, and what it is decides how it i
 	"draws the same template with other data. Only what is named is sent: a\n" +
 	"file reaches the server because it is in the directory, platen.json's\n" +
 	"shared names it, or --file does. Nothing is fetched because a document\n" +
-	"asks for it."
+	"asks for it.\n" +
+	"\n" +
+	"--set, --unset and --repeat change the data, wherever it came from, for\n" +
+	"this call alone and in the order given: --unset customer.name is the\n" +
+	"document without that field, --repeat items=60 with a long list. A path\n" +
+	"is written as a template writes one: customer.name, items.0.price."
 
 // inputOptions are the options of every command that takes an INPUT.
 type inputOptions struct {
 	as, data, css string
 	cssLast       string
 	files         list
+	edits         []request.Edit
 	locale        optString
 	timeZone      optString
 	createdAt     optString
@@ -54,6 +60,9 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	fs.StringVar(&o.css, "css", "", "a style sheet in `file` (- for stdin), read before the document's own styles, which win a tie")
 	fs.StringVar(&o.cssLast, "css-last", "", "a style sheet in `file` (- for stdin), put after the document's own styles as its last <style>, so it wins a tie: print rules over a page not to be edited")
 	fs.Var(&o.files, "file", "send `path` as a file the document loads, named by its path from the document; NAME=PATH says the name; a directory is sent whole; may be given again")
+	fs.Var(editFlag{request.EditSet, &o.edits}, "set", "put a value in the data, for this call alone: `path=value`, as customer.name=Ada or items.0.quantity=3; the value is JSON when it reads as JSON (3, null, true), text otherwise; may be given again")
+	fs.Var(editFlag{request.EditUnset, &o.edits}, "unset", "take a field out of the data, for this call alone, by its `path`: what the document is without it; may be given again")
+	fs.Var(editFlag{request.EditRepeat, &o.edits}, "repeat", "make a list in the data this many rows long, for this call alone, by repeating its rows or cutting it: `path=n`, as items=60")
 	fs.Var(&o.locale, "locale", "how numbers, money and dates are written: de-CH, en-GB; en, the US way, without it (`tag`)")
 	fs.Var(&o.timeZone, "time-zone", "the `zone` a time written with an offset is shown in: Europe/Berlin")
 	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
@@ -84,6 +93,7 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		CSS:       o.css,
 		CSSLast:   o.cssLast,
 		Files:     o.files,
+		Edits:     o.edits,
 		Locale:    o.locale.v,
 		TimeZone:  o.timeZone.v,
 		CreatedAt: o.createdAt.v,
@@ -355,6 +365,21 @@ func (l *list) Set(v string) error {
 		return errors.New("want a path")
 	}
 	*l = append(*l, v)
+	return nil
+}
+
+// editFlag is one of the options that change the data (--set, --unset,
+// --repeat). They share one list, so that the changes are made in the
+// order they were typed, whichever option each is.
+type editFlag struct {
+	op string
+	to *[]request.Edit
+}
+
+func (f editFlag) String() string { return "" }
+
+func (f editFlag) Set(v string) error {
+	*f.to = append(*f.to, request.Edit{Op: f.op, Spec: v})
 	return nil
 }
 

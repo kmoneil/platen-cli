@@ -8,6 +8,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--set PATH=VALUE`, `--unset PATH` and `--repeat PATH=N` on render,
+  validate, pack and merge change the data for that call alone, in the
+  order typed: a value put at a path (JSON when it reads as JSON, text
+  otherwise), a field or a row taken out, a list made N rows long by
+  repeating its rows. `platen validate invoice --unset customer.name` is
+  the document without that field, and `--repeat items=60` with a long
+  order. A path the data does not have is refused with the nearest name.
+  Every value the path does not reach is sent as it was written. In
+  trials, 12 of 27 agents wrote a script to make a second data file for
+  such a check.
 - `platen capabilities template.charts` prints one field of a section, as
   the server's own words name one (the filter guide's row for `chart`
   points at `template.charts`); `template charts` gives it too, and

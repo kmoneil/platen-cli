@@ -413,3 +413,38 @@ func TestSharedFilesTravelWithEveryCommand(t *testing.T) {
 		t.Errorf("platen.json after --update:\n%s", config)
 	}
 }
+
+// --set, --unset and --repeat change the data for the call, in the order
+// they were typed, whichever each is; one that cannot be made is a mistake
+// in the call, with nothing printed.
+func TestPackChangesTheDataAsTheOptionsSay(t *testing.T) {
+	dir := files(t, map[string]string{
+		"t/template.html": "<p>{{ a }}</p>", "t/data.json": `{"a": 1, "rows": [{"n": 1}, {"n": 2}], "gone": true}`,
+	})
+	w := offline(dir)
+	r := w.run(table, "pack", "t", "--compact", "--repeat", "rows=3", "--set", "rows.2.n=9", "--unset", "gone", "--set", "name=Ada")
+	want := `{"html":"<p>{{ a }}</p>","data":{"a":1,"rows":[{"n":1},{"n":2},{"n":9}],"name":"Ada"}}` + "\n"
+	if r.code != exitOK || r.stdout != want || r.stderr != "" {
+		t.Errorf("%+v\nwant %s", r, want)
+	}
+	// The other order comes to the same here, by another way: rows.2 is
+	// the place after the last, so --set adds the row, and --repeat then
+	// finds three.
+	r = w.run(table, "pack", "t", "--set", "rows.2.n=9", "--repeat", "rows=3", "--compact")
+	if r.code != exitOK || !strings.Contains(r.stdout, `"rows":[{"n":1},{"n":2},{"n":9}]`) {
+		t.Errorf("set then repeat: %+v", r)
+	}
+	r = w.run(table, "pack", "t", "--unset", "gon")
+	if r.code != int(exitcode.Usage) || r.stdout != "" ||
+		r.stderr != "platen pack: --unset gon: the data has no gon; did you mean `gone`?\nrun `platen help pack` for how it is called\n" {
+		t.Errorf("a field that is not there: %+v", r)
+	}
+	for _, command := range []string{"render", "validate", "pack", "merge"} {
+		help := w.run(table, "help", command).stdout
+		for _, option := range []string{"  --set PATH=VALUE ", "  --unset PATH ", "  --repeat PATH=N "} {
+			if !strings.Contains(help, option) {
+				t.Errorf("help %s has no %q", command, option)
+			}
+		}
+	}
+}
