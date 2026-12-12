@@ -486,7 +486,7 @@ func TestTextSaysWhatIsLeftAfterARender(t *testing.T) {
 		// A key no count holds: what a document is held to, when it is
 		// known, and in words when it is not (t103).
 		{"a key not counted", Report{Command: "render", Outputs: made, KeyFrom: "PLATEN_KEY", KeyHeld: &DocumentLimits{Pages: 5, BodyBytes: 4 << 20}},
-			"the key from PLATEN_KEY: no documents counted; each held to 5 pages and a body of 4 MB, as the paid plan\n"},
+			"the key from PLATEN_KEY: no documents counted; each held to 5 pages, counted in sheets, and a body of 4 MB, as the paid plan\n"},
 		{"a key not counted, limits unknown", Report{Command: "render", Outputs: made, KeyFrom: "PLATEN_KEY"},
 			"the key from PLATEN_KEY: no documents counted; each held to the pages and body size of the paid plan\n"},
 		{"a key counted", Report{Command: "render", Outputs: made, KeyFrom: "PLATEN_KEY", KeyHeld: &DocumentLimits{Pages: 5, BodyBytes: 1 << 20}, Limits: map[string]Limit{"day": {Left: 3}}},

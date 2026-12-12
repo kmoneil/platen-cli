@@ -121,10 +121,10 @@ notes, and will not publish a version without one (RELEASING.md).
 - With a key the server counts no documents for, the line after a
   render or a validate is shorter and says what each document is held
   to, read from the server's capabilities: `the key from PLATEN_KEY: no
-  documents counted; each held to 5 pages and a body of 1 MB, as without
-  an account`. `platen mcp` says it on a session's first answer only. In
-  a trial, every agent found the old line long and empty, and guessed
-  its limits from refusals.
+  documents counted; each held to 500 pages, counted in sheets, and a
+  body of 32 MB, as the paid plan`. `platen mcp` says it on a session's
+  first answer only. In a trial, every agent found the old line long
+  and empty, and guessed its limits from refusals.
 - `platen skill template` says that what `capture` holds prints as
   markup, and through a filter as text, its tags shown as letters,
   until `| raw` after the filter makes it markup again. In a trial, a
@@ -177,6 +177,19 @@ notes, and will not publish a version without one (RELEASING.md).
   trials read that as drawn the way a browser draws them.
 - The paid plan takes a body of 32 MB, where it was 8, and a key no
   count holds says so.
+- Pages are counted in sheets: a page of US Letter's size or larger is
+  one, and a smaller one the share of an A4 sheet it covers, never less
+  than a tenth, so fifty labels of 50 by 30 mm are five of the plan's
+  pages, where they were fifty. A document may have ten times the plan's
+  pages if they are small enough. `platen skill` says so, and the line
+  for a key no count holds says "pages, counted in sheets". In trials,
+  agents with a run of labels or badges laid them out on A4 to fit the
+  count.
+- Without an account a body may be 4 MB (it was 1), and a template may
+  write 4 MB of HTML (it was 2). In a trial, an agent re-encoded a photo
+  at a quality of 0.42 to fit.
+- `overloaded` (503) may also mean the server had no room for the body
+  among those it was reading; it is waited out as a busy renderer is.
 - Every PDF has an outline, the bookmarks a reader shows beside the
   pages, of the document's headings, each under the nearest higher one;
   `bookmark-level`, `bookmark-label` and `bookmark-state` change it.

@@ -406,9 +406,12 @@ the wait the server then names, up to 2 minutes, and goes on; one
 command stops and says how long.
 
 A document has limits of its own too: its pages (5 without an account),
-the size of the request, and the time it takes to draw. One past them is
-refused, exit 6, and `platen validate` finds that out without spending a
-document.
+the size of the request (4 MB without one), and the time it takes to
+draw. One past them is refused, exit 6, and `platen validate` finds that
+out without spending a document. Pages are counted in sheets: a page of
+US Letter's size or larger is one, and a smaller one the share of an A4
+sheet it covers, never less than a tenth, so fifty labels of 50 by 30
+mm count as five.
 
 platen never draws a document itself, and never draws offline. Every
 document is drawn by the server, so it is the same document from the

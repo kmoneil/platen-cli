@@ -120,8 +120,15 @@ id. `platen skill errors` says what each code means and what to change.
 ## Limits
 
 Without an account an address makes 20 documents a day and 10 requests
-a minute, each from a body of up to 1 MB, of up to 5 pages, drawn
+a minute, each from a body of up to 4 MB, of up to 5 pages, drawn
 within 3 seconds, and 20 seconds of drawing a minute, a validate's too.
+Pages are counted in sheets: a page of US Letter's size or larger is
+one, and a smaller one the share of an A4 sheet it covers, never less
+than a tenth. Ten A5 pages are five, and fifty labels of 50 by 30 mm
+are five, so a run of labels, tickets or cards can be set on a page
+of their own size (`@page { size: 50mm 30mm }`), one to a page, and
+need not be laid out on A4 to fit the count. A document may have ten
+times the plan's pages if they are small enough.
 Only a document made counts toward the day: a
 validate, a refusal and a failure count nothing. So validate freely;
 render once. After a render, and a validate that finds it valid, a
@@ -334,9 +341,9 @@ to look at: `--page N` chooses it and `--scale S` its size, up to 1.
 `--page all` is every page, up to 20, on one sheet: a document's
 headers and page numbers in one look. A document past the plan's pages
 is not valid (`too_many_pages`) and has its draft all the same, of the
-pages up to the first past the plan's, so `--page 6` under a plan of 5
-shows what did not fit: fit a long document to its pages by looking,
-not by trying type sizes blind.
+pages up to the first past the plan's, so under a plan of 5 `--page 6`
+of a Letter or A4 document shows what did not fit: fit a long document
+to its pages by looking, not by trying type sizes blind.
 
 stdout is one line:
 
@@ -681,7 +688,7 @@ An error has a `code`, which is what to branch on. The server's:
 | rate_limited | 7 | too many requests too fast; wait the seconds the error says |
 | quota_exhausted | 7 | no documents left for now; the error says when. `validate` still works |
 | unauthorized | 8 | the server refused the key sent; send the right one, or none |
-| overloaded | 9 | the server is busy; try again soon |
+| overloaded | 9 | the server is busy, or has no room for the body among those it is reading; try again soon (a short wait is sat through for you, twice at most) |
 | render_failed | 9 | the server failed to draw; try again later |
 
 platen's own, for what it finds before or without the server:

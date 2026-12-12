@@ -515,7 +515,7 @@ func leftLine(r Report) string {
 	if r.Uncounted() {
 		head := "the key from " + r.KeyFrom + ": no documents counted; each held to "
 		if h := r.KeyHeld; h != nil && h.Pages > 0 && h.BodyBytes > 0 {
-			return head + fmt.Sprintf("%d pages and a body of %s, as the paid plan", h.Pages, LimitBytes(h.BodyBytes))
+			return head + fmt.Sprintf("%d pages, counted in sheets, and a body of %s, as the paid plan", h.Pages, LimitBytes(h.BodyBytes))
 		}
 		return head + "the pages and body size of the paid plan"
 	}
