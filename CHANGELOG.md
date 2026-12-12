@@ -183,6 +183,10 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed on the server
 
+- A draft has DRAFT written once across the page in thin strokes, where
+  it had rows of large stamps, so small type, rules and page numbers
+  read under it. In trials, agents rendered a page, and spent a
+  document, to see what the stamps hid.
 - A filter, `country_name`: `{{ address.country | country_name }}`
   writes a country's name from its two-letter code in the request's
   locale (`DE` is Germany in `en`, Deutschland in `de`). In trials,

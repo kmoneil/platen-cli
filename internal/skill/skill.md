@@ -357,6 +357,9 @@ the minute's rate.
 
 `--draft FILE.png` also writes a page as a picture with DRAFT over it,
 to look at: `--page N` chooses it and `--scale S` its size, up to 1.
+DRAFT is written once across the page in thin strokes, and small type,
+rules and page numbers read under it: there is no need to render to
+see a page clearly.
 `--page all` is every page, up to 20, on one sheet: a document's
 headers and page numbers in one look. A document past the plan's pages
 is not valid (`too_many_pages`) and has its draft all the same, of the
