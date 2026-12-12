@@ -75,7 +75,7 @@ func TestAllReturnsACopy(t *testing.T) {
 }
 
 // served is every code GET /v1/capabilities lists under `errors`, with the
-// status each comes with, as the server answered on 2026-12-08. The API
+// status each comes with, as the server answered on 2026-12-12. The API
 // client's tests hold this list to the recorded answer.
 var served = []struct {
 	code   string
@@ -86,6 +86,7 @@ var served = []struct {
 	{"invalid_request", 422, Refused},
 	{"body_too_large", 413, Refused},
 	{"too_many_files", 422, Refused},
+	{"too_many_documents", 422, Refused},
 	{"not_utf8", 422, MalformedInput},
 	{"too_many_pages", 422, Refused},
 	{"render_too_large", 422, Refused},

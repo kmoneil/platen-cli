@@ -26,13 +26,14 @@ func TestCapabilitiesListsTheSections(t *testing.T) {
 			t.Errorf("a line past 80 columns: %q", line)
 		}
 	}
-	if got := strings.Join(names, " "); got != "renderer formats pdfa request template fonts page css never warnings errors plans" {
+	if got := strings.Join(names, " "); got != "renderer formats pdfa pdfua einvoice request template fonts page css never lacks warnings errors plans" {
 		t.Errorf("sections: %s", got)
 	}
 	for _, want := range []string{
 		"  formats   2: pdf, png\n",
 		"  fonts     revision, families\n",
-		"  errors    19, each with code, status, title\n",
+		"  errors    20, each with code, status, title\n",
+		"  lacks     4: Form fields: an input, a select or a textarea is drawn...\n",
 		"  plans     anonymous, free, paid\n",
 	} {
 		if !strings.Contains(r.stdout, want) {
@@ -57,10 +58,10 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 		"page":     {"  default  letter\n", "    name    width_mm  height_mm\n", "    letter  215.9     279.4\n"},
 		"template": {"  language        liquid\n", "\n  tags (20)\n    assign, break, capture,", "  time_zones      source tzdata 2026f, names 597, example Europe/Berlin\n"},
 		"never":    {"  - JavaScript: a script in the document is not run. What a page computes, a\n    template computes from the data.\n"},
-		"errors":   {"  code              status  title\n", "  strict_failed     422     The document has warnings, and strict is set\n"},
+		"errors":   {"  code                status  title\n", "  strict_failed       422     The document has warnings, and strict is set\n"},
 		// The plans are columns and their limits rows.
 		"plans": {"                        anonymous  free ", "  per_day               20         none ", "  price_usd             0          0 ", "  merge_documents       5          50 "},
-		"css":   {"  sections\n    pass  name ", "\n  kinds\n    keyword\n      verified inherit, initial, revert, revert-layer, unset\n", "    property\n      verified 584; open 57\n"},
+		"css":   {"  sections\n    pass  name ", "\n  kinds\n    keyword\n      verified inherit, initial, revert, revert-layer, unset\n", "    property\n      verified 553; no_reference 55; open 33\n"},
 	} {
 		r := at(s).run(table, "capabilities", section)
 		if r.code != exitOK || r.stderr != "" {
@@ -72,10 +73,11 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 			}
 		}
 	}
-	// No line of any section is past the width.
-	for _, section := range []string{"renderer", "formats", "request", "template", "fonts", "page", "css", "never", "warnings", "errors", "plans"} {
+	// No line of any section is past the width, but for one word too long
+	// to break, such as the renderer's id, which is kept whole to be copied.
+	for _, section := range []string{"renderer", "formats", "pdfa", "pdfua", "einvoice", "request", "template", "fonts", "page", "css", "never", "lacks", "warnings", "errors", "plans"} {
 		for _, line := range strings.Split(at(s).run(table, "capabilities", section).stdout, "\n") {
-			if n := utf8.RuneCountInString(line); n > width {
+			if n := utf8.RuneCountInString(line); n > width && strings.Contains(strings.TrimSpace(line), " ") {
 				t.Errorf("%s: a line of %d columns: %q", section, n, line)
 			}
 		}
@@ -88,7 +90,7 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 	}
 	// css --open is each kind's own list, in full.
 	r = at(s).run(table, "capabilities", "css", "--open")
-	if r.code != exitOK || !strings.HasPrefix(r.stdout, "  keyword: none\n  at-rule (") || !strings.Contains(r.stdout, "column-rule-inset,") || strings.Contains(r.stdout, "sections") {
+	if r.code != exitOK || !strings.HasPrefix(r.stdout, "  keyword: none\n  at-rule (") || !strings.Contains(r.stdout, "scroll-margin,") || strings.Contains(r.stdout, "sections") {
 		t.Errorf("css --open:\n%s", r.stdout)
 	}
 }
@@ -117,7 +119,7 @@ func TestCapabilitiesNoSuchSection(t *testing.T) {
 	s := serveRecordings(t, "capabilities")
 	r := at(s).run(table, "capabilities", "font")
 	want := "platen capabilities: the server's capabilities have no section `font`; did you mean `fonts`?\n" +
-		"the sections are renderer, formats, pdfa, request, template, fonts, page, css, never, warnings, errors, plans\n"
+		"the sections are renderer, formats, pdfa, pdfua, einvoice, request, template, fonts, page, css, never, lacks, warnings, errors, plans\n"
 	if r.code != exitUsage || r.stdout != "" || r.stderr != want {
 		t.Errorf("exit %d, stderr:\n%s", r.code, r.stderr)
 	}
@@ -187,7 +189,7 @@ func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
 	s := serveRecordings(t, "capabilities")
 	r := at(s).run(table, "capabilities", "template")
 	for _, want := range []string{
-		"\n  filter_guide (71)\n    How each is called: an argument in [ ] may be left out, and one written\n",
+		"\n  filter_guide (73)\n    How each is called: an argument in [ ] may be left out, and one written\n",
 		"`platen\n    capabilities template NAME` says one whole",
 		"\n    upcase\n",
 		"\n    append: text\n",
@@ -281,7 +283,7 @@ func TestCapabilitiesPrintsAFieldOfASection(t *testing.T) {
 		path, said string
 	}{
 		{"template.chrt", "`template` has no field `chrt`; did you mean `charts`?\nits fields are language, revision, when, escapes, tags, filters, filter_guide, locales, default_locale, time_zones, cldr, barcodes, charts\n"},
-		{"templat.charts", "the server's capabilities have no section `templat`; did you mean `template`?\nthe sections are renderer, formats, pdfa, request, template, fonts, page, css, never, warnings, errors, plans\n"},
+		{"templat.charts", "the server's capabilities have no section `templat`; did you mean `template`?\nthe sections are renderer, formats, pdfa, pdfua, einvoice, request, template, fonts, page, css, never, lacks, warnings, errors, plans\n"},
 		{"template.charts.optoin", "`template.charts` has no field `optoin`; did you mean `option`?\nits fields are option\n"},
 		{"template.cldr.major", "`template.cldr` has no fields, so none is called `major`: `platen capabilities template.cldr` says what it is\nrun `platen help capabilities` for how it is called\n"},
 	} {
@@ -327,7 +329,7 @@ func TestCapabilitiesFindsAWord(t *testing.T) {
 		}
 	}
 	r = at(s).run(table, "capabilities", "--find", "acroform")
-	if r.code != exitOK || r.stdout != "nothing in the server's capabilities holds `acroform`: the word is not there, which does not say the thing is not drawn. They name CSS, filters and options as they are written, so try that word for it; `platen capabilities never` lists what the server leaves out\n" {
+	if r.code != exitOK || r.stdout != "nothing in the server's capabilities holds `acroform`: the word is not there, which does not say the thing is not drawn. They name CSS, filters and options as they are written, so try that word for it; `platen capabilities lacks` and `platen capabilities never` list what the server leaves out\n" {
 		t.Errorf("%+v", r)
 	}
 	// A word a person uses is looked for by the server's words for it too.

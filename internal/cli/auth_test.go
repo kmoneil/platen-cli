@@ -65,7 +65,7 @@ func TestAKeyFromTheEnvironmentGoesWithEveryRequest(t *testing.T) {
 
 // uncountedLine is the line of what is left of a key no count holds, with
 // the recorded capabilities' paid plan.
-const uncountedLine = "the key from PLATEN_KEY: no documents counted; each held to 500 pages and a body of 8 MB, as the paid plan\n"
+const uncountedLine = "the key from PLATEN_KEY: no documents counted; each held to 500 pages and a body of 32 MB, as the paid plan\n"
 
 // serveUncounted is a fake of the server as a holder's key meets it: the
 // recording called name with no RateLimit fields, for every request but

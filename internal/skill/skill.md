@@ -585,7 +585,9 @@ not cover it. Each item has an example:
 A field in a margin box works: `@top-center { content:
 "{{ customer.name }}" }` inside a `<style>` element is escaped for a
 CSS string. `platen capabilities css` says how much of CSS the server
-is held to, section by section, and `--open` what is not yet.
+is held to, section by section, and `--open` what is not yet. What it
+lists as `no_reference` is drawn as the server decided, with no browser
+that draws it to compare: check the page.
 
 ## Images and fonts: platen files
 
@@ -628,6 +630,7 @@ An error has a `code`, which is what to branch on. The server's:
 | invalid_request | 6 | a field is wrong or not one the server has; the detail names it |
 | body_too_large | 6 | past the plan's size; the hint names its largest parts. Send smaller images |
 | too_many_files | 6 | more files than the plan takes |
+| too_many_documents | 6 | a merge of more documents than the plan puts in one file; the detail says how many: merge in parts of that many, a file each |
 | too_many_pages | 6 | more pages than the plan makes; shorten it |
 | render_too_large | 6 | the document needs too much memory to draw; fewer or smaller images |
 | render_timeout | 6 | the document took too long to draw; make it shorter or simpler |
@@ -665,6 +668,7 @@ A warning never stops a document. Each code, and what to change:
 | filter_note | a filter has something to say of its value; the message says what |
 | css_refused | a value printed in CSS, outside a string, that is more than a CSS value; `liquid-refused` was printed, and a `font_not_found` of it is the same one. CSS of your own: print it with `raw` |
 | url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value. The `link_refused` or `resource_not_found` with it is the same one |
+| locale_substituted | the locale is not one the server has, so numbers, money and dates were written as the nearest one's (`en-DK` as `en`, with US dates); name one `platen capabilities template` lists |
 | resource_not_found | the document asks for a file that was not sent; add it. A subject of `#` names no file: a `src` that is `#`, or a refused value (url_refused) |
 | resource_refused | a URL outside the request, never fetched; send the file |
 | font_not_found | a `font-family` the server does not have and no file gives; send the font, or name one it has |
@@ -676,6 +680,9 @@ A warning never stops a document. Each code, and what to change:
 | import_too_deep | style sheets that import each other too many levels down; put them in one |
 | link_refused | a link in the document that was not kept; the message says why |
 | page_size_unknown | an `@page` `size` the server has no sheet for; the message lists those it has |
+| css_not_written | CSS that asks for what the PDF is not written with: `device-cmyk()` is drawn as its RGB colour. `platen capabilities lacks` lists what a PDF does not have |
+| target_not_found | a link to a place no element drawn is at (no such `id`, or one with `display: none`): it goes nowhere, and a `target-counter()` of it prints 0; fix the `href` or the `id` |
+| content_shrunk | something is wider than the page area (a table of many columns, `white-space: nowrap`, an image or a box of fixed width), so each page is drawn smaller to fit, at the subject's size (`80%`; 67% at least, and past that cut off); narrow it |
 
 ## The JSON report: platen json
 

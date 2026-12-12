@@ -130,6 +130,22 @@ notes, and will not publish a version without one (RELEASING.md).
   locale (`DE` is Germany in `en`, Deutschland in `de`). In trials,
   agents making an invoice in several languages put the name in the
   data once for each. `platen skill template` says it.
+- A merge of more documents than the plan puts in one file is
+  `too_many_documents`, exit 6 as its `invalid_request` was, and the
+  detail says how many to merge at once.
+- Four warnings: `locale_substituted` (a locale the server does not
+  have, written as the nearest one, `en-DK` as `en`), `css_not_written`
+  (`device-cmyk()`, drawn as its RGB colour), `target_not_found` (a link
+  to a place nothing drawn is at, and a `target-counter()` of it prints
+  0) and `content_shrunk` (something wider than the page area, so each
+  page is drawn smaller to fit). `platen skill errors` has a row for
+  each.
+- `platen capabilities css` counts a third list beside `verified` and
+  `open`: `no_reference`, drawn as the server decided, with no browser
+  to compare. Before, those were counted as verified, and agents in
+  trials read that as drawn the way a browser draws them.
+- The paid plan takes a body of 32 MB, where it was 8, and a key no
+  count holds says so.
 
 ## [0.1.4] - 2026-12-10
 
