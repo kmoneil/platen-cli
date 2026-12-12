@@ -253,9 +253,11 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 		KeyFrom:         inv.keyFrom,
 		Sheet:           sheet(a.Sheet),
 		StandIns:        standIns(a.StandIns),
+		Fallbacks:       fallbacks(a.Fallbacks),
 	}, body.Places)
-	// The stand-ins are in the report; the note of them is validate's,
-	// which comes first, and is not said again with every document.
+	// The stand-ins and fallbacks are in the report; the notes of them
+	// are validate's, which comes first, and are not said again with
+	// every document.
 	if len(rep.Warnings) > 0 || rep.WarningsDropped > 0 {
 		// 0 and 4 always mean a document was written.
 		rep.Exit = exitcode.Warnings

@@ -273,12 +273,17 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 		Pages:           &v.Pages,
 		Sheet:           sheet(v.Sheet),
 		StandIns:        standIns(v.StandIns),
+		Fallbacks:       fallbacks(v.Fallbacks),
 	}
 	if v.Valid {
 		rep.Bytes, rep.SHA256 = v.Size, v.SHA256
 	}
-	if n := standInNote(rep.StandIns); n != "" && v.Valid {
-		rep.Notes = append(rep.Notes, n)
+	if v.Valid {
+		for _, n := range []string{standInNote(rep.StandIns), fallbackNote(rep.Fallbacks)} {
+			if n != "" {
+				rep.Notes = append(rep.Notes, n)
+			}
+		}
 	}
 	// The sheet stands beside the page count: a document that sets no
 	// size is on the server's own, which "valid, 4 pages" does not say.

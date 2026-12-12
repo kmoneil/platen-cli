@@ -267,6 +267,20 @@ func TestValidateSaysTheSheetAndTheStandIns(t *testing.T) {
 			"note: drawn in the server's fonts: Georgia in Gelasio; Calibri in Carlito; Arial and Helvetica in Liberation Sans\n",
 			`"sheet":{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false},"stand_ins":[{"named":"Georgia",`,
 		},
+		// Characters no font the CSS names has are a note of their own
+		// beside the stand-ins (platen t192), each family's quoted.
+		{
+			sheetOf + `,"fallbacks":[{"family":"Inter","characters":"⁻₂"},{"family":"Noto Sans Arabic UI","characters":"م"}]`,
+			"valid, 1 page, letter (default)\n",
+			"note: drawn in the server's fonts, as no font the CSS names has them: \"⁻₂\" in Inter; \"م\" in Noto Sans Arabic UI\n",
+			`"default":true},"fallbacks":[{"family":"Inter","characters":"⁻₂"},{"family":"Noto Sans Arabic UI","characters":"م"}]}`,
+		},
+		{
+			`"sheet":null,"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]`,
+			"valid, 1 page\n",
+			"note: drawn in the server's fonts: Georgia in Gelasio\nnote: drawn in the server's fonts, as no font the CSS names has them: \"⁻\" in Inter\n",
+			`"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]}`,
+		},
 		// A server that says neither, as one before 2026-12-08 did.
 		{`"none":0`, "valid, 1 page\n", "", `"valid":true,"pages":1,"bytes":6410,"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c"}`},
 	} {

@@ -766,18 +766,19 @@ func TestNearestFieldAndFilter(t *testing.T) {
 	}
 }
 
-// A render's report has the sheet and the stand-ins; the note of a font
-// drawn by another is validate's, and is not said again with the document.
+// A render's report has the sheet, the stand-ins and the fallbacks; the
+// notes of a font drawn by another are validate's, and are not said again
+// with the document.
 func TestRenderSaysTheStandIns(t *testing.T) {
 	rec := apitest.Load(t, "render_clean")
-	rec.Body = bytes.Replace(rec.Body, []byte(`"stand_ins":[]`), []byte(`"stand_ins":[{"named":"Georgia","family":"Gelasio"}]`), 1)
+	rec.Body = bytes.Replace(rec.Body, []byte(`"stand_ins":[]`), []byte(`"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]`), 1)
 	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
 	r := w.run(table, "render", "invoice")
 	if want := left; r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != want {
 		t.Errorf("%+v", r)
 	}
 	r = w.run(table, "render", "invoice", "--json")
-	if want := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]}`; !strings.Contains(r.stdout, want) {
+	if want := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]}`; !strings.Contains(r.stdout, want) {
 		t.Errorf("the object lacks %s:\n%s", want, r.stdout)
 	}
 }

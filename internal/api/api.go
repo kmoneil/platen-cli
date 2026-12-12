@@ -192,6 +192,9 @@ type Answer struct {
 	// StandIns is each family the document names that one of another
 	// name draws.
 	StandIns []StandIn
+	// Fallbacks is each family that drew characters none of the fonts the
+	// CSS names has.
+	Fallbacks []Fallback
 	// Limits is what the answer's RateLimit header said.
 	Limits []RateLimit
 }
@@ -216,23 +219,36 @@ type StandIn struct {
 	Family string `json:"family"`
 }
 
+// Fallback is a family that drew characters none of the fonts the CSS
+// names has, as a browser falls back to another font for them (platen
+// t192): `10⁻³` in Liberation Serif draws its `⁻` in Inter. Not a
+// warning, since the text is drawn.
+type Fallback struct {
+	Family string `json:"family"`
+	// Characters is the first character of each run of text that fell
+	// back to Family, each once in the order met, up to 16: it may have
+	// drawn more.
+	Characters string `json:"characters"`
+}
+
 // answer is a render's answer as the server writes it: one of pdf and png,
 // in base64.
 type answer struct {
-	PDF             []byte    `json:"pdf"`
-	PNG             []byte    `json:"png"`
-	Pages           int       `json:"pages"`
-	Sheet           *Sheet    `json:"sheet"`
-	StandIns        []StandIn `json:"stand_ins"`
-	Page            int       `json:"page"`
-	Width           int       `json:"width"`
-	Height          int       `json:"height"`
-	Size            *int64    `json:"size"`
-	SHA256          string    `json:"sha256"`
-	RenderMs        int64     `json:"render_ms"`
-	Renderer        string    `json:"renderer"`
-	Warnings        []Warning `json:"warnings"`
-	WarningsDropped int       `json:"warnings_dropped"`
+	PDF             []byte     `json:"pdf"`
+	PNG             []byte     `json:"png"`
+	Pages           int        `json:"pages"`
+	Sheet           *Sheet     `json:"sheet"`
+	StandIns        []StandIn  `json:"stand_ins"`
+	Fallbacks       []Fallback `json:"fallbacks"`
+	Page            int        `json:"page"`
+	Width           int        `json:"width"`
+	Height          int        `json:"height"`
+	Size            *int64     `json:"size"`
+	SHA256          string     `json:"sha256"`
+	RenderMs        int64      `json:"render_ms"`
+	Renderer        string     `json:"renderer"`
+	Warnings        []Warning  `json:"warnings"`
+	WarningsDropped int        `json:"warnings_dropped"`
 }
 
 // Verdict is what a render of a body would be, nothing made.
@@ -246,10 +262,12 @@ type Verdict struct {
 	WarningsDropped int       `json:"warnings_dropped"`
 	// Pages is how many pages the document has, 0 when it was not drawn.
 	Pages int `json:"pages"`
-	// Sheet is the first page's paper, nil when it is not valid, and
-	// StandIns each family the document names that another draws.
-	Sheet    *Sheet    `json:"sheet"`
-	StandIns []StandIn `json:"stand_ins"`
+	// Sheet is the first page's paper, nil when it is not valid,
+	// StandIns each family the document names that another draws, and
+	// Fallbacks each that drew characters no font the CSS names has.
+	Sheet     *Sheet     `json:"sheet"`
+	StandIns  []StandIn  `json:"stand_ins"`
+	Fallbacks []Fallback `json:"fallbacks"`
 	// Draft is a page as a picture, marked DRAFT, when the request asked
 	// for one with `draft`, or every page on one sheet for `"all"`: nil
 	// without it, when not Valid, for a page the document does not have,
@@ -329,7 +347,7 @@ func (c *Client) draw(ctx context.Context, path string, body []byte) (*Answer, e
 	out := &Answer{
 		Format: "pdf", Bytes: a.PDF,
 		Pages: a.Pages, Page: a.Page, Width: a.Width, Height: a.Height,
-		Sheet: a.Sheet, StandIns: a.StandIns,
+		Sheet: a.Sheet, StandIns: a.StandIns, Fallbacks: a.Fallbacks,
 		RenderMs: a.RenderMs, Renderer: a.Renderer,
 		Warnings: a.Warnings, WarningsDropped: a.WarningsDropped,
 		Limits: RateLimits(header),

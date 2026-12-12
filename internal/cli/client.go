@@ -256,6 +256,35 @@ func standInNote(from []report.StandIn) string {
 	return "drawn in the server's fonts: " + strings.Join(parts, "; ")
 }
 
+// fallbacks is each font family that drew characters none of the fonts
+// the CSS names has.
+func fallbacks(from []api.Fallback) []report.Fallback {
+	if len(from) == 0 {
+		return nil
+	}
+	out := make([]report.Fallback, len(from))
+	for i, f := range from {
+		out[i] = report.Fallback{Family: f.Family, Characters: f.Characters}
+	}
+	return out
+}
+
+// fallbackNote is the note for a document some of whose characters no
+// font the CSS names has, as a superscript minus under Liberation Serif
+// (platen t192), said as standInNote is and beside it: the server does
+// not warn of it either. The characters are quoted, since one may be a
+// mark or a space; "" when there are none.
+func fallbackNote(from []report.Fallback) string {
+	parts := make([]string, 0, len(from))
+	for _, f := range from {
+		parts = append(parts, strconv.Quote(f.Characters)+" in "+f.Family)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "drawn in the server's fonts, as no font the CSS names has them: " + strings.Join(parts, "; ")
+}
+
 // credentials is where a key for a server is looked for: PLATEN_KEY in
 // the environment, then the credentials file in the user's config
 // directory.

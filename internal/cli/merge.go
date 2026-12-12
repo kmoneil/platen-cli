@@ -156,6 +156,7 @@ func merge(ctx context.Context, inv *Invocation, c *api.Client, m mergeRun, out 
 		KeyFrom:         inv.keyFrom,
 		Sheet:           sheet(a.Sheet),
 		StandIns:        standIns(a.StandIns),
+		Fallbacks:       fallbacks(a.Fallbacks),
 	}
 	if len(rep.Warnings) > 0 || rep.WarningsDropped > 0 {
 		rep.Exit = exitcode.Warnings

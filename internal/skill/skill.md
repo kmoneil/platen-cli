@@ -646,7 +646,12 @@ to. A script none of them covers (Hindi, say) needs a font sent with
 the request, in a `@font-face` rule; a letter no font has is a
 `glyph_not_found` warning. A `font-family` list is read only as far as
 the first family the server has, or the next for a character that one
-lacks: a name past it is no stand-in and no `font_not_found`.
+lacks: a name past it is no stand-in and no `font_not_found`. A
+character none of the named fonts has is drawn in one of the server's
+that has it, as a browser falls back, and validate says which in a
+note: `drawn in the server's fonts, as no font the CSS names has them:
+"⁻" in Inter`. Name a font that has it, or send one, when its look
+matters.
 
 ## When it fails: platen errors
 
@@ -752,8 +757,11 @@ the command worked or not. The exit status is the same as without it.
 - `hints`: present only when there is one.
 - render and validate add `sheet`, the first page's paper (`name` or
   null, `landscape`, `width_mm`, `height_mm`, and `default`, true when
-  no `@page` rule set a size), and `stand_ins` when a font the document
-  names is drawn by another (`named`, `family`).
+  no `@page` rule set a size), `stand_ins` when a font the document
+  names is drawn by another (`named`, `family`), and `fallbacks` when
+  characters are in no font the CSS names (`family` that drew them, and
+  `characters`: the first of each run, up to 16, so it may have drawn
+  more). Neither is a warning.
 - validate adds `valid`, `pages`, and the `bytes` and `sha256` a render
   would write. examples adds `examples` and, for
   one, `request`. pack adds `request`. capabilities adds

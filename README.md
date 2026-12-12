@@ -367,12 +367,16 @@ spent. The output `--draft` wrote has `draft`, true, and `shown` and
 `columns`: how many pages the picture shows, and how many of them to a
 row. `render` and `validate` add `sheet`, the paper the document is on
 (`name`, `landscape`, `width_mm`, `height_mm`, and `default` when the
-document set no size), and `stand_ins` when a font it names is drawn by
-another (`named`, `family`). A `font-family` list is read only as far as
-the first family the server has, and past that one only for a character
-it does not draw: `font-family: Inter, Georgia, Nowhere` draws in Inter,
-so Georgia is no stand-in and Nowhere no `font_not_found` warning, where
-`font-family: Nowhere, Georgia` gives both.
+document set no size), `stand_ins` when a font it names is drawn by
+another (`named`, `family`), and `fallbacks` when some of its characters
+are in none of the fonts its CSS names (`family`, the server's font that
+drew them, and `characters`, the first of each run of text it drew, up
+to 16). Neither is a warning; `validate` says each in a note. A
+`font-family` list is read only as far as the first family the server
+has, and past that one only for a character it does not draw:
+`font-family: Inter, Georgia, Nowhere` draws in Inter, so Georgia is no
+stand-in and Nowhere no `font_not_found` warning, where `font-family:
+Nowhere, Georgia` gives both.
 
 Branch on `exit` and on `error.code`: `platen skill errors` lists each
 code and what to change, and `platen skill json` what each command adds.

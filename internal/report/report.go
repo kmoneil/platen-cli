@@ -83,11 +83,13 @@ type Report struct {
 
 	// Sheet is the paper of the document a render made or a validation
 	// would: its first page's, or a PNG's own page's. StandIns is each
-	// font family the document names that one of another name draws.
-	// Both are left out when the server said neither, and StandIns when
-	// there are none.
-	Sheet    *Sheet    `json:"sheet,omitempty"`
-	StandIns []StandIn `json:"stand_ins,omitempty"`
+	// font family the document names that one of another name draws, and
+	// Fallbacks each family that drew characters none of the fonts the
+	// CSS names has. Sheet is left out when the server said none, and
+	// StandIns and Fallbacks when there are none.
+	Sheet     *Sheet     `json:"sheet,omitempty"`
+	StandIns  []StandIn  `json:"stand_ins,omitempty"`
+	Fallbacks []Fallback `json:"fallbacks,omitempty"`
 
 	// Examples is `examples`': the list, or the one that was named.
 	Examples []Example `json:"examples,omitempty"`
@@ -258,6 +260,14 @@ func (s Sheet) String() string {
 type StandIn struct {
 	Named  string `json:"named"`
 	Family string `json:"family"`
+}
+
+// Fallback is a family that drew characters none of the fonts the CSS
+// names has, and the first character of each run of text it drew, each
+// once, up to 16.
+type Fallback struct {
+	Family     string `json:"family"`
+	Characters string `json:"characters"`
 }
 
 // DocumentLimits is what one document is held to: its pages, and the

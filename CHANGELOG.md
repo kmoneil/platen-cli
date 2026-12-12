@@ -75,6 +75,12 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- `validate` says which characters the fonts the CSS names do not have,
+  and which of the server's fonts drew them: `note: drawn in the
+  server's fonts, as no font the CSS names has them: "⁻" in Inter`.
+  render, merge and validate's `--json` have them as `fallbacks`
+  (`family`, `characters`). In trials, agents saw a superscript minus drawn in
+  another font than the page's and could not tell why.
 - `platen capabilities --find` looks for the server's own words beside
   a word a person uses (`rtl` finds `direction` and `unicode-bidi`,
   `footer` the running elements, `tagged` the `pdfua` option), prints
