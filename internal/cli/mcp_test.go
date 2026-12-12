@@ -450,7 +450,7 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 		{"validate_document", `{"html":"<p>","data":[1]}`, "validate_document: data is an object, and was given a list"},
 		{"validate_document", `{"html":"<p>","data":"{not json"}`, "validate_document: data is an object, and was given a string"},
 		{"validate_document", `{"html":"<p>","strict":"yes"}`, "validate_document: strict is true or false, and was given a string"},
-		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, files, html, locale, page, path, pdfa, pdfua, scale, strict, time_zone"},
+		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, einvoice, files, html, locale, page, path, pdfa, pdfua, scale, strict, time_zone"},
 		{"validate_document", `{"html":"<p>","dat":{}}`, "validate_document has no argument called `dat`; did you mean `data`?"},
 		{"validate_document", `{"html":"<p>","output":"a.pdf"}`, "validate_document has no argument called `output`"},
 		{"validate_document", `{"html":"<p>","page":2}`, "validate_document: page and scale are a draft's"},
@@ -468,6 +468,11 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 		{"render_document", `{"html":"<p>","output":"a.docx"}`, "render_document: output is a.docx, and the file's extension is the format: platen writes .pdf, and .png for one page as a picture"},
 		{"render_document", `{"html":"<p>","output":"a.pdf","page":2}`, "render_document: page and scale are for one page as a picture: name the output .png"},
 		{"render_document", `{"html":"<p>","output":"a.pdf","draft":"page"}`, "render_document has no argument called `draft`"},
+		{"render_document", `{"html":"<p>","output":"a.pdf","einvoice":{"xml":"<a/>","path":"i.xml","profile":"EN 16931"}}`, "render_document: einvoice has xml and path: the XML comes from one of them"},
+		{"render_document", `{"html":"<p>","output":"a.pdf","einvoice":{"path":"i.xml"}}`, "render_document: einvoice has no profile: the Factur-X profile its XML's guideline names, as EN 16931"},
+		{"render_document", `{"html":"<p>","output":"a.pdf","einvoice":{"profile":"EN 16931"}}`, "render_document: einvoice is the invoice's XML, as xml or as path, a file on this machine, and its profile"},
+		{"validate_document", `{"html":"<p>","einvoice":{"path":"i.xml","profile":"EN 16931","lang":"de"}}`, "validate_document: einvoice has lang, and one read from this machine has a path and a profile"},
+		{"validate_document", `{"html":"<p>","einvoice":[1]}`, "validate_document: einvoice is an object, and was given a list"},
 		{"render_document", `{"path":"out.html","output":"out.html"}`, "render_document: output is out.html, and the file's extension is the format"},
 		{"render_document", `{"html":"<p>","output":"missing/a.pdf"}`, "platen render_document: The output could not be written"},
 		{"document_reference", `{"directory":"x"}`, "document_reference: directory writes one example as files: give its name, as invoice"},
@@ -674,7 +679,7 @@ func TestA2026ClientCallsWithNoHandshake(t *testing.T) {
 var toolArgFlags = map[string]string{
 	"html": "", "path": "", "document": "created-at",
 	"css": "css", "data": "data", "locale": "locale", "time_zone": "time-zone", "files": "file", "strict": "strict",
-	"pdfa": "pdfa", "pdfua": "pdfua", "output": "o", "page": "page", "scale": "scale", "draft": "draft",
+	"pdfa": "pdfa", "pdfua": "pdfua", "einvoice": "einvoice", "output": "o", "page": "page", "scale": "scale", "draft": "draft",
 }
 
 // notToolArgs is the options of render and validate no tool has an
@@ -696,8 +701,9 @@ var notToolArgs = map[string]string{
 	// They save a shell writing a second data file; an agent with tools
 	// holds the data and gives it changed.
 	"set": "an agent gives the data as it wants it, in `data`", "unset": "an agent gives the data as it wants it, in `data`",
-	"repeat": "an agent gives the data as it wants it, in `data`",
-	"theme":  "a Markdown file given as path names its theme in its front matter",
+	"repeat":  "an agent gives the data as it wants it, in `data`",
+	"theme":   "a Markdown file given as path names its theme in its front matter",
+	"profile": "einvoice holds it, as its profile",
 }
 
 // The tools' arguments and the options of render and validate are held
@@ -768,5 +774,28 @@ func TestMCPCalledWronglyServesNothing(t *testing.T) {
 		if !strings.Contains(r.stdout, part) {
 			t.Errorf("help mcp lacks %q:\n%s", part, r.stdout)
 		}
+	}
+}
+
+// An e-invoice's XML is read from this machine by its path, as
+// --einvoice reads it, or sent as it was given; the answer names it as
+// the site's own render_document does.
+func TestRenderDocumentMakesAnEInvoice(t *testing.T) {
+	dir := files(t, map[string]string{"i.xml": "<rsm:CrossIndustryInvoice/>\n"})
+	srv := serveRecordings(t, "render_clean", "render_clean")
+	c := startMCP(t, srv.url, dir)
+	text, isError := c.text("render_document", `{"html":"<title>Invoice</title>","output":"i.pdf","einvoice":{"path":"i.xml","profile":"EN 16931"}}`)
+	if isError || !strings.HasPrefix(text, "wrote "+filepath.Join(dir, "i.pdf")+": an e-invoice, Factur-X EN 16931 with its XML inside: a PDF/A-3b of 1 page on letter (default), ") {
+		t.Errorf("isError %v, text:\n%s", isError, text)
+	}
+	if want := `{"html":"<title>Invoice</title>","einvoice":{"xml":"<rsm:CrossIndustryInvoice/>\n","profile":"EN 16931"}}`; len(srv.sent) != 1 || !sameJSON(t, srv.sent[0].body, want) {
+		t.Errorf("sent %+v\nwant %s", srv.sent, want)
+	}
+	text, isError = c.text("render_document", `{"html":"<title>Invoice</title>","output":"j.pdf","pdfua":"1","einvoice":{"xml":"<a/>","profile":"BASIC"}}`)
+	if isError || !strings.Contains(text, ": an e-invoice, Factur-X BASIC with its XML inside: a PDF/A-3b and PDF/UA-1 of 1 page") {
+		t.Errorf("isError %v, text:\n%s", isError, text)
+	}
+	if want := `{"html":"<title>Invoice</title>","pdfua":"1","einvoice":{"xml":"<a/>","profile":"BASIC"}}`; len(srv.sent) != 2 || !sameJSON(t, srv.sent[1].body, want) {
+		t.Errorf("sent %+v\nwant %s", srv.sent, want)
 	}
 }

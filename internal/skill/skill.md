@@ -237,8 +237,8 @@ The options that go over any input and replace that part of it:
   date is now: take it out of a document of your own.
 - `--strict`: a warning makes nothing (exit 5).
 - `--pdfa 2b`: a PDF/A-2b, for a file to be kept: an invoice or a
-  statement that is archived. Not with a PNG; or `"pdfa": "2b"` in
-  `platen.json`.
+  statement that is archived; `3b`, a PDF/A-3b, may carry other files.
+  Not with a PNG; or `"pdfa": "2b"` in `platen.json`.
 - `--pdfua 1`: a tagged PDF, claiming PDF/UA-1, that a screen reader
   follows: its headings, paragraphs, lists, tables and links in the
   HTML's order. The document needs a `<title>` (without one it is
@@ -246,6 +246,13 @@ The options that go over any input and replace that part of it:
   its headings in order; a chart from `chart` has no alternative text
   yet. With `--pdfa` the file is both. Not with a PNG; or `"pdfua": "1"`
   in `platen.json`.
+- `--einvoice invoice.xml --profile "EN 16931"`: an e-invoice, for a
+  buyer whose accounts read an invoice as data (ZUGFeRD in Germany,
+  Factur-X in France): the invoice's XML (UN/CEFACT CII) goes inside the
+  PDF, a PDF/A-3b. The server checks the XML is well-formed and nothing
+  more, so what it says is yours to make right; `--profile` is the one
+  its guideline names (`platen capabilities einvoice` lists them). One
+  invoice: not with several inputs, `--data DIR`, merge or a PNG.
 
 The PDF's properties come from the document: its title from `<title>`,
 its author from `<meta name="author">`, its subject and keywords from

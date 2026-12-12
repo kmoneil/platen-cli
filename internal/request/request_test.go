@@ -558,6 +558,8 @@ func TestTextThatIsNotUTF8IsPlaced(t *testing.T) {
 			"The data is not UTF-8", "d.json, line 1, column 13: the byte 0xeb is not UTF-8", "d.json", 1, 13},
 		{"a request", map[string]string{"r.json": "{\"html\": \"caf\xe9\"}"}, "r.json", Options{},
 			"The request is not UTF-8", "r.json, line 1, column 14: the byte 0xe9 is not UTF-8", "r.json", 1, 14},
+		{"--einvoice", map[string]string{"a.html": "<p>", "i.xml": "<a>\n<b>caf\xe9</b></a>"}, "a.html", Options{EInvoice: "i.xml", Profile: "EN 16931"},
+			"The e-invoice's XML is not UTF-8", "i.xml, line 2, column 7: the byte 0xe9 is not UTF-8", "i.xml", 2, 7},
 		// A character before the bad byte counts as one, not as its bytes.
 		{"after a wide character", map[string]string{"a.html": "日本\xff"}, "a.html", Options{},
 			"The document is not UTF-8", "a.html, line 1, column 3: the byte 0xff is not UTF-8", "a.html", 1, 3},
@@ -1180,5 +1182,25 @@ func TestPartsInMemoryThatAreNotAsTheServerTakesThem(t *testing.T) {
 		if e == nil || e.Exit != exitcode.MalformedInput || e.Code != report.CodeMalformedInput || !strings.Contains(e.Detail, c.want) || e.Hint != nothingSent {
 			t.Errorf("%s: got %+v, want a detail with %q", name, e, c.want)
 		}
+	}
+}
+
+// --einvoice's file is sent whole, as the XML of the request's einvoice,
+// beside the profile as it was typed, after pdfa and pdfua as the server
+// lists its fields; < > & stay as they are, and nothing reads the XML.
+func TestAnEInvoiceIsItsXMLWholeAndItsProfile(t *testing.T) {
+	xml := "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rsm:CrossIndustryInvoice a=\"1\">Fish &amp; chips</rsm:CrossIndustryInvoice>\n"
+	root := tree(t, map[string]string{"a.html": "<p>", "i.xml": xml})
+	body := mustBuild(t, root, "", "a.html", Options{EInvoice: "i.xml", Profile: "EN 16931", PDFA: strp("3b"), PDFUA: strp("1")})
+	want := `{"html":"<p>","pdfa":"3b","pdfua":"1","einvoice":{"xml":"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n` +
+		`<rsm:CrossIndustryInvoice a=\"1\">Fish &amp; chips</rsm:CrossIndustryInvoice>\n","profile":"EN 16931"}}`
+	if got := string(body.JSON()); got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+	// Over a request that has one, the option's is sent in its place.
+	root = tree(t, map[string]string{"r.json": `{"html": "<p>", "einvoice": {"xml": "<old/>", "profile": "BASIC"}}`, "i.xml": "<new/>"})
+	body = mustBuild(t, root, "", "r.json", Options{EInvoice: "i.xml", Profile: "EXTENDED"})
+	if got := string(body.JSON()); got != `{"html":"<p>","einvoice":{"xml":"<new/>","profile":"EXTENDED"}}` {
+		t.Errorf("over a request: %s", got)
 	}
 }

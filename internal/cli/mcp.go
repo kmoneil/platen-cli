@@ -129,13 +129,15 @@ const (
 	"path": {"type": "string", "description": "In place of html: a template directory (template.html, and beside it style.css, data.json, platen.json and the files the document loads), an HTML document, a Markdown file (.md, drawn in a built-in style sheet its front matter may name: theme: report, letter or brief), or a request in a .json file, on this machine. The other arguments go over it and replace that part: data draws the same template with other data."}`
 
 	renderArgs = `"output": {"type": "string", "description": "The file to write, on this machine: .pdf, or .png for one page as a picture. A file already there is replaced."},
-	"pdfa": {"type": "string", "enum": ["2b"], "description": "2b to write the PDF as PDF/A-2b, for a file to be archived: its metadata as XMP, an sRGB colour profile and an identifier from its bytes. Not with png."},
+	"pdfa": {"type": "string", "enum": ["2b", "3b"], "description": "2b to write the PDF as PDF/A-2b, for a file to be archived: its metadata as XMP, an sRGB colour profile and an identifier from its bytes; 3b for PDF/A-3b, the same, which may carry files. Not with png."},
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to write a tagged PDF that claims PDF/UA-1, for a screen reader: headings, paragraphs, lists, tables and links as a structure in the HTML's order. The document needs a title element, and should have lang on html and alt on images. With pdfa the file is both. Not with png."},
+	"einvoice": {"type": "object", "description": "To make an e-invoice (Factur-X, ZUGFeRD): the invoice's XML as UN/CEFACT CII, in xml or read from path, a file on this machine, and profile, the Factur-X profile its guideline names (EN 16931, BASIC and the rest; a wrong one is refused with the list). The PDF is PDF/A-3b with the XML inside as factur-x.xml. The XML is checked for being well-formed, not for what it says. Not with png, nor pdfa 2b.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"page": {"type": "integer", "description": "For a .png, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "For a .png, its pixels to a CSS pixel: 1, which is 96 dpi, without it; 0.25 is a thumbnail."}`
 
-	validateArgs = `"pdfa": {"type": "string", "enum": ["2b"], "description": "2b to check the PDF as render_document writes it with pdfa, a PDF/A-2b: its size and sha256 are that file's. Not with draft."},
+	validateArgs = `"pdfa": {"type": "string", "enum": ["2b", "3b"], "description": "2b or 3b to check the PDF as render_document writes it with pdfa, a PDF/A-2b or PDF/A-3b: its size and sha256 are that file's. Not with draft."},
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to check the PDF as render_document writes it with pdfua, tagged as PDF/UA-1: a document with no title element is refused, as it would be there. Not with draft."},
+	"einvoice": {"type": "object", "description": "To check the e-invoice render_document makes with einvoice: the XML in xml or read from path, and its profile. Its size and sha256 are that file's. Not with draft.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."}`
@@ -370,27 +372,50 @@ func (a *toolArgs) setStandards(body *request.Body, pdfa, pdfua *string) {
 	}
 }
 
-// pdfKind is what a PDF made from body is called in an answer: the
-// standards the request asks it to claim, PDF/A-2b and PDF/UA-1, as the
-// site's own render_document names them, and PDF when none.
+// pdfKind is what a PDF made from body is called in an answer, as the
+// site's own render_document names it: the standards the request asks
+// it to claim, PDF/A-2b and PDF/UA-1, "a PDF" when none, and an
+// e-invoice's profile before them, whose file is PDF/A-3b by itself.
 func pdfKind(body *request.Body) string {
-	var kinds []string
-	for _, std := range []struct{ field, name string }{{"pdfa", "PDF/A-"}, {"pdfua", "PDF/UA-"}} {
+	field := func(name string) string {
 		var v string
-		if raw, ok := body.Field(std.field); ok && json.Unmarshal(raw, &v) == nil && v != "" {
-			kinds = append(kinds, std.name+v)
+		if raw, ok := body.Field(name); ok && json.Unmarshal(raw, &v) == nil {
+			return v
 		}
+		return ""
 	}
-	if len(kinds) == 0 {
-		return "PDF"
+	var invoice struct {
+		Profile string `json:"profile"`
 	}
-	return strings.Join(kinds, " and ")
+	raw, isInvoice := body.Field("einvoice")
+	if isInvoice {
+		_ = json.Unmarshal(raw, &invoice)
+	}
+	var kinds []string
+	switch level := field("pdfa"); {
+	case level != "":
+		kinds = append(kinds, "PDF/A-"+level)
+	case isInvoice:
+		kinds = append(kinds, "PDF/A-3b")
+	}
+	if part := field("pdfua"); part != "" {
+		kinds = append(kinds, "PDF/UA-"+part)
+	}
+	kind := "a PDF"
+	if len(kinds) > 0 {
+		kind = "a " + strings.Join(kinds, " and ")
+	}
+	if isInvoice {
+		kind = "an e-invoice, Factur-X " + invoice.Profile + " with its XML inside: " + kind
+	}
+	return kind
 }
 
 // written is the lines that say what render_document wrote: where, as a
 // whole path, since the caller may not know where platen was started;
 // what it is; and its hash, which is the same for the same arguments
-// when the document's date is set. kind is what a PDF is called.
+// when the document's date is set. kind is what a PDF is called, with
+// its article.
 func (t *toolbox) written(rep report.Report, kind string) string {
 	o := rep.Outputs[0]
 	where := t.inv.path(o.Path)
@@ -401,7 +426,7 @@ func (t *toolbox) written(rep report.Report, kind string) string {
 	if o.Format == "png" && o.Page != nil && o.Width != nil && o.Height != nil {
 		fmt.Fprintf(&b, "wrote %s: page %d of %d as a PNG, %d by %d pixels", where, *o.Page, o.Pages, *o.Width, *o.Height)
 	} else {
-		fmt.Fprintf(&b, "wrote %s: a %s of %s", where, kind, count(o.Pages, "page"))
+		fmt.Fprintf(&b, "wrote %s: %s of %s", where, kind, count(o.Pages, "page"))
 	}
 	if rep.Sheet != nil {
 		b.WriteString(" on " + rep.Sheet.String())
@@ -528,6 +553,10 @@ func (t *toolbox) body(tool string, a *toolArgs) (*request.Body, string, *report
 	if listed != nil {
 		over["files"] = listed
 	}
+	inline, xmlPath, profile := a.einvoice()
+	if inline != nil {
+		over["einvoice"] = inline
+	}
 	path := a.text("path")
 	_, html := over["html"]
 	switch {
@@ -550,7 +579,7 @@ func (t *toolbox) body(tool string, a *toolArgs) (*request.Body, string, *report
 		input, stdin = *path, ""
 	}
 	body, err := request.Build(request.Source{Dir: t.inv.Dir, Stdin: strings.NewReader(stdin)}, input,
-		request.Options{Over: over, Files: local})
+		request.Options{Over: over, Files: local, EInvoice: xmlPath, Profile: profile})
 	if err == nil {
 		t.inv.notes = append(t.inv.notes, body.Notes...)
 		return body, input, nil
@@ -808,6 +837,53 @@ func (a *toolArgs) files() (listed json.RawMessage, local, nameless []string) {
 		listed = json.RawMessage("[" + strings.Join(carried, ",") + "]")
 	}
 	return listed, local, nameless
+}
+
+// einvoice reads the einvoice argument: the XML given in it, as the API
+// takes it, or read from this machine by its path, as --einvoice reads
+// one. inline is the argument as it was written when it has xml, nil
+// otherwise; path and profile are a path's, "" when it has none.
+func (a *toolArgs) einvoice() (inline json.RawMessage, path, profile string) {
+	raw := a.object("einvoice")
+	if raw == nil {
+		return nil, "", ""
+	}
+	var e map[string]json.RawMessage
+	if json.Unmarshal(raw, &e) != nil {
+		a.wrong("einvoice", "an object")
+		return nil, "", ""
+	}
+	_, hasXML := e["xml"]
+	_, hasPath := e["path"]
+	switch {
+	case hasXML && hasPath:
+		a.refuse("einvoice has xml and path: the XML comes from one of them")
+	case hasXML:
+		// The server reads it, and says what is wrong in its own words.
+		return raw, "", ""
+	case !hasPath:
+		a.refuse("einvoice is the invoice's XML, as xml or as path, a file on this machine, and its profile")
+	}
+	for key, value := range e {
+		var s string
+		switch {
+		case key != "path" && key != "profile":
+			a.refuse("einvoice has %s, and one read from this machine has a path and a profile", key)
+		case json.Unmarshal(value, &s) != nil || s == "":
+			a.refuse("einvoice has a %s that is not a string", key)
+		case key == "path":
+			path = s
+		default:
+			profile = s
+		}
+	}
+	if a.bad == "" && profile == "" {
+		a.refuse("einvoice has no profile: the Factur-X profile its XML's guideline names, as EN 16931")
+	}
+	if a.bad != "" {
+		return nil, "", ""
+	}
+	return nil, path, profile
 }
 
 // refuse notes what is wrong with the arguments, when nothing was yet.

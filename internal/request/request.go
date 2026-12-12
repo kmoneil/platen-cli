@@ -97,6 +97,12 @@ type Options struct {
 	// PDFUA is the part of PDF/UA the PDF claims ("1"), tagged for a
 	// screen reader, sent as it was typed: the server says which parts.
 	PDFUA *string
+	// EInvoice is --einvoice FILE: an invoice's XML as software reads it
+	// (UN/CEFACT CII), sent whole as the request's einvoice, a hybrid
+	// e-invoice (Factur-X, ZUGFeRD), with Profile as its Factur-X profile.
+	// Both are sent as they were typed: the server says which profiles it
+	// takes, and that the XML is well-formed.
+	EInvoice, Profile string
 	// Edits are changes to the data for this request alone (--set,
 	// --unset, --repeat), made in the order given, after the data is read
 	// from wherever it comes: the input, Over or Data.
@@ -160,7 +166,7 @@ type Body struct {
 // order is the body's fields as they are written: the order the server
 // lists them in. A field of a whole request that is not one of these is
 // written after them, in name order, for the server to refuse by name.
-var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "pdfua", "page", "scale"}
+var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "pdfua", "einvoice", "page", "scale"}
 
 // JSON is the body as it is sent: one line, its fields in a fixed order.
 func (b *Body) JSON() []byte {
@@ -545,12 +551,37 @@ func (b *builder) flags(opt Options) error {
 	if opt.PDFUA != nil {
 		b.body.SetString("pdfua", *opt.PDFUA)
 	}
+	if opt.EInvoice != "" {
+		if err := b.einvoice(opt.EInvoice, opt.Profile); err != nil {
+			return err
+		}
+	}
 	if err := b.edits(opt.Edits); err != nil {
 		return err
 	}
 	if opt.CreatedAt != nil {
 		return b.createdAt(*opt.CreatedAt)
 	}
+	return nil
+}
+
+// einvoice reads --einvoice's XML and sets the body's einvoice: the XML
+// as a string, which JSON holds only as UTF-8, and the profile.
+func (b *builder) einvoice(name, profile string) error {
+	data, shown, err := b.read(name, "--einvoice")
+	if err != nil {
+		return err
+	}
+	if err := notUTF8(data, shown, "The e-invoice's XML is not UTF-8"); err != nil {
+		return err
+	}
+	var v bytes.Buffer
+	v.WriteString(`{"xml":`)
+	v.Write(quote(string(data)))
+	v.WriteString(`,"profile":`)
+	v.Write(quote(profile))
+	v.WriteByte('}')
+	b.body.Set("einvoice", v.Bytes())
 	return nil
 }
 

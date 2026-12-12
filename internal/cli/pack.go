@@ -36,7 +36,11 @@ var packCommand = Command{
 	Bind: func(fs *flag.FlagSet) Run {
 		compact := fs.Bool("compact", false, "print the request on one line, as it is sent")
 		in := bindInput(fs)
+		bindEInvoice(fs, in)
 		return func(_ context.Context, inv *Invocation) report.Report {
+			if why := in.einvoiceRefused(false); why != "" {
+				return inv.usagef("%s", why)
+			}
 			input, bad := oneInput(inv, "the template to pack")
 			if bad != nil {
 				return *bad

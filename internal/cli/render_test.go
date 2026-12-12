@@ -655,6 +655,9 @@ func TestRenderUsage(t *testing.T) {
 		{[]string{"a.html", "--strict=maybe"}, "", "option `--strict` does not take \"maybe\": want true or false"},
 		{[]string{"a.html", "--as", "pdf"}, "", `--as takes html, markdown or request, and was given "pdf"`},
 		{[]string{"a.html", "--locle", "fr"}, "", "unknown option `--locle`; did you mean `--locale`?"},
+		{[]string{"a.html", "--profile", "EN 16931"}, "", "--profile is the Factur-X profile of --einvoice's XML: give --einvoice FILE with it"},
+		{[]string{"a.html", "--einvoice", "i.xml"}, "", "--einvoice needs --profile, the Factur-X profile its XML's guideline names; `platen capabilities einvoice` lists them"},
+		{[]string{"a.html", "b.html", "-d", "out", "--einvoice", "i.xml", "--profile", "EN 16931"}, "", "--einvoice is one invoice's XML, and this would put it in several documents: give one INPUT, without --data DIR"},
 	}
 	for _, c := range cases {
 		s := serveRecordings(t, "render_clean")

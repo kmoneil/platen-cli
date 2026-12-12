@@ -490,3 +490,23 @@ func TestDataIsASheetOrFilesByName(t *testing.T) {
 		t.Errorf("two files whole: %+v", r)
 	}
 }
+
+// --einvoice puts the XML in the request whole, with its profile: pack
+// shows what render sends. merge has no --einvoice, since an e-invoice is
+// one invoice's PDF and the server refuses one in a merge.
+func TestAnEInvoiceGoesInTheRequestAndNotInAMerge(t *testing.T) {
+	dir := files(t, map[string]string{"a.html": "<title>Invoice</title>", "i.xml": "<rsm:CrossIndustryInvoice/>\n"})
+	r := offline(dir).run(table, "pack", "a.html", "--compact", "--einvoice", "i.xml", "--profile", "EN 16931", "--pdfa", "3b")
+	want := `{"html":"<title>Invoice</title>","pdfa":"3b","einvoice":{"xml":"<rsm:CrossIndustryInvoice/>\n","profile":"EN 16931"}}` + "\n"
+	if r.code != exitOK || r.stdout != want || r.stderr != "" {
+		t.Errorf("%+v\nwant %s", r, want)
+	}
+	r = offline(dir).run(table, "pack", "a.html", "--einvoice", "gone.xml", "--profile", "EN 16931")
+	if r.code != exitcode.File.Int() || !strings.Contains(r.stderr, "gone.xml") {
+		t.Errorf("a missing XML: %+v", r)
+	}
+	r = offline(dir).run(table, "merge", "a.html", "a.html", "-o", "b.pdf", "--einvoice", "i.xml")
+	if r.code != exitUsage || !strings.Contains(r.stderr, "unknown option `--einvoice`") {
+		t.Errorf("merge --einvoice: %+v", r)
+	}
+}

@@ -69,6 +69,7 @@ var validateCommand = Command{
 
 func bindValidate(fs *flag.FlagSet) Run {
 	in := bindInput(fs)
+	bindEInvoice(fs, in)
 	find := bindFind(fs)
 	page := bindPage(fs, true)
 	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size, and --page all is every page on one sheet")
@@ -79,6 +80,9 @@ func bindValidate(fs *flag.FlagSet) Run {
 	return func(ctx context.Context, inv *Invocation) report.Report {
 		s.data = in.dataDir(inv)
 		several := len(inv.Args) > 1 || (len(inv.Args) == 1 && s.data != "")
+		if why := in.einvoiceRefused(several); why != "" {
+			return inv.usagef("%s", why)
+		}
 		if why := findRefused(inv, *find, several); why != "" {
 			return inv.usagef("%s", why)
 		}

@@ -8,6 +8,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--einvoice FILE --profile P` on render, validate and pack, and
+  `einvoice` on the tools `render_document` and `validate_document`
+  (the XML as `xml`, or read from `path`): an e-invoice (Factur-X,
+  ZUGFeRD), the invoice's PDF as a PDF/A-3b with its XML (UN/CEFACT CII)
+  inside as `factur-x.xml`, for a buyer whose accounts read an invoice
+  as data. The XML is sent as the file holds it, and the server checks
+  only that it is well-formed. One invoice a call: not with several
+  inputs or `--data DIR`, and merge has no `--einvoice`, since the
+  server refuses one in a merge. `--pdfa` takes `3b` too, a PDF/A-3b
+  alone.
 - `--pdfua 1` on render, validate and merge, `"pdfua": "1"` in
   `platen.json`, and `pdfua` on the tools `render_document` and
   `validate_document`: a tagged PDF that claims PDF/UA-1, which a screen

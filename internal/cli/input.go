@@ -67,6 +67,9 @@ type inputOptions struct {
 	strict    optBool
 	pdfa      optString
 	pdfua     optString
+	// einvoice and profile are --einvoice and --profile, which only the
+	// commands that make one document bind (bindEInvoice).
+	einvoice, profile string
 }
 
 // bindInput declares them on a command's options.
@@ -85,9 +88,34 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	fs.Var(&o.timeZone, "time-zone", "the `zone` a time written with an offset is shown in: Europe/Berlin")
 	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
 	fs.Var(&o.strict, "strict", "make nothing, and exit 5, when the document has a warning; nothing is counted")
-	fs.Var(&o.pdfa, "pdfa", "write the PDF as PDF/A of this `level`, 2b, for a file to be archived: not with a PNG")
+	fs.Var(&o.pdfa, "pdfa", "write the PDF as PDF/A of this `level`, 2b or 3b, for a file to be archived: not with a PNG")
 	fs.Var(&o.pdfua, "pdfua", "write the PDF tagged, as PDF/UA of this `part`, 1, for a screen reader: the document needs a <title>, and should have lang on <html> and alt on its images; with --pdfa it is both; not with a PNG")
 	return o
+}
+
+// bindEInvoice declares --einvoice and --profile, on the commands that
+// make one document's request: an e-invoice is one invoice, and the server
+// refuses one in a merge.
+func bindEInvoice(fs *flag.FlagSet, o *inputOptions) {
+	fs.StringVar(&o.einvoice, "einvoice", "", "make an e-invoice (Factur-X, ZUGFeRD): the invoice's XML as software reads it (UN/CEFACT CII) in `file`, put inside the PDF, a PDF/A-3b; with --profile")
+	fs.StringVar(&o.profile, "profile", "", "the Factur-X profile --einvoice's XML is, as its guideline names it: EN 16931, BASIC and the rest (`platen capabilities einvoice`)")
+}
+
+// einvoiceRefused is why --einvoice and --profile cannot be as given, ""
+// when they can. several is whether the call makes several documents,
+// each of which would carry the one invoice's XML.
+func (o *inputOptions) einvoiceRefused(several bool) string {
+	switch {
+	case o.profile != "" && o.einvoice == "":
+		return "--profile is the Factur-X profile of --einvoice's XML: give --einvoice FILE with it"
+	case o.einvoice == "":
+		return ""
+	case o.profile == "":
+		return "--einvoice needs --profile, the Factur-X profile its XML's guideline names; `platen capabilities einvoice` lists them"
+	case several:
+		return "--einvoice is one invoice's XML, and this would put it in several documents: give one INPUT, without --data DIR"
+	}
+	return ""
 }
 
 // dataDir is --data when it names a directory, of whose files render and
@@ -121,6 +149,8 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		Strict:    o.strict.v,
 		PDFA:      o.pdfa.v,
 		PDFUA:     o.pdfua.v,
+		EInvoice:  o.einvoice,
+		Profile:   o.profile,
 	})
 	if err == nil {
 		inv.notes = append(inv.notes, body.Notes...)

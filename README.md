@@ -99,7 +99,14 @@ The sheet is letter unless the document's CSS says another: for A4, write
 
 An invoice or a statement that is to be archived can be a PDF/A-2b:
 `--pdfa 2b` on render, merge and validate, or `"pdfa": "2b"` in
-`platen.json`. It is a PDF only, never a PNG.
+`platen.json`; `3b` is a PDF/A-3b, which may carry other files. It is a
+PDF only, never a PNG.
+
+An invoice for a buyer whose accounts read it as data (ZUGFeRD in
+Germany, Factur-X in France) is an e-invoice: `platen render invoice
+--einvoice invoice.xml --profile "EN 16931"` puts the invoice's XML
+(UN/CEFACT CII) inside the PDF, a PDF/A-3b. The XML is checked for being
+well-formed and nothing more: what it says is yours to make right.
 
 A PDF a screen reader can follow is tagged: `--pdfua 1`, or `"pdfua":
 "1"` in `platen.json`, claims PDF/UA-1, with the headings, paragraphs,

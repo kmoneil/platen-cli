@@ -80,11 +80,15 @@ func bindRender(fs *flag.FlagSet) Run {
 	fs.BoolVar(&s.partial, "partial", false, "with several inputs and fewer documents left today than there are to make, make the first ones; without it, none")
 	fs.BoolVar(&s.changed, "changed", false, "pass by an input whose document is newer than every file it is made from")
 	in := bindInput(fs)
+	bindEInvoice(fs, in)
 	find := bindFind(fs)
 	page := bindPage(fs, false)
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
 		s.data = in.dataDir(inv)
+		if why := in.einvoiceRefused(len(inv.Args) > 1 || s.data != ""); why != "" {
+			return inv.usagef("%s", why)
+		}
 		several := len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.dir != "" || s.changed || s.data != ""))
 		if why := findRefused(inv, *find, several); why != "" {
 			return inv.usagef("%s", why)
