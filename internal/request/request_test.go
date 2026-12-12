@@ -299,8 +299,8 @@ func TestPlatenJSONTakesOnlyWhatItKnows(t *testing.T) {
 		code   string
 		detail string
 	}{
-		{`{"time_zon": "Europe/Zurich"}`, report.CodeMalformedInput, "t/platen.json: `time_zon` is not a key of platen.json; did you mean `time_zone`?; its keys are locale, time_zone, document, strict, pdfa, files, shared and test"},
-		{`{"html": "<p>"}`, report.CodeMalformedInput, "t/platen.json: `html` is not a key of platen.json; its keys are locale, time_zone, document, strict, pdfa, files, shared and test"},
+		{`{"time_zon": "Europe/Zurich"}`, report.CodeMalformedInput, "t/platen.json: `time_zon` is not a key of platen.json; did you mean `time_zone`?; its keys are locale, time_zone, document, strict, pdfa, pdfua, files, shared and test"},
+		{`{"html": "<p>"}`, report.CodeMalformedInput, "t/platen.json: `html` is not a key of platen.json; its keys are locale, time_zone, document, strict, pdfa, pdfua, files, shared and test"},
 		{`{"locale": 7}`, report.CodeMalformedInput, "t/platen.json: `locale` is a string"},
 		{`{"time_zone": null}`, report.CodeMalformedInput, "t/platen.json: `time_zone` is a string"},
 		{`{"document": "2026"}`, report.CodeMalformedInput, "t/platen.json: `document` is an object"},
@@ -676,7 +676,7 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 		"t/template.html": "<p>{{ a }}</p>",
 		"t/style.css":     "p{}",
 		"t/data.json":     `{"a": 1}`,
-		"t/platen.json":   `{"locale": "en-GB", "time_zone": "Europe/London", "strict": true, "pdfa": "2b", "document": {"created_at": "2026-01-01T00:00:00Z"}}`,
+		"t/platen.json":   `{"locale": "en-GB", "time_zone": "Europe/London", "strict": true, "pdfa": "2b", "pdfua": "1", "document": {"created_at": "2026-01-01T00:00:00Z"}}`,
 		"t/logo.png":      "old",
 		"march.json":      `{"a": 3}`,
 		"print.css":       "p{color:red}",
@@ -686,11 +686,11 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 	opt := Options{
 		Data: "march.json", CSS: "print.css", Files: []string{"logo.png=new/logo.png"},
 		Locale: strp("fr"), TimeZone: strp("Europe/Paris"), CreatedAt: strp("2026-03-01T00:00:00Z"), Strict: boolp(false),
-		PDFA: strp("2u"),
+		PDFA: strp("2u"), PDFUA: strp("1u"),
 	}
 	body := mustBuild(t, root, "", "t", opt)
 	want := `{"html":"<p>{{ a }}</p>","css":"p{color:red}","data":{"a": 3},"locale":"fr","time_zone":"Europe/Paris",` +
-		`"files":[{"name":"logo.png","data":"` + b64("new") + `"}],"strict":false,"document":{"created_at":"2026-03-01T00:00:00Z"},"pdfa":"2u"}`
+		`"files":[{"name":"logo.png","data":"` + b64("new") + `"}],"strict":false,"document":{"created_at":"2026-03-01T00:00:00Z"},"pdfa":"2u","pdfua":"1u"}`
 	want = strings.Replace(want, `{"a": 3}`, `{"a":3}`, 1)
 	if got := string(body.JSON()); got != want {
 		t.Errorf("over a directory:\n got %s\nwant %s", got, want)
@@ -704,7 +704,7 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 	body = mustBuild(t, root, "", "r.json", opt)
 	want = `{"html":"<p>","css":"p{color:red}","data":{"a":3},"locale":"fr","time_zone":"Europe/Paris",` +
 		`"files":[{"name":"logo.png","data":"` + b64("new") + `"},{"name":"seal.svg","data":"PHN2Zy8+"}],` +
-		`"strict":false,"document":{"created_at":"2026-03-01T00:00:00Z","title":"kept"},"pdfa":"2u"}`
+		`"strict":false,"document":{"created_at":"2026-03-01T00:00:00Z","title":"kept"},"pdfa":"2u","pdfua":"1u"}`
 	if got := string(body.JSON()); got != want {
 		t.Errorf("over a request:\n got %s\nwant %s", got, want)
 	}
@@ -719,7 +719,7 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 	}
 	// And one flag alone changes one thing.
 	body = mustBuild(t, root, "", "t", Options{Data: "march.json"})
-	if got := string(body.JSON()); !strings.Contains(got, `"data":{"a":3},"locale":"en-GB"`) || !strings.Contains(got, b64("old")) || !strings.HasSuffix(got, `,"pdfa":"2b"}`) {
+	if got := string(body.JSON()); !strings.Contains(got, `"data":{"a":3},"locale":"en-GB"`) || !strings.Contains(got, b64("old")) || !strings.HasSuffix(got, `,"pdfa":"2b","pdfua":"1"}`) {
 		t.Errorf("--data alone: %s", got)
 	}
 }

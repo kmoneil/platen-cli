@@ -239,6 +239,13 @@ The options that go over any input and replace that part of it:
 - `--pdfa 2b`: a PDF/A-2b, for a file to be kept: an invoice or a
   statement that is archived. Not with a PNG; or `"pdfa": "2b"` in
   `platen.json`.
+- `--pdfua 1`: a tagged PDF, claiming PDF/UA-1, that a screen reader
+  follows: its headings, paragraphs, lists, tables and links in the
+  HTML's order. The document needs a `<title>` (without one it is
+  refused), and should have `lang` on `<html>`, `alt` on each image and
+  its headings in order; a chart from `chart` has no alternative text
+  yet. With `--pdfa` the file is both. Not with a PNG; or `"pdfua": "1"`
+  in `platen.json`.
 
 The PDF's properties come from the document: its title from `<title>`,
 its author from `<meta name="author">`, its subject and keywords from
@@ -397,7 +404,8 @@ A template directory is how a template is kept and edited:
       template.html    the document; a Liquid template when there is data
       style.css        a style sheet, optional, linked or not
       data.json        the data, a JSON object, optional
-      platen.json      locale, time_zone, document, strict, pdfa, files, shared
+      platen.json      locale, time_zone, document, strict, pdfa, pdfua, files,
+                       shared
       logo.png         any other file is sent, and loaded by this name
       fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
 

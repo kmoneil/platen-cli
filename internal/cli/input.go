@@ -22,9 +22,9 @@ const inputHelp = "INPUT is one of four things, and what it is decides how it is
 	"  a directory    a template directory: template.html, and beside it\n" +
 	"                 style.css (the css), data.json (the data, which makes\n" +
 	"                 template.html a Liquid template), platen.json (locale,\n" +
-	"                 time_zone, document, strict, pdfa, files, shared) and\n" +
-	"                 every other file, which the document loads by its path\n" +
-	"                 from the directory\n" +
+	"                 time_zone, document, strict, pdfa, pdfua, files, shared)\n" +
+	"                 and every other file, which the document loads by its\n" +
+	"                 path from the directory\n" +
 	"  a .json file   a whole request, as the API takes it; - reads one from stdin\n" +
 	"  a .md file     Markdown, drawn as it is written in a built-in style sheet:\n" +
 	"                 --theme report (the default), letter or brief. Lines of\n" +
@@ -66,6 +66,7 @@ type inputOptions struct {
 	createdAt optString
 	strict    optBool
 	pdfa      optString
+	pdfua     optString
 }
 
 // bindInput declares them on a command's options.
@@ -85,6 +86,7 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
 	fs.Var(&o.strict, "strict", "make nothing, and exit 5, when the document has a warning; nothing is counted")
 	fs.Var(&o.pdfa, "pdfa", "write the PDF as PDF/A of this `level`, 2b, for a file to be archived: not with a PNG")
+	fs.Var(&o.pdfua, "pdfua", "write the PDF tagged, as PDF/UA of this `part`, 1, for a screen reader: the document needs a <title>, and should have lang on <html> and alt on its images; with --pdfa it is both; not with a PNG")
 	return o
 }
 
@@ -118,6 +120,7 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		CreatedAt: o.createdAt.v,
 		Strict:    o.strict.v,
 		PDFA:      o.pdfa.v,
+		PDFUA:     o.pdfua.v,
 	})
 	if err == nil {
 		inv.notes = append(inv.notes, body.Notes...)

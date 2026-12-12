@@ -8,6 +8,14 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--pdfua 1` on render, validate and merge, `"pdfua": "1"` in
+  `platen.json`, and `pdfua` on the tools `render_document` and
+  `validate_document`: a tagged PDF that claims PDF/UA-1, which a screen
+  reader follows by its headings, paragraphs, lists, tables and links in
+  the HTML's order. The document needs a `<title>`, without which the
+  server refuses it. With `--pdfa` the file is both. In trials, an agent
+  with an archive's accessibility rules to meet found no way to ask for
+  tags.
 - `--data` takes a sheet: `--data sales.csv` (or `.tsv`) is the data's
   `rows`, each row an object of the header's names in their order. A
   column is numbers when every cell in it that is not empty is a plain

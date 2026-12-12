@@ -130,10 +130,12 @@ const (
 
 	renderArgs = `"output": {"type": "string", "description": "The file to write, on this machine: .pdf, or .png for one page as a picture. A file already there is replaced."},
 	"pdfa": {"type": "string", "enum": ["2b"], "description": "2b to write the PDF as PDF/A-2b, for a file to be archived: its metadata as XMP, an sRGB colour profile and an identifier from its bytes. Not with png."},
+	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to write a tagged PDF that claims PDF/UA-1, for a screen reader: headings, paragraphs, lists, tables and links as a structure in the HTML's order. The document needs a title element, and should have lang on html and alt on images. With pdfa the file is both. Not with png."},
 	"page": {"type": "integer", "description": "For a .png, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "For a .png, its pixels to a CSS pixel: 1, which is 96 dpi, without it; 0.25 is a thumbnail."}`
 
 	validateArgs = `"pdfa": {"type": "string", "enum": ["2b"], "description": "2b to check the PDF as render_document writes it with pdfa, a PDF/A-2b: its size and sha256 are that file's. Not with draft."},
+	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to check the PDF as render_document writes it with pdfua, tagged as PDF/UA-1: a document with no title element is refused, as it would be there. Not with draft."},
 	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."}`
@@ -265,7 +267,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	if scale != nil {
 		body.Set("scale", []byte(strconv.FormatFloat(*scale, 'g', -1, 64)))
 	}
-	a.setPDFA(body, pdfa)
+	a.setStandards(body, pdfa, a.text("pdfua"))
 	out, v := verdict(ctx, t.inv, t.c, input, body)
 	if v == nil {
 		return t.failed(tool, out)
@@ -344,7 +346,7 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 		return mcp.Failed(fmt.Sprintf("%s: the document would be written over its own input, %s: name another output", tool, *output))
 	}
 	(&pageOptions{page: optPage{v: page}, scale: optFloat{v: scale}}).apply(body, dest.format)
-	a.setPDFA(body, pdfa)
+	a.setStandards(body, pdfa, a.text("pdfua"))
 	out := render(ctx, t.inv, t.c, input, body, dest)
 	if out.Error != nil {
 		return t.failed(tool, out)
@@ -356,23 +358,33 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out, pdfKind(body)) + said(out))}}
 }
 
-// setPDFA puts the call's pdfa in body, as it was written, when it
-// gave one: the server says which levels it writes.
-func (a *toolArgs) setPDFA(body *request.Body, pdfa *string) {
+// setStandards puts the call's pdfa and pdfua in body, as they were
+// written, when it gave them: the server says which levels and parts it
+// writes.
+func (a *toolArgs) setStandards(body *request.Body, pdfa, pdfua *string) {
 	if pdfa != nil {
 		body.Set("pdfa", a.fields["pdfa"])
 	}
+	if pdfua != nil {
+		body.Set("pdfua", a.fields["pdfua"])
+	}
 }
 
-// pdfKind is what a PDF made from body is called in an answer: PDF/A-2b
-// when the request asks for that level, as the site's own render_document
-// says it, and PDF otherwise.
+// pdfKind is what a PDF made from body is called in an answer: the
+// standards the request asks it to claim, PDF/A-2b and PDF/UA-1, as the
+// site's own render_document names them, and PDF when none.
 func pdfKind(body *request.Body) string {
-	var level string
-	if raw, ok := body.Field("pdfa"); ok && json.Unmarshal(raw, &level) == nil && level != "" {
-		return "PDF/A-" + level
+	var kinds []string
+	for _, std := range []struct{ field, name string }{{"pdfa", "PDF/A-"}, {"pdfua", "PDF/UA-"}} {
+		var v string
+		if raw, ok := body.Field(std.field); ok && json.Unmarshal(raw, &v) == nil && v != "" {
+			kinds = append(kinds, std.name+v)
+		}
 	}
-	return "PDF"
+	if len(kinds) == 0 {
+		return "PDF"
+	}
+	return strings.Join(kinds, " and ")
 }
 
 // written is the lines that say what render_document wrote: where, as a

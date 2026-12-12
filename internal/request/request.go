@@ -94,6 +94,9 @@ type Options struct {
 	// PDFA is the level of PDF/A to write the PDF as ("2b"), sent as it
 	// was typed: the server says which levels it writes.
 	PDFA *string
+	// PDFUA is the part of PDF/UA the PDF claims ("1"), tagged for a
+	// screen reader, sent as it was typed: the server says which parts.
+	PDFUA *string
 	// Edits are changes to the data for this request alone (--set,
 	// --unset, --repeat), made in the order given, after the data is read
 	// from wherever it comes: the input, Over or Data.
@@ -157,7 +160,7 @@ type Body struct {
 // order is the body's fields as they are written: the order the server
 // lists them in. A field of a whole request that is not one of these is
 // written after them, in name order, for the server to refuse by name.
-var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "page", "scale"}
+var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "pdfua", "page", "scale"}
 
 // JSON is the body as it is sent: one line, its fields in a fixed order.
 func (b *Body) JSON() []byte {
@@ -538,6 +541,9 @@ func (b *builder) flags(opt Options) error {
 	}
 	if opt.PDFA != nil {
 		b.body.SetString("pdfa", *opt.PDFA)
+	}
+	if opt.PDFUA != nil {
+		b.body.SetString("pdfua", *opt.PDFUA)
 	}
 	if err := b.edits(opt.Edits); err != nil {
 		return err
