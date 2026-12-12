@@ -514,7 +514,10 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   written with an offset or `Z`; a bare date stays as written.
   A due date is `{{ invoice.date | add_days: 30 | date: format: "long" }}`
   (`add_months` for months): seconds added to `date: "%s"` are a day
-  off across a change of the clock.
+  off across a change of the clock. `{{ address.country | country_name }}`
+  writes a country's name from its two-letter code in the locale (`DE`
+  is Germany in `en`, Deutschland in `de`): keep the code in the data,
+  not a name for each language.
 - `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
   `{{ report.sales | chart: width: 640, height: 360 }}` draws a chart

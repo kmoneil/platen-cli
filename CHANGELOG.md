@@ -123,6 +123,14 @@ notes, and will not publish a version without one (RELEASING.md).
   a trial who asked for 2 or 4 to read small print took it for what they
   had asked.
 
+### Changed on the server
+
+- A filter, `country_name`: `{{ address.country | country_name }}`
+  writes a country's name from its two-letter code in the request's
+  locale (`DE` is Germany in `en`, Deutschland in `de`). In trials,
+  agents making an invoice in several languages put the name in the
+  data once for each. `platen skill template` says it.
+
 ## [0.1.4] - 2026-12-10
 
 ### Added
