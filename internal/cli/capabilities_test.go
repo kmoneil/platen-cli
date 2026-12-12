@@ -338,6 +338,12 @@ func TestCapabilitiesFindsAWord(t *testing.T) {
 		!strings.Contains(r.stdout, "  css.kinds property.verified  unicode-bidi\n") {
 		t.Errorf("%+v", r)
 	}
+	// A PDF's outline is its bookmarks, which CSS names bookmark-*: the
+	// word finds CSS's own outline and them.
+	r = at(s).run(table, "capabilities", "--find", "outline")
+	if r.code != exitOK || !strings.Contains(r.stdout, "  outline-color\n") || !strings.Contains(r.stdout, "  bookmark-level\n") {
+		t.Errorf("%+v", r)
+	}
 	// A section named is where to look.
 	r = at(s).run(table, "capabilities", "template", "--find", "money")
 	if r.code != exitOK || !strings.Contains(r.stdout, "  template.filter_guide money\n") {

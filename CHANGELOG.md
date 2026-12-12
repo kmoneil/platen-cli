@@ -164,6 +164,13 @@ notes, and will not publish a version without one (RELEASING.md).
   trials read that as drawn the way a browser draws them.
 - The paid plan takes a body of 32 MB, where it was 8, and a key no
   count holds says so.
+- Every PDF has an outline, the bookmarks a reader shows beside the
+  pages, of the document's headings, each under the nearest higher one;
+  `bookmark-level`, `bookmark-label` and `bookmark-state` change it.
+  `platen skill render` says so, and `platen capabilities --find
+  outline` (or `bookmarks`) finds the `bookmark-` properties beside CSS's
+  own `outline`. In trials, an agent asked for bookmarks wrote them into
+  the PDF by hand.
 - An `@page` rule's `bleed` and `marks: crop cross` are drawn: the sheet
   is the page and its bleed, with crop marks and registration crosses
   outside, and the PDF has a TrimBox and a BleedBox for a press.

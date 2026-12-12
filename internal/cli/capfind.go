@@ -28,6 +28,8 @@ var otherWords = map[string][]string{
 	"footer":            {"running(", "string-set", "@page"},
 	"page number":       {"counter("},
 	"page numbers":      {"counter("},
+	"outline":           {"bookmark-"},
+	"bookmarks":         {"bookmark-"},
 	"toc":               {"target-counter", "leader("},
 	"table of contents": {"target-counter", "leader("},
 	"landscape":         {"orientation", "@page size"},

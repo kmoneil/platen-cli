@@ -164,8 +164,8 @@ input. `platen help COMMAND` lists a command's options.
 Each has a part of this guide, to read before going beyond the calls
 above:
 
-- `platen skill render`: outputs, pictures, the PDF's title and
-  language and what it lacks, the same bytes twice.
+- `platen skill render`: outputs, pictures, the PDF's title, language
+  and outline and what it lacks, the same bytes twice.
 - `platen skill validate`: the verdict, and what its exit means.
 - `platen skill examples`: the starters and the print-CSS examples.
 - `platen skill pack`: the template directory's layout, pack and unpack.
@@ -259,6 +259,14 @@ its author from `<meta name="author">`, its subject and keywords from
 `<meta name="description">` and `<meta name="keywords">`, and its
 language, which a screen reader goes by, from `<html lang>`
 (`--locale` does not set it).
+
+Its outline, the bookmarks a reader shows beside the pages, is the
+document's headings: each `h1` to `h6` goes to its place, under the
+nearest higher heading before it. Nothing asks for it, so for an
+outline write headings. CSS changes it: `bookmark-level: none` leaves
+an element out, `bookmark-level: 2` puts any element in at that level,
+`bookmark-label: "Notes"` gives an entry its words, and
+`bookmark-state: closed` folds the entries under one.
 
 What a PDF from platen does not have yet is the server's to say:
 `platen capabilities lacks` lists it, a line each, and a line goes when
