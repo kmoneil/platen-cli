@@ -341,9 +341,11 @@ claude mcp add --transport http platen https://pdf.littleguy.dev/mcp
 Its tools have the same names, arguments and answers, but no `path`,
 `output` or `directory`, since it sees no files of the agent's machine:
 a document goes whole, as `html` and `files` with their bytes, and
-`render_document` answers with the PDF itself. Nor has it `topic` yet. Add that one for an agent
-with no files of its own, or nothing it may install; add `platen mcp`
-where the template is files on the agent's machine.
+`render_document` answers with the PDF itself. Its `topic` gives the
+same parts of the reference, from the site's guide, all but
+`directory`. Add that one for an agent with no files of its own, or
+nothing it may install; add `platen mcp` where the template is files on
+the agent's machine.
 
 ## Exit status
 
