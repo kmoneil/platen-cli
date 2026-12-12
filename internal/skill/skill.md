@@ -597,6 +597,14 @@ not cover it. Each item has an example:
   and `.wide { page: wide }` give some content a sheet of its own, on
   its side, between upright ones.
 
+For a printer: `@page { size: A5; bleed: 3mm; marks: crop cross }`
+makes the sheet larger than the page by the bleed on every side, so a
+background on `@page` or on a fixed box runs past the edge to be cut
+back, and draws crop marks at the corners and registration crosses at
+the sides, outside the bleed. The PDF says where the page is and where
+the bleed ends (its TrimBox and BleedBox), as a press reads them, and
+validate still names the page (`A5`).
+
 A field in a margin box works: `@top-center { content:
 "{{ customer.name }}" }` inside a `<style>` element is escaped for a
 CSS string. `platen capabilities css` says how much of CSS the server

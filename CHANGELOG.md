@@ -164,6 +164,12 @@ notes, and will not publish a version without one (RELEASING.md).
   trials read that as drawn the way a browser draws them.
 - The paid plan takes a body of 32 MB, where it was 8, and a key no
   count holds says so.
+- An `@page` rule's `bleed` and `marks: crop cross` are drawn: the sheet
+  is the page and its bleed, with crop marks and registration crosses
+  outside, and the PDF has a TrimBox and a BleedBox for a press.
+  `platen skill print` shows the rule. In trials, an agent making a
+  flyer for a printer built on a guess and read the PDF's bytes to
+  learn whether they were drawn.
 
 ## [0.1.4] - 2026-12-10
 
