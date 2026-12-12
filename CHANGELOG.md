@@ -8,6 +8,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--forms` on render, validate and merge, `"forms": true` in
+  `platen.json`, and `forms` on the tools `render_document` and
+  `validate_document`: a PDF whose form controls are fields a reader
+  fills in and saves, each `<input>`, `<textarea>`, checkbox, radio
+  group and `<select>` named by its `name` and holding its value. Not
+  with a PNG or a draft. `platen examples form` is one, in a new group
+  of examples, `pdf`.
+- The examples built into platen, for use with no network, are the
+  server's 23 of today: `form`, `diagram`, and the `proposal`,
+  `plain-letter` and `price-list` starters are new.
 - `platen merge INPUT --rows FILE`: one template drawn once for each
   row of a JSON array of objects or of a sheet (`.csv`, `.tsv`, typed
   as `--data` types one), each row the document's data, as one PDF.
@@ -88,6 +98,9 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- `render_document` names the file it wrote as the site's own tool
+  does: `a PDF/A-2b of 3 pages, tagged as PDF/UA-1, with fields to fill
+  in, on A4`, where it said `a PDF/A-2b and PDF/UA-1 of 3 pages`.
 - `validate --draft` writes the draft of a document past the plan's
   pages, which is not valid (`too_many_pages`) and has its draft all
   the same, up to the first page past them: `--page 6` under a plan of

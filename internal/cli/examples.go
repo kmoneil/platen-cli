@@ -26,13 +26,14 @@ var examplesCommand = Command{
 		"    platen examples invoice > invoice.json\n" +
 		"    platen examples invoice | platen render - -o invoice.pdf\n" +
 		"\n" +
-		"There are three groups. A starter is a whole document of a kind, a\n" +
+		"There are four groups. A starter is a whole document of a kind, a\n" +
 		"template and its data: invoice, receipt, statement. A template example\n" +
 		"is a small document that shows the template language at work:\n" +
-		"invoice-de, codes. A print example is a small document that shows one\n" +
-		"thing CSS for print does, which browsers never had: page-numbers,\n" +
-		"running-header, footnotes. Each name is one example's, whatever its\n" +
-		"group.\n" +
+		"invoice-de, codes. A pdf example shows what a PDF holds besides its\n" +
+		"pages: form, whose fields a reader fills in. A print example is a\n" +
+		"small document that shows one thing CSS for print does, which\n" +
+		"browsers never had: page-numbers, running-header, footnotes. Each name\n" +
+		"is one example's, whatever its group.\n" +
 		"\n" +
 		"The list and each request are the server's, kept in the user's cache\n" +
 		"directory for as long as it says (an hour), and asking for them counts\n" +

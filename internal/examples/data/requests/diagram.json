@@ -1,0 +1,11 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>{{ brief.title }}</title>\n<style>\n@page { size: A4; margin: 18mm }\nbody { font: 10.5pt/1.45 sans-serif }\nh1 { font-size: 17pt; margin: 0 0 2mm }\nh2 { font-size: 12pt; margin: 8mm 0 3mm; break-after: avoid }\np { margin: 0 0 3mm }\nfigure { margin: 0; break-inside: avoid }\nsvg.mermaid { display: block; margin: 0 auto }\n</style>\n<h1>{{ brief.title }}</h1>\n<p>{{ brief.summary }}</p>\n<h2>How an order moves</h2>\n{% capture flow %}flowchart LR\n  accTitle: How an order moves from checkout to delivery\n  A[Checkout] --> B{Paid?}\n  B -->|Yes| C[Pick and pack]\n  B -->|No| D[Payment reminder]\n  D --> B\n  C --> E[Ship]\n  E --> F((Delivered)){% endcapture %}\n<figure>{{ flow | mermaid }}</figure>\n<h2>Who asks whom</h2>\n<figure>{{ brief.calls | mermaid: width: 440 }}</figure>\n",
+  "data": {
+    "brief": {
+      "title": "Order handling",
+      "summary": "What happens between the checkout and the door. The first diagram is written in the template, the second comes in the data: both are drawn as vector in the PDF.",
+      "calls": "sequenceDiagram\n  accTitle: The shop, the warehouse and the carrier\n  participant W as Warehouse\n  participant S as Shop\n  participant C as Carrier\n  S->>W: Order 4821, two items\n  W-->>S: Packed, 1.2 kg\n  S->>C: Collect from the warehouse\n  C-->>S: Tracking number\n  Note over W,C: The customer is mailed the tracking number"
+    }
+  },
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

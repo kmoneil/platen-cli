@@ -1,0 +1,40 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>{{ letter.subject }}</title>\n<style>\n/* A plain letter on US Letter, an inch in at the sides and foot: a\n   letterhead, the date, who it is to, a subject, the letter and a\n   sign-off. For one that goes in a window envelope, see the letter\n   starter (DIN 5008). */\n@page { size: letter; margin: 0.8in 1in 1in }\nhtml { font: 10.5pt/1.55 Inter, sans-serif; color: #1f2937 }\nbody { margin: 0 }\na { color: inherit; text-decoration: none }\n\n.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24pt; padding-bottom: 10pt; border-bottom: 1.5pt solid #3f6212 }\n.head h1 { margin: 0; font-size: 15pt; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; color: #3f6212 }\n.head address { font-style: normal; font-size: 8.5pt; line-height: 1.5; text-align: right; color: #4b5563 }\n\n.date { margin: 30pt 0 0 }\n.to { margin: 16pt 0 0; font-style: normal }\n.re { margin: 20pt 0 14pt; font-weight: 600 }\np { margin: 0 0 9pt }\nul { margin: 0 0 9pt; padding-left: 0; list-style: none }\nli { display: flex; gap: 12pt; padding: 4pt 0; border-top: 0.5pt solid #e5e7eb }\nli:last-child { border-bottom: 0.5pt solid #e5e7eb }\nli .when { flex: none; width: 128pt; font-weight: 600 }\n\n.sign { margin-top: 18pt; break-inside: avoid }\n.sign .name { margin: 34pt 0 0; font-weight: 600 }\n.sign .role { margin: 0; color: #4b5563 }\n.ps { margin-top: 20pt; font-size: 9.5pt; color: #4b5563 }\n</style>\n\n{%- assign due = letter.date | add_days: letter.pay_within_days -%}\n\n<header class=\"head\">\n  <h1>{{ from.name }}</h1>\n  <address>\n    {{ from.street }}<br>\n    {{ from.town }}<br>\n    <a href=\"mailto:{{ from.email }}\">{{ from.email }}</a><br>\n    <a href=\"https://{{ from.site }}\">{{ from.site }}</a> &middot; {{ from.phone }}\n  </address>\n</header>\n\n<p class=\"date\">{{ letter.date | date: format: \"long\" }}</p>\n\n<address class=\"to\">\n  {{ to.name }}<br>\n  {{ to.street }}<br>\n  {{ to.town }}\n</address>\n\n<p class=\"re\">Re: {{ letter.subject }}</p>\n\n<p>Dear {{ to.first_name | default: \"gardener\" }},</p>\n\n<p>{% if to.returning %}Thank you for gardening with us again.{% else %}Welcome to the garden.{% endif %} Your plot for the season is <b>{{ to.plot }}</b>, {{ to.plot_size }}, and the water is turned on from opening day until the first frost.</p>\n\n<p>The season's dues are {{ dues | money: currency }}. Please pay them by {{ due | date: format: \"long\" }}, by check to {{ from.name }} or at <a href=\"https://{{ from.site }}/dues\">{{ from.site }}/dues</a>. A plot that is not paid for by then goes to the next name on the waiting list.</p>\n\n<p>Each plot holder is asked to come to {{ workdays_asked }} of this year's workdays:</p>\n\n<ul>\n  {%- for day in workdays %}\n  <li><span class=\"when\">{{ day.date | date: \"%A, %B %-d\" }}</span><span>{{ day.what }}</span></li>\n  {%- endfor %}\n</ul>\n\n<p>If you cannot keep your plot this year, a reply to this letter is all it takes, and we will offer it on.</p>\n\n<div class=\"sign\">\n  <p>With thanks,</p>\n  <p class=\"name\">{{ signer.name }}</p>\n  <p class=\"role\">{{ signer.role }}, {{ from.name }}</p>\n</div>\n\n{%- if postscript %}\n<p class=\"ps\">P.S. {{ postscript }}</p>\n{%- endif %}\n",
+  "data": {
+    "from": {
+      "name": "Alder Falls Community Garden",
+      "street": "212 Orchard Lane",
+      "town": "Alder Falls, VT 05761",
+      "email": "hello@alderfallsgarden.example",
+      "site": "alderfallsgarden.example",
+      "phone": "(802) 555-0148"
+    },
+    "letter": {
+      "date": "2027-02-15",
+      "subject": "Your plot for the 2027 season",
+      "pay_within_days": 30
+    },
+    "to": {
+      "first_name": "Rosa",
+      "name": "Rosa Delgado",
+      "street": "48 Birch Street, Apt. 2",
+      "town": "Alder Falls, VT 05761",
+      "plot": "B-14",
+      "plot_size": "10 by 20 feet",
+      "returning": true
+    },
+    "dues": 45,
+    "currency": "USD",
+    "workdays": [
+      { "date": "2027-04-10", "what": "Opening day: the beds turned and the paths mulched" },
+      { "date": "2027-05-22", "what": "Planting the shared herb beds by the shed" },
+      { "date": "2027-08-14", "what": "Midsummer weeding, with a potluck after" },
+      { "date": "2027-10-23", "what": "Closing day: the beds put to bed for the winter" }
+    ],
+    "workdays_asked": "two",
+    "signer": { "name": "Daniel Okafor", "role": "Garden Coordinator" },
+    "postscript": "The tool shed has a new lock; ask for its code at the table on opening day."
+  },
+  "locale": "en",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

@@ -255,6 +255,10 @@ The options that go over any input and replace that part of it:
   its headings in order; a chart from `chart` has no alternative text
   yet. With `--pdfa` the file is both. Not with a PNG; or `"pdfua": "1"`
   in `platen.json`.
+- `--forms`: each `<input>`, `<textarea>`, checkbox, radio group and
+  `<select>` is a field a reader fills in and saves, named by its
+  `name`, holding its value; give each a `<label>`. Not with a PNG or a
+  draft; or `"forms": true` in `platen.json` (`platen examples form`).
 - `--einvoice invoice.xml --profile "EN 16931"`: an e-invoice, for a
   buyer whose accounts read an invoice as data (ZUGFeRD in Germany,
   Factur-X in France): the invoice's XML (UN/CEFACT CII) goes inside the
@@ -269,20 +273,16 @@ its author from `<meta name="author">`, its subject and keywords from
 language, which a screen reader goes by, from `<html lang>`
 (`--locale` does not set it).
 
-Its outline, the bookmarks a reader shows beside the pages, is the
-document's headings: each `h1` to `h6` goes to its place, under the
-nearest higher heading before it. Nothing asks for it, so for an
-outline write headings. CSS changes it: `bookmark-level: none` leaves
-an element out, `bookmark-level: 2` puts any element in at that level,
-`bookmark-label: "Notes"` gives an entry its words, and
+Its outline, the bookmarks beside the pages, is its headings, each
+under the nearest higher one: write headings for one. CSS changes it:
+`bookmark-level: none` leaves an element out, `bookmark-level: 2` puts
+any in, `bookmark-label: "Notes"` gives an entry its words, and
 `bookmark-state: closed` folds the entries under one.
 
-What a PDF from platen does not have yet is the server's to say:
-`platen capabilities lacks` lists it, a line each, and a line goes when
-the server makes it. Read it before promising a file that someone
-else's rules are for (a form to fill in, a printer's CMYK, a signed or
-locked PDF): no option or CSS adds what it lists, and taking the PDF
-apart to find out costs more.
+What a PDF lacks yet, `platen capabilities lacks` lists, a line each;
+a line goes when the server makes it. Read it before promising a file
+someone else's rules are for (a printer's CMYK, a signed or locked
+PDF): no option or CSS adds what it lists.
 
 Several inputs make a document each, named after its input, in the
 working directory or in `-d DIR`: `platen render invoices/*/ -d out`.
@@ -410,16 +410,23 @@ for one document.
 
 `platen examples` lists them: the name, the group, the pages it draws,
 and what it shows. The list is the server's, so an example it adds is
-there with no new platen. There are three groups, and each name is one
+there with no new platen. There are four groups, and each name is one
 example's, whatever its group.
 
 - A starter is a whole document of a kind, a template and its data:
   `invoice`, `receipt`, `statement`, `certificate`, `ticket`, `label`,
-  `contract`, `report`, `letter` (A4, for a window envelope).
+  `contract`, `report`, `letter` (A4, for a window envelope),
+  `plain-letter` (one page of US Letter, to print or email, with no
+  window), `proposal` (a cover, a contents page that finds each
+  section's page, a page to sign) and `price-list` (dotted leaders to
+  each price, a barcode a line, an index by page at the back).
 - A template example is a small document that shows the template
   language at work: `invoice-de`, amounts written for a German reader
-  because the request says `de`, and `codes`, a QR code, a barcode and
-  a chart, each drawn by a filter.
+  because the request says `de`; `codes`, a QR code, a barcode and a
+  chart, each drawn by a filter; and `diagram`, a diagram from Mermaid
+  text, `{{ text | mermaid }}`.
+- A pdf example shows what a PDF holds besides its pages: `form`, a
+  form whose inputs are fields a reader fills in and saves (`--forms`).
 - A print example is a small document that shows one thing CSS for
   print does: `page-numbers`, `running-header`, `first-page`,
   `page-breaks`, `table-header`, `footnotes`, `named-page`.
@@ -449,8 +456,8 @@ A template directory is how a template is kept and edited:
       template.html    the document; a Liquid template when there is data
       style.css        a style sheet, optional, linked or not
       data.json        the data, a JSON object, optional
-      platen.json      locale, time_zone, document, strict, pdfa, pdfua, files,
-                       shared
+      platen.json      locale, time_zone, document, strict, pdfa, pdfua, forms,
+                       files, shared
       logo.png         any other file is sent, and loaded by this name
       fonts/brand.woff2    and by its path: url("fonts/brand.woff2")
 

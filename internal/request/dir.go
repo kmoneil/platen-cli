@@ -321,7 +321,7 @@ func load(full, shown, name string) (File, error) {
 }
 
 // configKeys is what platen.json may hold.
-var configKeys = []string{"locale", "time_zone", "document", "strict", "pdfa", "pdfua", "files", "shared", "test"}
+var configKeys = []string{"locale", "time_zone", "document", "strict", "pdfa", "pdfua", "forms", "files", "shared", "test"}
 
 // dirConfig is what a template directory's platen.json says of its files.
 type dirConfig struct {
@@ -404,9 +404,9 @@ func (b *builder) config(data []byte, shown string) (cfg dirConfig, err error) {
 			want = '"'
 		case "document":
 			want = '{'
-		case "strict":
+		case "strict", "forms":
 			if kind != 't' && kind != 'f' {
-				return cfg, bad("`strict` is true or false")
+				return cfg, bad("`" + key + "` is true or false")
 			}
 		case "files":
 			if err := json.Unmarshal(raw, &cfg.files); err != nil || cfg.files == nil {
@@ -426,7 +426,7 @@ func (b *builder) config(data []byte, shown string) (cfg dirConfig, err error) {
 			b.body.Test = raw
 			continue
 		default:
-			return cfg, bad(fmt.Sprintf("`%s` is not a key of platen.json%s; its keys are locale, time_zone, document, strict, pdfa, pdfua, files, shared and test",
+			return cfg, bad(fmt.Sprintf("`%s` is not a key of platen.json%s; its keys are locale, time_zone, document, strict, pdfa, pdfua, forms, files, shared and test",
 				key, near.DidYouMean(near.Nearest(key, configKeys))))
 		}
 		if want != 0 && kind != want {

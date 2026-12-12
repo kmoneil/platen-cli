@@ -1,0 +1,499 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>{{ seller.name }}: {{ list.title }}, {{ list.season }}</title>\n<style>\n/* A trade price list on A4: each line a name, a leader of dots and its\n   price, under its section, with a Code 128 of its SKU to scan at the\n   counter. The section a page is in heads it, from string-set, even\n   when the page starts in the middle of one; an index at the back\n   gives each line's page by target-counter(). */\n@page {\n  size: A4;\n  margin: 22mm 18mm 20mm;\n  @top-left { content: string(section, start); font: 600 8.5pt Inter, sans-serif; color: #1c1917 }\n  @top-right { content: element(head) }\n  @bottom-left { content: element(foot) }\n  @bottom-right { content: \"Page \" counter(page) \" of \" counter(pages); font: 7.5pt Inter, sans-serif; color: #78716c }\n}\n@page :first {\n  margin-top: 18mm;\n  @top-left { content: none }\n  @top-right { content: none }\n}\nhtml { font: 9pt/1.35 Inter, sans-serif; color: #1c1917 }\nbody { margin: 0 }\n/* The lines at each page's head and foot are elements, not strings in\n   @page, so the template fills them: a stylesheet is not a template\n   when it is sent as the request's css. */\n.run { margin: 0; color: #78716c; white-space: nowrap }\n.run.head { position: running(head); font-size: 8pt }\n.run.foot { position: running(foot); font-size: 7.5pt }\na { color: inherit; text-decoration: none }\n\n.mast { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; padding-bottom: 6mm; border-bottom: 0.6mm solid #1c1917 }\n.mast .brand { margin: 0; font-size: 20pt; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1 }\n.mast .brand small { display: block; margin-top: 1.5mm; font-size: 9pt; font-weight: 400; letter-spacing: 0; color: #57534e }\n.mast .what { text-align: right }\n.mast h1 { margin: 0; font-size: 14pt; line-height: 1.2; letter-spacing: -0.01em }\n.mast .season { margin: 0.5mm 0 0; font-size: 10pt; color: #57534e }\n\n.order { display: flex; gap: 7mm; align-items: center; margin: 5mm 0 2mm; padding: 4mm 5mm; background: #f5f5f4 }\n.order .qr { flex: none }\n.order dl { flex: 1; display: grid; grid-template-columns: 26mm 1fr; gap: 1mm 4mm; margin: 0; font-size: 8.5pt }\n.order dt { color: #57534e }\n.order dd { margin: 0 }\n\nsection { margin-top: 7mm }\nh2 { margin: 0 0 0.5mm; font-size: 12pt; letter-spacing: -0.01em; string-set: section content(); break-after: avoid }\n.note { margin: 0 0 1.5mm; font-size: 8pt; color: #57534e; break-after: avoid }\n\n.item { display: flex; align-items: center; gap: 4mm; padding: 1.4mm 0; border-top: 0.2mm solid #e7e5e4; break-inside: avoid }\n.item .code { flex: none; width: 21mm }\n.item .code svg { display: block }\n.item .text { flex: 1 }\n.item .name { margin: 0; font-size: 9pt }\n/* The leader is the name's, so the price after it is text of its own;\n   only the price has tabular figures, which line its points up. */\n.item .name .n::after { content: leader(\". \") }\n.item .price { padding-left: 1.2mm; font-weight: 600; font-variant-numeric: tabular-nums }\n.item .pack { margin: 0.3mm 0 0; font-size: 7.5pt; color: #78716c }\n.item .sku { color: #44403c; font-variant-numeric: tabular-nums; letter-spacing: 0.02em }\n.new { margin: 0 1.5mm 0 1.5mm; padding: 0.1mm 1mm; border-radius: 0.6mm; background: #1c1917; color: #fff; font-size: 6.5pt; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase }\n\n.index { break-before: page; margin-top: 0 }\n.index ul { columns: 2; column-gap: 9mm; margin: 2mm 0 0; padding: 0; list-style: none; font-size: 8pt }\n.index li { padding: 0.55mm 0; break-inside: avoid }\n.index a::after { content: leader(\". \") target-counter(attr(href url), page) }\n</style>\n\n<p class=\"run head\">{{ seller.name }} &middot; {{ list.title }}, {{ list.season | downcase }}</p>\n<p class=\"run foot\">Prices in pounds before VAT, from {{ list.from | date: format: \"long\" }} until {{ list.until | date: format: \"long\" }}.</p>\n\n<header class=\"mast\">\n  <p class=\"brand\">{{ seller.name }}<small>{{ seller.line }}</small></p>\n  <div class=\"what\">\n    <h1>{{ list.title }}</h1>\n    <p class=\"season\">{{ list.season }}</p>\n  </div>\n</header>\n\n<div class=\"order\">\n  <div class=\"qr\">{{ seller.order_url | qr: size: 22, label: \"Order online\" }}</div>\n  <dl>\n    <dt>Prices</dt><dd>From {{ list.from | date: format: \"long\" }} until {{ list.until | date: format: \"long\" }}, in pounds before VAT.</dd>\n    <dt>Carriage</dt><dd>Free on an order over {{ list.carriage_free_over | money: list.currency, decimals: 0 }} before VAT, otherwise {{ list.carriage | money: list.currency }}. An order in by {{ list.cut_off }} leaves the same day.</dd>\n    <dt>To order</dt><dd>Online at <a href=\"{{ seller.order_url }}\">{{ seller.order_url | remove: \"https://\" }}</a>, by email to <a href=\"mailto:{{ seller.email }}\">{{ seller.email }}</a> or by phone on {{ seller.phone }}, with each line's SKU.</dd>\n  </dl>\n</div>\n\n{%- assign all = \"\" | split: \"\" %}\n{%- for section in sections %}\n{%- assign all = all | concat: section.items %}\n<section>\n  <h2>{{ section.name }}</h2>\n  {%- if section.note %}\n  <p class=\"note\">{{ section.note }}</p>\n  {%- endif %}\n  {%- for item in section.items %}\n  <div class=\"item\" id=\"sku-{{ item.sku }}\">\n    <div class=\"code\">{{ item.sku | barcode: \"code128\", height: 7, module: 0.25, text: false }}</div>\n    <div class=\"text\">\n      <p class=\"name\"><span class=\"n\">{{ item.name }}{% if item.new %}<span class=\"new\">New</span>{% endif %}</span><span class=\"price\">{{ item.price | money: list.currency }}</span></p>\n      <p class=\"pack\"><span class=\"sku\">{{ item.sku }}</span> &middot; {{ item.pack | capitalize }}</p>\n    </div>\n  </div>\n  {%- endfor %}\n</section>\n{%- endfor %}\n\n<section class=\"index\">\n  <h2>Index</h2>\n  <ul>\n    {%- assign by_name = all | sort_natural: \"name\" %}\n    {%- for item in by_name %}\n    <li><a href=\"#sku-{{ item.sku }}\">{{ item.name }}</a></li>\n    {%- endfor %}\n  </ul>\n</section>\n",
+  "data": {
+    "seller": {
+      "name": "Marlow & Finch",
+      "line": "Art materials for shops, schools and studios",
+      "street": "Unit 4, Tannery Yard",
+      "town": "Bristol BS2 0QR",
+      "phone": "0117 496 0732",
+      "email": "trade@marlowfinch.example",
+      "order_url": "https://marlowfinch.example/trade"
+    },
+    "list": {
+      "title": "Trade price list",
+      "season": "Spring and summer 2027",
+      "from": "2027-03-01",
+      "until": "2027-08-31",
+      "currency": "GBP",
+      "carriage_free_over": 150,
+      "carriage": 9.5,
+      "cut_off": "2 pm"
+    },
+    "sections": [
+      {
+        "name": "Watercolour",
+        "items": [
+          {
+            "sku": "101710",
+            "name": "Artists' watercolour, half pan, series 1",
+            "pack": "each",
+            "price": 3.85
+          },
+          {
+            "sku": "102427",
+            "name": "Artists' watercolour, half pan, series 2",
+            "pack": "each",
+            "price": 4.95
+          },
+          {
+            "sku": "103144",
+            "name": "Artists' watercolour, 14 ml tube, series 1",
+            "pack": "each",
+            "price": 7.4
+          },
+          {
+            "sku": "103861",
+            "name": "Artists' watercolour, 14 ml tube, series 3",
+            "pack": "each",
+            "price": 11.2
+          },
+          {
+            "sku": "104578",
+            "name": "Student watercolour, 8 ml tube",
+            "pack": "each",
+            "price": 2.1
+          },
+          {
+            "sku": "105295",
+            "name": "Travel box, 12 half pans",
+            "pack": "each",
+            "price": 38.5
+          },
+          {
+            "sku": "105922",
+            "name": "Porcelain palette, 24 wells",
+            "pack": "each",
+            "price": 14.75,
+            "new": true
+          },
+          {
+            "sku": "106639",
+            "name": "Masking fluid, 75 ml",
+            "pack": "each",
+            "price": 6.3
+          },
+          {
+            "sku": "107356",
+            "name": "Gum arabic, 75 ml",
+            "pack": "each",
+            "price": 5.9
+          },
+          {
+            "sku": "108073",
+            "name": "Granulation medium, 60 ml",
+            "pack": "each",
+            "price": 6.8,
+            "new": true
+          },
+          {
+            "sku": "108790",
+            "name": "Watercolour ground, 75 ml",
+            "pack": "each",
+            "price": 9.6
+          },
+          {
+            "sku": "109417",
+            "name": "Ox gall liquid, 75 ml",
+            "pack": "each",
+            "price": 5.4
+          }
+        ],
+        "note": "A series is a price band: every colour in it is the same price."
+      },
+      {
+        "name": "Acrylic and oil",
+        "items": [
+          {
+            "sku": "201741",
+            "name": "Heavy body acrylic, 60 ml, series A",
+            "pack": "each",
+            "price": 4.6
+          },
+          {
+            "sku": "202458",
+            "name": "Heavy body acrylic, 60 ml, series B",
+            "pack": "each",
+            "price": 6.2
+          },
+          {
+            "sku": "203175",
+            "name": "Heavy body acrylic, 200 ml, series A",
+            "pack": "each",
+            "price": 11.9
+          },
+          {
+            "sku": "203892",
+            "name": "Fluid acrylic, 30 ml",
+            "pack": "each",
+            "price": 5.1
+          },
+          {
+            "sku": "204519",
+            "name": "Acrylic gesso, 500 ml",
+            "pack": "each",
+            "price": 9.8
+          },
+          {
+            "sku": "205236",
+            "name": "Gloss medium, 250 ml",
+            "pack": "each",
+            "price": 8.4
+          },
+          {
+            "sku": "205953",
+            "name": "Matt varnish, 250 ml",
+            "pack": "each",
+            "price": 9.1
+          },
+          {
+            "sku": "206670",
+            "name": "Artists' oil colour, 37 ml, series 1",
+            "pack": "each",
+            "price": 6.75
+          },
+          {
+            "sku": "207387",
+            "name": "Artists' oil colour, 37 ml, series 4",
+            "pack": "each",
+            "price": 14.9
+          },
+          {
+            "sku": "208014",
+            "name": "Titanium white oil, 200 ml",
+            "pack": "each",
+            "price": 17.4
+          },
+          {
+            "sku": "208731",
+            "name": "Refined linseed oil, 250 ml",
+            "pack": "each",
+            "price": 7.2
+          },
+          {
+            "sku": "209448",
+            "name": "Odourless solvent, 1 litre",
+            "pack": "each",
+            "price": 12.6
+          },
+          {
+            "sku": "210165",
+            "name": "Painting knife, trowel, 25 mm",
+            "pack": "each",
+            "price": 4.85,
+            "new": true
+          }
+        ]
+      },
+      {
+        "name": "Brushes",
+        "items": [
+          {
+            "sku": "301772",
+            "name": "Kolinsky sable round, size 2",
+            "pack": "each",
+            "price": 18.4
+          },
+          {
+            "sku": "302489",
+            "name": "Kolinsky sable round, size 6",
+            "pack": "each",
+            "price": 36.9
+          },
+          {
+            "sku": "303116",
+            "name": "Synthetic round, size 4",
+            "pack": "each",
+            "price": 3.6
+          },
+          {
+            "sku": "303833",
+            "name": "Synthetic round, size 10",
+            "pack": "each",
+            "price": 6.2
+          },
+          {
+            "sku": "304550",
+            "name": "Squirrel mop, size 4",
+            "pack": "each",
+            "price": 12.8
+          },
+          {
+            "sku": "305267",
+            "name": "Hake brush, 50 mm",
+            "pack": "each",
+            "price": 7.4
+          },
+          {
+            "sku": "305984",
+            "name": "Hog bristle filbert, size 8, long",
+            "pack": "each",
+            "price": 4.1
+          },
+          {
+            "sku": "306611",
+            "name": "Hog bristle flat, size 12, long",
+            "pack": "each",
+            "price": 5.3
+          },
+          {
+            "sku": "307328",
+            "name": "Synthetic one-stroke, 25 mm",
+            "pack": "each",
+            "price": 8.2
+          },
+          {
+            "sku": "308045",
+            "name": "Rigger, size 1",
+            "pack": "each",
+            "price": 4.4
+          },
+          {
+            "sku": "308762",
+            "name": "Fan blender, size 6, long",
+            "pack": "each",
+            "price": 5.6,
+            "new": true
+          },
+          {
+            "sku": "309479",
+            "name": "Brush roll, cotton, 22 slots",
+            "pack": "each",
+            "price": 11.5
+          }
+        ],
+        "note": "Handles are short unless a line says long."
+      },
+      {
+        "name": "Paper and pads",
+        "items": [
+          {
+            "sku": "401713",
+            "name": "Watercolour paper, cold pressed, 300 gsm, 56 x 76 cm",
+            "pack": "pack of 10",
+            "price": 46.5
+          },
+          {
+            "sku": "402430",
+            "name": "Watercolour paper, hot pressed, 300 gsm, 56 x 76 cm",
+            "pack": "pack of 10",
+            "price": 49.0
+          },
+          {
+            "sku": "403147",
+            "name": "Watercolour block, 300 gsm, A4, 20 sheets",
+            "pack": "each",
+            "price": 13.8
+          },
+          {
+            "sku": "403864",
+            "name": "Cartridge pad, 130 gsm, A3, 50 sheets",
+            "pack": "each",
+            "price": 6.4
+          },
+          {
+            "sku": "404581",
+            "name": "Cartridge pad, 130 gsm, A4, 50 sheets",
+            "pack": "each",
+            "price": 3.9
+          },
+          {
+            "sku": "405298",
+            "name": "Sketchbook, hardback, A5, 80 sheets",
+            "pack": "each",
+            "price": 5.7
+          },
+          {
+            "sku": "405925",
+            "name": "Sketchbook, hardback, A4 landscape, 80 sheets",
+            "pack": "each",
+            "price": 8.9,
+            "new": true
+          },
+          {
+            "sku": "406642",
+            "name": "Pastel paper, 160 gsm, 50 x 65 cm, assorted",
+            "pack": "pack of 25",
+            "price": 31.2
+          },
+          {
+            "sku": "407359",
+            "name": "Bristol board, 250 gsm, A3, 25 sheets",
+            "pack": "each",
+            "price": 11.2
+          },
+          {
+            "sku": "408076",
+            "name": "Tracing pad, 90 gsm, A4, 50 sheets",
+            "pack": "each",
+            "price": 4.3
+          },
+          {
+            "sku": "408793",
+            "name": "Canvas pad, A3, 10 sheets",
+            "pack": "each",
+            "price": 9.4
+          },
+          {
+            "sku": "409420",
+            "name": "Kraft paper roll, 76 cm by 10 m",
+            "pack": "each",
+            "price": 7.8
+          }
+        ]
+      },
+      {
+        "name": "Drawing",
+        "items": [
+          {
+            "sku": "501744",
+            "name": "Graphite pencil, HB",
+            "pack": "box of 12",
+            "price": 8.4
+          },
+          {
+            "sku": "502461",
+            "name": "Graphite pencil, 4B",
+            "pack": "box of 12",
+            "price": 8.4
+          },
+          {
+            "sku": "503178",
+            "name": "Graphite pencils, tin of 12, 8B to 2H",
+            "pack": "each",
+            "price": 9.2
+          },
+          {
+            "sku": "503895",
+            "name": "Artists' coloured pencil",
+            "pack": "box of 6, one colour",
+            "price": 7.8
+          },
+          {
+            "sku": "504522",
+            "name": "Artists' coloured pencils, tin of 24",
+            "pack": "each",
+            "price": 32.5
+          },
+          {
+            "sku": "505239",
+            "name": "Willow charcoal, thin, box of 25",
+            "pack": "each",
+            "price": 3.4
+          },
+          {
+            "sku": "505956",
+            "name": "Compressed charcoal, box of 12",
+            "pack": "each",
+            "price": 5.1
+          },
+          {
+            "sku": "506673",
+            "name": "Soft pastels, half sticks, box of 48",
+            "pack": "each",
+            "price": 27.8,
+            "new": true
+          },
+          {
+            "sku": "507390",
+            "name": "Kneadable eraser",
+            "pack": "box of 10",
+            "price": 8.5
+          },
+          {
+            "sku": "508017",
+            "name": "Workable fixative, 400 ml",
+            "pack": "each",
+            "price": 7.6
+          },
+          {
+            "sku": "508734",
+            "name": "Blending stumps, set of 6",
+            "pack": "each",
+            "price": 2.2
+          },
+          {
+            "sku": "509451",
+            "name": "Brass pencil sharpener, double",
+            "pack": "each",
+            "price": 2.6
+          }
+        ]
+      },
+      {
+        "name": "Inks and pens",
+        "items": [
+          {
+            "sku": "601775",
+            "name": "Indian ink, 30 ml",
+            "pack": "each",
+            "price": 2.9
+          },
+          {
+            "sku": "602492",
+            "name": "Indian ink, 250 ml",
+            "pack": "each",
+            "price": 12.4
+          },
+          {
+            "sku": "603119",
+            "name": "Acrylic ink, 30 ml",
+            "pack": "each",
+            "price": 4.2
+          },
+          {
+            "sku": "603836",
+            "name": "Calligraphy ink, sepia, 30 ml",
+            "pack": "each",
+            "price": 3.3
+          },
+          {
+            "sku": "604553",
+            "name": "Fineliner, 0.1 mm",
+            "pack": "box of 10",
+            "price": 14.5
+          },
+          {
+            "sku": "605270",
+            "name": "Fineliner set, six sizes",
+            "pack": "each",
+            "price": 8.4
+          },
+          {
+            "sku": "605987",
+            "name": "Brush pen, black",
+            "pack": "box of 10",
+            "price": 25.0,
+            "new": true
+          },
+          {
+            "sku": "606614",
+            "name": "Dip pen holder, beech",
+            "pack": "each",
+            "price": 1.9
+          },
+          {
+            "sku": "607331",
+            "name": "Mapping nibs, card of 6",
+            "pack": "each",
+            "price": 4.6
+          },
+          {
+            "sku": "608048",
+            "name": "Ruling pen",
+            "pack": "each",
+            "price": 6.9
+          },
+          {
+            "sku": "608765",
+            "name": "Bamboo pens, set of 3",
+            "pack": "each",
+            "price": 4.8
+          }
+        ]
+      }
+    ]
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

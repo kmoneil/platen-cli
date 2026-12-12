@@ -283,7 +283,8 @@ func passedOver(name string) bool {
 }
 
 // config is platen.json: what the request says of locale, time_zone,
-// document and strict, and its files by name when they must be listed.
+// document, strict, pdfa, pdfua and forms, and its files by name when
+// they must be listed.
 func (u *unpacker) config(listed bool, files []Part) error {
 	var out bytes.Buffer
 	n := 0
@@ -297,19 +298,19 @@ func (u *unpacker) config(listed bool, files []Part) error {
 		out.Write(raw)
 	}
 	out.WriteByte('{')
-	for _, key := range []string{"locale", "time_zone", "document", "strict"} {
+	for _, key := range []string{"locale", "time_zone", "document", "strict", "pdfa", "pdfua", "forms"} {
 		raw, ok := u.fields[key]
 		if !ok {
 			continue
 		}
 		c := bytes.TrimSpace(raw)[0]
 		switch {
-		case (key == "locale" || key == "time_zone") && c != '"':
+		case (key == "locale" || key == "time_zone" || key == "pdfa" || key == "pdfua") && c != '"':
 			return u.bad("`%s` is %s, and must be a string", key, kindOf(raw))
 		case key == "document" && c != '{':
 			return u.bad("`document` is %s, and must be an object", kindOf(raw))
-		case key == "strict" && c != 't' && c != 'f':
-			return u.bad("`strict` is %s, and must be true or false", kindOf(raw))
+		case (key == "strict" || key == "forms") && c != 't' && c != 'f':
+			return u.bad("`%s` is %s, and must be true or false", key, kindOf(raw))
 		}
 		put(key, raw)
 	}
@@ -336,7 +337,8 @@ func (u *unpacker) config(listed bool, files []Part) error {
 // leftOut names the fields a template directory has no place for, in the
 // body's order, before what the files left out.
 func (u *unpacker) leftOut() {
-	kept := map[string]bool{"html": true, "css": true, "data": true, "locale": true, "time_zone": true, "files": true, "strict": true, "document": true}
+	kept := map[string]bool{"html": true, "css": true, "data": true, "locale": true, "time_zone": true, "files": true, "strict": true, "document": true,
+		"pdfa": true, "pdfua": true, "forms": true}
 	var asked, unknown []string
 	for _, key := range []string{"format", "page", "scale"} {
 		if _, ok := u.fields[key]; ok {

@@ -92,6 +92,7 @@ func TestUnpackWritesEachPartAsAFile(t *testing.T) {
   "data": {"a": 1.50, "id": 9007199254740993123, "s": "\u00e9"},
   "locale": "de-CH", "time_zone": "Europe/Zurich", "strict": true,
   "document": {"created_at": "2026-12-03T09:00:00Z"},
+  "pdfa": "2b", "pdfua": "1", "forms": true,
   "files": [
     {"name": "logo.png", "data": "TA==", "content_type": "image/png"},
     {"name": "fonts/brand.woff2", "data": "d09GMg=="}
@@ -108,7 +109,7 @@ func TestUnpackWritesEachPartAsAFile(t *testing.T) {
 		"template.html":     "<h1>{{ a }}</h1>\n<p>café & co</p>\n",
 		"style.css":         "h1 { color: red }\n",
 		"data.json":         "{\n  \"a\": 1.50,\n  \"id\": 9007199254740993123,\n  \"s\": \"\\u00e9\"\n}\n",
-		"platen.json":       "{\n  \"locale\": \"de-CH\",\n  \"time_zone\": \"Europe/Zurich\",\n  \"document\": {\n    \"created_at\": \"2026-12-03T09:00:00Z\"\n  },\n  \"strict\": true\n}\n",
+		"platen.json":       "{\n  \"locale\": \"de-CH\",\n  \"time_zone\": \"Europe/Zurich\",\n  \"document\": {\n    \"created_at\": \"2026-12-03T09:00:00Z\"\n  },\n  \"strict\": true,\n  \"pdfa\": \"2b\",\n  \"pdfua\": \"1\",\n  \"forms\": true\n}\n",
 		"logo.png":          "L",
 		"fonts/brand.woff2": "wOF2",
 	} {
@@ -124,7 +125,7 @@ func TestUnpackWritesEachPartAsAFile(t *testing.T) {
 	r = w.run(table, "pack", "quote", "--compact")
 	want := `{"html":"<h1>{{ a }}</h1>\n<p>café & co</p>\n","css":"h1 { color: red }\n","data":{"a":1.50,"id":9007199254740993123,"s":"\u00e9"},` +
 		`"locale":"de-CH","time_zone":"Europe/Zurich","files":[{"name":"fonts/brand.woff2","data":"d09GMg=="},{"name":"logo.png","data":"TA=="}],` +
-		`"strict":true,"document":{"created_at":"2026-12-03T09:00:00Z"}}` + "\n"
+		`"strict":true,"document":{"created_at":"2026-12-03T09:00:00Z"},"pdfa":"2b","pdfua":"1","forms":true}` + "\n"
 	if r.stdout != want {
 		t.Errorf("packed again:\n%s\nwant:\n%s", r.stdout, want)
 	}

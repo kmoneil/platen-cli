@@ -9,13 +9,13 @@ import (
 
 func TestTheBuiltInListHasARequestForEachEntry(t *testing.T) {
 	all := Builtin()
-	if len(all) != 18 {
-		t.Errorf("%d examples, want the server's 18", len(all))
+	if len(all) != 23 {
+		t.Errorf("%d examples, want the server's 23", len(all))
 	}
 	listed := map[string]bool{}
 	for _, e := range all {
 		listed[e.Slug+".json"] = true
-		if e.Group != "starter" && e.Group != "template" && e.Group != "print" {
+		if e.Group != "starter" && e.Group != "template" && e.Group != "pdf" && e.Group != "print" {
 			t.Errorf("%s: group %q", e.Slug, e.Group)
 		}
 		if e.Pages < 1 || e.Name == "" || e.About == "" {

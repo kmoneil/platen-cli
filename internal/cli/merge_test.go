@@ -92,16 +92,17 @@ func TestMergeOneTemplateOverADirectoryOfData(t *testing.T) {
 		"d/notes.txt":      "not data",
 		"d/older/old.json": `{}`,
 	})
-	r := in(s, dir).run(table, "merge", "t", "--data", "d", "-o", "all.pdf", "--pdfa", "2b", "--pdfua", "1")
+	r := in(s, dir).run(table, "merge", "t", "--data", "d", "-o", "all.pdf", "--pdfa", "2b", "--pdfua", "1", "--forms")
 	if r.code != exitcode.Warnings.Int() || r.stdout != "all.pdf\n" ||
 		!strings.HasPrefix(r.stderr, "warning field_missing t/template.html:1:16 in "+filepath.Join("d", "globex.json")+": ") ||
 		!strings.Contains(r.stderr, "warning resource_not_found logo.png in "+filepath.Join("d", "globex.json")+": ") {
 		t.Fatalf("exit %d\nstdout %q\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
-	// The template, --pdfa and --pdfua are every document's, and are sent
-	// once beside them (platen t202); each document is its data. With no
-	// key, the plan's merge size is read first, from the capabilities.
-	want := `{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","pdfa":"2b","pdfua":"1",` +
+	// The template, --pdfa, --pdfua and --forms are every document's, and
+	// are sent once beside them (platen t202); each document is its data.
+	// With no key, the plan's merge size is read first, from the
+	// capabilities.
+	want := `{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","pdfa":"2b","pdfua":"1","forms":true,` +
 		`"documents":[{"data":{"invoice":{"number":1}}},{"data":{"invoice":{"number":2}}}]}`
 	if len(s.sent) != 2 || s.sent[0].path != "/v1/capabilities" || s.sent[1].body != want {
 		t.Errorf("sent %+v\nwant %s", s.sent, want)

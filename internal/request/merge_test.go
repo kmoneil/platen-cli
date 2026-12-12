@@ -30,8 +30,8 @@ func TestAMergeSendsWhatItsDocumentsShareOnce(t *testing.T) {
 		want   string
 	}{
 		"one template over rows": {
-			[]string{`{"html":"<h1>{{ n }}</h1>","css":"h1{}","data":{"n":1},"pdfa":"2b"}`, `{"html":"<h1>{{ n }}</h1>","css":"h1{}","data":{"n":2},"pdfa":"2b"}`},
-			`{"html":"<h1>{{ n }}</h1>","css":"h1{}","pdfa":"2b","documents":[{"data":{"n":1}},{"data":{"n":2}}]}`,
+			[]string{`{"html":"<h1>{{ n }}</h1>","css":"h1{}","data":{"n":1},"pdfa":"2b","forms":true}`, `{"html":"<h1>{{ n }}</h1>","css":"h1{}","data":{"n":2},"pdfa":"2b","forms":true}`},
+			`{"html":"<h1>{{ n }}</h1>","css":"h1{}","pdfa":"2b","forms":true,"documents":[{"data":{"n":1}},{"data":{"n":2}}]}`,
 		},
 		"a field only some have stays with them": {
 			[]string{`{"html":"<p>a</p>"}`, `{"html":"<p>a</p>","data":{}}`},

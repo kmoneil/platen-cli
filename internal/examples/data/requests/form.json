@@ -1,0 +1,15 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>Join {{ club }}</title>\n<style>\n@page { size: A5; margin: 14mm }\nbody { font: 10pt/1.4 sans-serif }\nh1 { font-size: 15pt; margin: 0 0 4mm }\nlabel, fieldset { display: block; margin: 0 0 4mm }\nfieldset { border: 0; padding: 0 }\nlegend { padding: 0 }\n.box { display: block; width: 100%; box-sizing: border-box; font: inherit; margin-top: 1mm }\n.pick { margin: 1mm 0 }\n</style>\n<h1>Join {{ club }}</h1>\n<form>\n  <label>Name <input class=\"box\" name=\"name\" value=\"{{ member.name }}\"></label>\n  <label>Email <input class=\"box\" type=\"email\" name=\"email\" value=\"{{ member.email }}\"></label>\n  <fieldset>\n    <legend>Membership, a year</legend>\n    {% for plan in plans %}\n    <label class=\"pick\"><input type=\"radio\" name=\"plan\" value=\"{{ plan.id }}\"{% if plan.id == member.plan %} checked{% endif %}> {{ plan.name }}, {{ plan.fee | money: \"GBP\", decimals: 0 }}</label>\n    {% endfor %}\n  </fieldset>\n  <label>When you row <select class=\"box\" name=\"sessions\"><option>Mornings</option><option>Evenings</option><option>Weekends</option></select></label>\n  <label><input type=\"checkbox\" name=\"news\" checked> The newsletter, once a month</label>\n  <label>Anything the coaches should know <textarea class=\"box\" name=\"notes\" rows=\"3\"></textarea></label>\n</form>\n",
+  "data": {
+    "club": "Riverside Rowing Club",
+    "member": { "name": "Ada Okafor", "email": "ada@example.com", "plan": "full" },
+    "plans": [
+      { "id": "full", "name": "Full", "fee": 240 },
+      { "id": "student", "name": "Student", "fee": 90 },
+      { "id": "family", "name": "Family", "fee": 380 }
+    ]
+  },
+  "locale": "en-GB",
+  "forms": true,
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

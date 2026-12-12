@@ -131,12 +131,14 @@ const (
 	renderArgs = `"output": {"type": "string", "description": "The file to write, on this machine: .pdf, or .png for one page as a picture. A file already there is replaced."},
 	"pdfa": {"type": "string", "enum": ["2b", "3b"], "description": "2b to write the PDF as PDF/A-2b, for a file to be archived: its metadata as XMP, an sRGB colour profile and an identifier from its bytes; 3b for PDF/A-3b, the same, which may carry files. Not with png."},
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to write a tagged PDF that claims PDF/UA-1, for a screen reader: headings, paragraphs, lists, tables and links as a structure in the HTML's order. The document needs a title element, and should have lang on html and alt on images. With pdfa the file is both. Not with png."},
+	"forms": {"type": "boolean", "description": "true to make each form control a field a PDF reader fills in and saves: an input or a textarea a text field, a checkbox a box, the radio buttons of one name one field, a select a list; each named by its name and holding its value. Not with png."},
 	"einvoice": {"type": "object", "description": "To make an e-invoice (Factur-X, ZUGFeRD): the invoice's XML as UN/CEFACT CII, in xml or read from path, a file on this machine, and profile, the Factur-X profile its guideline names (EN 16931, BASIC and the rest; a wrong one is refused with the list). The PDF is PDF/A-3b with the XML inside as factur-x.xml. The XML is checked for being well-formed, not for what it says. Not with png, nor pdfa 2b.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"page": {"type": "integer", "description": "For a .png, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "For a .png, its pixels to a CSS pixel: 1, which is 96 dpi, without it; 0.25 is a thumbnail."}`
 
 	validateArgs = `"pdfa": {"type": "string", "enum": ["2b", "3b"], "description": "2b or 3b to check the PDF as render_document writes it with pdfa, a PDF/A-2b or PDF/A-3b: its size and sha256 are that file's. Not with draft."},
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to check the PDF as render_document writes it with pdfua, tagged as PDF/UA-1: a document with no title element is refused, as it would be there. Not with draft."},
+	"forms": {"type": "boolean", "description": "true to check the PDF as render_document writes it with forms, its form controls fields to fill in: its size and sha256 are that file's. Not with draft."},
 	"einvoice": {"type": "object", "description": "To check the e-invoice render_document makes with einvoice: the XML in xml or read from path, and its profile. Its size and sha256 are that file's. Not with draft.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
@@ -371,12 +373,13 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 	// The command's name, for the line that says what is left of the day.
 	out.Command = "render"
 	t.keyLine(ctx, &out)
-	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out, pdfKind(body)) + said(out))}}
+	kind, besides := pdfKind(body)
+	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out, kind, besides) + said(out))}}
 }
 
-// setStandards puts the call's pdfa and pdfua in body, as they were
-// written, when it gave them: the server says which levels and parts it
-// writes.
+// setStandards puts the call's pdfa, pdfua and forms in body, as they
+// were written, when it gave them: the server says which levels and
+// parts it writes, and refuses a forms that is not true or false.
 func (a *toolArgs) setStandards(body *request.Body, pdfa, pdfua *string) {
 	if pdfa != nil {
 		body.Set("pdfa", a.fields["pdfa"])
@@ -384,13 +387,18 @@ func (a *toolArgs) setStandards(body *request.Body, pdfa, pdfua *string) {
 	if pdfua != nil {
 		body.Set("pdfua", a.fields["pdfua"])
 	}
+	if raw, ok := a.fields["forms"]; ok {
+		body.Set("forms", raw)
+	}
 }
 
 // pdfKind is what a PDF made from body is called in an answer, as the
-// site's own render_document names it: the standards the request asks
-// it to claim, PDF/A-2b and PDF/UA-1, "a PDF" when none, and an
-// e-invoice's profile before them, whose file is PDF/A-3b by itself.
-func pdfKind(body *request.Body) string {
+// site's own render_document names it: kind, before its pages, is the
+// PDF/A level the request asks for ("a PDF/A-2b", "a PDF" when none),
+// after an e-invoice's profile, whose file is PDF/A-3b by itself; what
+// it is besides, after them, is ", tagged as PDF/UA-1" and ", with fields
+// to fill in" (platen t199), "" for neither.
+func pdfKind(body *request.Body) (kind, besides string) {
 	field := func(name string) string {
 		var v string
 		if raw, ok := body.Field(name); ok && json.Unmarshal(raw, &v) == nil {
@@ -405,32 +413,32 @@ func pdfKind(body *request.Body) string {
 	if isInvoice {
 		_ = json.Unmarshal(raw, &invoice)
 	}
-	var kinds []string
+	kind = "a PDF"
 	switch level := field("pdfa"); {
 	case level != "":
-		kinds = append(kinds, "PDF/A-"+level)
+		kind = "a PDF/A-" + level
 	case isInvoice:
-		kinds = append(kinds, "PDF/A-3b")
-	}
-	if part := field("pdfua"); part != "" {
-		kinds = append(kinds, "PDF/UA-"+part)
-	}
-	kind := "a PDF"
-	if len(kinds) > 0 {
-		kind = "a " + strings.Join(kinds, " and ")
+		kind = "a PDF/A-3b"
 	}
 	if isInvoice {
 		kind = "an e-invoice, Factur-X " + invoice.Profile + " with its XML inside: " + kind
 	}
-	return kind
+	if part := field("pdfua"); part != "" {
+		besides += ", tagged as PDF/UA-" + part
+	}
+	if raw, ok := body.Field("forms"); ok && string(raw) == "true" {
+		besides += ", with fields to fill in"
+	}
+	return kind, besides
 }
 
 // written is the lines that say what render_document wrote: where, as a
 // whole path, since the caller may not know where platen was started;
 // what it is; and its hash, which is the same for the same arguments
 // when the document's date is set. kind is what a PDF is called, with
-// its article.
-func (t *toolbox) written(rep report.Report, kind string) string {
+// its article, and besides what it is besides, after its pages, as
+// pdfKind says them: "a PDF/A-2b of 3 pages, tagged as PDF/UA-1, on A4".
+func (t *toolbox) written(rep report.Report, kind, besides string) string {
 	o := rep.Outputs[0]
 	where := t.inv.path(o.Path)
 	if abs, err := filepath.Abs(where); err == nil {
@@ -441,6 +449,9 @@ func (t *toolbox) written(rep report.Report, kind string) string {
 		fmt.Fprintf(&b, "wrote %s: page %d of %d as a PNG, %d by %d pixels", where, *o.Page, o.Pages, *o.Width, *o.Height)
 	} else {
 		fmt.Fprintf(&b, "wrote %s: %s of %s", where, kind, count(o.Pages, "page"))
+		if besides != "" {
+			b.WriteString(besides + ",")
+		}
 	}
 	if rep.Sheet != nil {
 		b.WriteString(" on " + rep.Sheet.String())

@@ -1,0 +1,114 @@
+{
+  "html": "<!doctype html>\n<html lang=\"en\">\n<title>{{ proposal.title }}: a proposal for {{ client.name }}</title>\n<style>\n@page {\n  size: A4;\n  margin: 24mm 20mm 22mm;\n  @top-left { content: element(studio) }\n  @top-right { content: string(section); font: 8pt Inter, sans-serif; color: #78716c }\n  @bottom-left { content: element(ref) }\n  @bottom-right { content: \"Page \" counter(page) \" of \" counter(pages); font: 8pt Inter, sans-serif; color: #78716c }\n  @footnote { border-top: 0.2mm solid #d6d3d1; padding-top: 2mm; margin-top: 5mm }\n}\n@page cover {\n  margin: 0;\n  @top-left { content: none }\n  @top-right { content: none }\n  @bottom-left { content: none }\n  @bottom-right { content: none }\n}\nhtml { font: 9.5pt/1.5 Inter, sans-serif; color: #1c1917 }\nbody { margin: 0 }\n.run { font-size: 8pt; color: #78716c; white-space: nowrap }\n.run.studio { position: running(studio); font-weight: 600; color: #1c1917 }\n.run.ref { position: running(ref) }\n\n.cover { page: cover; box-sizing: border-box; height: 297mm; padding: 30mm 24mm 24mm; background: #f5f0e8; display: flex; flex-direction: column; break-after: page }\n.cover .studio { margin: 0; font-size: 11pt; font-weight: 700; letter-spacing: -0.01em }\n.cover .kind { margin: 40mm 0 0; font-size: 8pt; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #9a3412 }\n.cover h1 { margin: 5mm 0 0; font-size: 36pt; line-height: 1.05; letter-spacing: -0.03em }\n.cover .for { margin: 3mm 0 0; font-size: 16pt; line-height: 1.3; color: #57534e }\n.cover .sub { margin: 10mm 0 0; max-width: 118mm; font-size: 11pt; line-height: 1.5; color: #44403c }\n.cover dl { display: flex; gap: 12mm; margin: auto 0 0; padding-top: 6mm; border-top: 0.3mm solid #1c1917; font-size: 8.5pt }\n.cover dt { font-size: 7pt; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #57534e }\n.cover dd { margin: 1mm 0 0 }\n\nh2 { margin: 0 0 4mm; font-size: 17pt; line-height: 1.2; letter-spacing: -0.02em; string-set: section content(); break-after: avoid }\nh2.page { break-before: page }\nh2.next { margin-top: 8mm }\nh3 { margin: 5mm 0 1.5mm; font-size: 10.5pt; break-after: avoid }\nh3 .n { color: #9a3412; margin-right: 0.45mm }\np { margin: 0 0 3mm; orphans: 2; widows: 2 }\n.quiet { color: #57534e }\n\n.toc { margin: 2mm 0 12mm; padding: 0; list-style: none; font-size: 10.5pt }\n.toc li { margin: 0; padding: 1.6mm 0; border-bottom: 0.2mm solid #e7e5e4 }\n.toc li.sub { padding-left: 6mm; font-size: 9pt; color: #44403c; border-bottom: 0 }\n.toc a { color: inherit; text-decoration: none }\n.toc a::after { content: leader(\".\") target-counter(attr(href url), page); color: #a8a29e }\n.see { color: inherit; text-decoration: none; font-weight: 600 }\n.see::after { content: target-text(attr(href url)) \" on page \" target-counter(attr(href url), page) }\n\n.note { padding: 6mm 7mm; background: #f5f0e8; break-inside: avoid }\n.note .sig { margin: 6mm 0 0 }\n.note .sig b { display: block }\n\n.goals { margin: 0 0 3mm; padding-left: 5mm }\n.goals li { margin: 0 0 1.5mm; padding-left: 1mm }\n.goals li::marker { color: #9a3412 }\n.stage { break-inside: avoid }\n.stage ul { margin: 0 0 2mm; padding-left: 5mm; font-size: 9pt; color: #44403c }\n.stage li { margin: 0 0 0.8mm }\n\ntable { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums }\nth { padding: 2mm 0; border-bottom: 0.3mm solid #1c1917; font-size: 7.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; text-align: left; color: #57534e }\ntd { padding: 1.7mm 0; border-bottom: 0.2mm solid #e7e5e4; vertical-align: top }\ntbody tr { break-inside: avoid }\ntd small { display: block; color: #78716c; font-size: 8.5pt }\n.num { text-align: right; padding-left: 4mm; white-space: nowrap }\ntr.group td { padding-top: 3mm; font-weight: 600; border-bottom: 0.2mm solid #a8a29e }\ntr.item td:first-child { padding-left: 5mm }\ntr.sum td { border: 0; padding: 1.2mm 0 }\ntr.sum.first td { padding-top: 4mm }\ntr.total td { padding-top: 2.5mm; border-top: 0.3mm solid #1c1917; border-bottom: 0; font-size: 11pt; font-weight: 700 }\n\n.plan td { padding: 2.2mm 0 }\n.plan td:first-child { padding-right: 5mm }\n.plan .bar { position: relative; height: 3.2mm; margin-top: 0.8mm; background: #f5f0e8 }\n.plan .bar span { position: absolute; top: 0; bottom: 0; background: #9a3412 }\n\n.terms { margin: 0 0 4mm; padding-left: 5mm }\n.terms li { margin: 0 0 1.4mm; padding-left: 1mm }\n.fn { float: footnote; font-size: 8pt; line-height: 1.35; color: #44403c }\n::footnote-call { font-size: 6.5pt; vertical-align: super; line-height: 0 }\n\n.accept { margin-top: 6mm; padding: 5mm 6mm 6mm; border: 0.3mm solid #1c1917; break-inside: avoid }\n.accept h2 { margin-bottom: 2mm }\n.fields { display: flex; gap: 10mm; margin-top: 3mm }\n.fields div { flex: 1 }\n.fields .line { height: 11mm; border-bottom: 0.3mm solid #1c1917 }\n.fields p { margin: 1.5mm 0 0; font-size: 8pt; color: #57534e }\n</style>\n{%- assign valid_until = proposal.date | add_days: proposal.valid_days -%}\n{%- assign total_weeks = stages | sum: \"weeks\" -%}\n<div class=\"run studio\">{{ studio.name }}</div>\n<div class=\"run ref\">Proposal {{ proposal.ref }} for {{ client.name }}</div>\n\n<section class=\"cover\">\n  <p class=\"studio\">{{ studio.name }}</p>\n  <p class=\"kind\">A proposal</p>\n  <h1>{{ proposal.title }}</h1>\n  <p class=\"for\">for {{ client.name }}</p>\n  <p class=\"sub\">{{ proposal.subtitle }}</p>\n  <dl>\n    <div><dt>Prepared by</dt><dd>{{ studio.author }}, {{ studio.author_role }}</dd></div>\n    <div><dt>Dated</dt><dd>{{ proposal.date | date: format: \"long\" }}</dd></div>\n    <div><dt>Valid until</dt><dd>{{ valid_until | date: format: \"long\" }}</dd></div>\n    <div><dt>Reference</dt><dd>{{ proposal.ref }}</dd></div>\n  </dl>\n</section>\n\n<h2>Contents</h2>\n<ol class=\"toc\">\n  <li><a href=\"#brief\">{{ brief.title }}</a></li>\n  <li><a href=\"#approach\">How we would work</a></li>\n  {%- for stage in stages %}\n  <li class=\"sub\"><a href=\"#{{ stage.id }}\">{{ forloop.index }}. {{ stage.name }}</a></li>\n  {%- endfor %}\n  <li><a href=\"#timeline\">Timeline</a></li>\n  <li><a href=\"#fees\">Fees</a></li>\n  <li><a href=\"#terms\">Terms</a></li>\n  <li><a href=\"#accept\">Accepting this proposal</a></li>\n</ol>\n\n<div class=\"note\">\n  <p>{{ note.salutation }}</p>\n  {%- for para in note.text %}\n  <p>{{ para }}</p>\n  {%- endfor %}\n  <p>The fee for each stage is under <a class=\"see\" href=\"#fees\"></a>, and what we ask of you in return under <a class=\"see\" href=\"#terms\"></a>.</p>\n  <p class=\"sig\">{{ note.closing }}<b>{{ studio.author }}</b><span class=\"quiet\">{{ studio.author_role }}, {{ studio.legal }}</span></p>\n</div>\n\n<h2 id=\"brief\" class=\"page\">{{ brief.title }}</h2>\n{%- for para in brief.text %}\n<p>{{ para }}</p>\n{%- endfor %}\n<p>What it should do, by the end:</p>\n<ul class=\"goals\">\n  {%- for goal in brief.goals %}\n  <li>{{ goal }}</li>\n  {%- endfor %}\n</ul>\n\n<h2 id=\"approach\" class=\"next\">How we would work</h2>\n<p>In four stages, each signed off before the next begins. Each has a fixed fee and is invoiced when it is delivered; the dates are under <a class=\"see\" href=\"#timeline\"></a>.</p>\n{%- for stage in stages %}\n<div class=\"stage\">\n  <h3 id=\"{{ stage.id }}\"><span class=\"n\">{{ forloop.index }}</span> {{ stage.name }}</h3>\n  <p>{{ stage.text }}</p>\n  <ul>\n    {%- for d in stage.deliverables %}\n    <li>{{ d }}</li>\n    {%- endfor %}\n  </ul>\n</div>\n{%- endfor %}\n\n<h2 id=\"timeline\" class=\"next\">Timeline</h2>\n<p class=\"quiet\">{{ total_weeks }} weeks from {{ proposal.start | date: format: \"long\" }}, if this proposal is accepted by {{ valid_until | date: format: \"long\" }}.</p>\n<table class=\"plan\">\n  <colgroup><col style=\"width: 40%\"><col><col style=\"width: 15%\"><col style=\"width: 17%\"></colgroup>\n  <thead><tr><th>Stage</th><th>Weeks</th><th class=\"num\">From</th><th class=\"num\">To</th></tr></thead>\n  <tbody>\n    {%- assign week = 0 %}\n    {%- for stage in stages %}\n    {%- assign from = week | times: 7 %}\n    {%- assign to = stage.weeks | times: 7 | plus: from | minus: 3 %}\n    {%- assign left = week | times: 100.0 | divided_by: total_weeks %}\n    {%- assign width = stage.weeks | times: 100.0 | divided_by: total_weeks %}\n    <tr>\n      <td>{{ forloop.index }}. {{ stage.name }}</td>\n      <td><div class=\"bar\"><span style=\"left: {{ left | round: 2 }}%; width: {{ width | round: 2 }}%\"></span></div></td>\n      <td class=\"num\">{{ proposal.start | add_days: from | date: \"%-d %b\" }}</td>\n      <td class=\"num\">{{ proposal.start | add_days: to | date: \"%-d %b %Y\" }}</td>\n    </tr>\n    {%- assign week = week | plus: stage.weeks %}\n    {%- endfor %}\n  </tbody>\n</table>\n\n<h2 id=\"fees\" class=\"next\">Fees</h2>\n<table class=\"fees\">\n  <thead><tr><th>Stage and work</th><th class=\"num\">Qty</th><th class=\"num\">Price</th><th class=\"num\">Amount</th></tr></thead>\n  {%- assign subtotal = 0 %}\n  {%- for stage in stages %}\n  <tbody>\n    {%- assign stage_total = 0 %}\n    {%- for item in stage.items %}\n    {%- assign amount = item.qty | times: item.price %}\n    {%- assign stage_total = stage_total | plus: amount %}\n    {%- endfor %}\n    {%- assign subtotal = subtotal | plus: stage_total %}\n    <tr class=\"group\"><td colspan=\"3\">{{ forloop.index }}. {{ stage.name }} <span class=\"quiet\">({{ stage.due | downcase }})</span></td><td class=\"num\">{{ stage_total | money: proposal.currency, decimals: 0 }}</td></tr>\n    {%- for item in stage.items %}\n    <tr class=\"item\"><td>{{ item.name }}<small>{{ item.detail }}</small></td><td class=\"num\">{{ item.qty }}</td><td class=\"num\">{{ item.price | money: proposal.currency, decimals: 0 }}</td><td class=\"num\">{{ item.qty | times: item.price | money: proposal.currency, decimals: 0 }}</td></tr>\n    {%- endfor %}\n  </tbody>\n  {%- endfor %}\n  {%- assign tax = subtotal | times: proposal.tax_rate | divided_by: 100.0 %}\n  <tbody>\n    <tr class=\"sum first\"><td colspan=\"3\">Total before VAT</td><td class=\"num\">{{ subtotal | money: proposal.currency, decimals: 0 }}</td></tr>\n    <tr class=\"sum\"><td colspan=\"3\">VAT at {{ proposal.tax_rate }}%</td><td class=\"num\">{{ tax | money: proposal.currency, decimals: 0 }}</td></tr>\n    <tr class=\"total\"><td colspan=\"3\">Total</td><td class=\"num\">{{ subtotal | plus: tax | money: proposal.currency, decimals: 0 }}</td></tr>\n  </tbody>\n</table>\n\n<h2 id=\"terms\" class=\"next\">Terms</h2>\n<ol class=\"terms\">\n  {%- for term in terms %}\n  <li>{{ term.text }}{% if term.note %}<span class=\"fn\">{{ term.note }}</span>{% endif %}</li>\n  {%- endfor %}\n</ol>\n\n<section class=\"accept\">\n  <h2 id=\"accept\">Accepting this proposal</h2>\n  <p>{{ accept.text }}</p>\n  <div class=\"fields\">\n    <div><div class=\"line\"></div><p>Signed for {{ client.short }}</p></div>\n    <div><div class=\"line\"></div><p>Name and role</p></div>\n    <div style=\"flex: 0 0 34mm\"><div class=\"line\"></div><p>Date</p></div>\n  </div>\n</section>\n",
+  "data": {
+    "studio": {
+      "name": "Calder & Wren",
+      "legal": "Calder & Wren Ltd",
+      "address": ["14 Tannery Lane", "Bristol BS1 6QH"],
+      "email": "studio@calderwren.example",
+      "author": "Imogen Calder",
+      "author_role": "Director"
+    },
+    "client": {
+      "name": "Hartwell Coffee Roasters Ltd",
+      "short": "Hartwell",
+      "contact": "Samuel Hartwell",
+      "contact_role": "Managing director",
+      "address": ["Unit 3, Foundry Yard", "Sheffield S3 8DT"]
+    },
+    "proposal": {
+      "title": "A new identity and website",
+      "subtitle": "For a roaster that sells more online than over its own counter, and wants to look like it roasts every bean by hand, because it does.",
+      "ref": "CW/HCR/2026-11",
+      "date": "2026-11-14",
+      "valid_days": 30,
+      "start": "2027-01-11",
+      "currency": "GBP",
+      "tax_rate": 20
+    },
+    "note": {
+      "salutation": "Dear Samuel,",
+      "text": [
+        "Thank you for showing us round the roastery on 4 November, and for the bag of the Kalita blend we drank on the train home. This proposal sets out what we heard, what we would do about it, when, and what it would cost.",
+        "In short: four stages over eighteen weeks, from a two-day workshop in Sheffield to a new website live in May, for a fixed fee stage by stage. Nothing is invoiced before it is delivered, and you can stop after any stage."
+      ],
+      "closing": "With best wishes,"
+    },
+    "brief": {
+      "title": "What you asked for",
+      "text": [
+        "Hartwell has roasted in Sheffield since 2011. Wholesale to cafés was the business for its first eight years; since 2020 the shop online has grown to more than half of what you sell, and the people who buy there have never stood at the counter or smelled the roaster.",
+        "The mark you have was drawn for a stall at a market, and it shows. It does not hold up at the size of a bag's label, it prints in four colours where two would do, and the website was built on a theme that makes it look like every other roaster's. You want a name that people recognise on a shelf and in a feed, and a website that sells a subscription without a call to you first."
+      ],
+      "goals": [
+        "One mark that works from a 20 mm sticker to the side of the van, in two colours.",
+        "A shop where a first-time buyer chooses a coffee and a grind in under a minute.",
+        "Subscriptions that a customer can pause, skip and change without writing to you.",
+        "Guidelines that let your own team make a café's menu or a market sign without us."
+      ]
+    },
+    "stages": [
+      {
+        "id": "discovery",
+        "name": "Discovery and workshop",
+        "weeks": 2,
+        "due": "On signature",
+        "text": "Two days with you and your team in Sheffield: the customers you have and the ones you want, the roasters you admire and the ones you are mistaken for, and a morning behind the counter. We leave with a written brief that you sign off before any drawing starts.",
+        "deliverables": ["A written brief, signed off by you", "An audit of the brand as it is, in print and online"],
+        "items": [
+          { "name": "Brand workshop", "detail": "Two days on site, six people", "qty": 2, "price": 1450 }
+        ]
+      },
+      {
+        "id": "identity",
+        "name": "Identity: routes and development",
+        "weeks": 5,
+        "due": "On approval of the chosen route",
+        "text": "Three routes for the mark and the wordmark, each shown on a bag, a cup, the van and a phone, so you choose on how it works and not on how it looks on a white page. Then two rounds of changes on the route you choose, and the colour and type around it.",
+        "deliverables": ["Logo and wordmark, in every format and colour you need", "A palette, a pairing of typefaces and a type scale", "The packaging direction, on the 250 g and 1 kg bags"],
+        "items": [
+          { "name": "Logo and wordmark", "detail": "Three routes, two rounds of changes", "qty": 1, "price": 3200 },
+          { "name": "Colour and type", "detail": "Palette, type pairing and scale, for web and print", "qty": 1, "price": 1400 },
+          { "name": "Packaging direction", "detail": "Two bag sizes, on the chosen route", "qty": 1, "price": 1800 }
+        ]
+      },
+      {
+        "id": "guidelines",
+        "name": "Guidelines and stationery",
+        "weeks": 3,
+        "due": "On delivery",
+        "text": "The rules your team will use, written for the people who will use them: what may change, what may not, and fifteen examples from your own week, from a wholesale price list to a sign at a market.",
+        "deliverables": ["Brand guidelines, a 32-page PDF", "Letterhead, business card and compliment slip, ready to print"],
+        "items": [
+          { "name": "Brand guidelines", "detail": "PDF, 32 pages", "qty": 1, "price": 2100 },
+          { "name": "Stationery design", "detail": "Letterhead, business card, compliment slip", "qty": 1, "price": 980 }
+        ]
+      },
+      {
+        "id": "website",
+        "name": "Website design and build",
+        "weeks": 8,
+        "due": "On launch",
+        "text": "A shop designed around choosing a coffee: by taste, by how you brew it, or by what you bought last time. Built as a static site on your current payments provider, so it is fast, cheap to host and yours, with a content model your team edits without code.",
+        "deliverables": ["Twelve page templates, designed for phone and desktop", "The site built, tested and launched on your domain", "Two hours of training for whoever will edit it"],
+        "items": [
+          { "name": "Website design", "detail": "Twelve templates, responsive", "qty": 1, "price": 6400 },
+          { "name": "Website build", "detail": "Static site, content model, deploy", "qty": 1, "price": 5200 }
+        ]
+      }
+    ],
+    "terms": [
+      { "text": "Each stage is invoiced when it is delivered, and each invoice is payable within 30 days.", "note": "Interest on a late payment runs at 8% a year over the Bank of England's base rate, as the Late Payment of Commercial Debts Act allows." },
+      { "text": "The fees are fixed for the work described here, and stated before VAT, which is added at the rate in force on the date of each invoice." },
+      { "text": "Each stage includes two rounds of changes. A change of scope is agreed in writing, with its fee and its effect on the dates, before work on it starts." },
+      { "text": "On payment of a stage's fee in full, the copyright in that stage's final deliverables is yours.", "note": "Typefaces and photographs are licensed to you by their owners, on their terms; the licence fees are quoted when the typefaces are chosen." },
+      { "text": "Expenses agreed in advance, such as printing proofs and travel to Sheffield, are charged at cost." },
+      { "text": "Either of us may stop after any stage. You pay for the stages delivered and for the work done on the stage under way." }
+    ],
+    "accept": {
+      "text": "To go ahead, sign below and send this page back to us. We will send our design services agreement, which sets these terms out in full, to sign before the workshop."
+    }
+  },
+  "locale": "en-GB",
+  "document": { "created_at": "2026-12-03T09:00:00Z" }
+}

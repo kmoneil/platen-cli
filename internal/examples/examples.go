@@ -30,7 +30,8 @@ type Example struct {
 	Slug string `json:"slug"`
 	// Group is which list it is of: "starter", a whole document to begin
 	// from; "template", the template language at work in a small
-	// document; "print", one piece of CSS for print.
+	// document; "pdf", what a PDF holds besides its pages (a form's
+	// fields); "print", one piece of CSS for print.
 	Group string `json:"group"`
 	// Name is what it is called on its page: "Shipping label".
 	Name string `json:"name"`

@@ -13,7 +13,7 @@ import (
 // document's unless the document gives its own (platen t202), in the
 // order they are written. Not format, page, scale, draft or einvoice: the
 // server refuses those in a merge.
-var shared = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "pdfa", "pdfua"}
+var shared = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "pdfa", "pdfua", "forms"}
 
 // MergeJSON is the body of a merge of bodies, in order: each field that
 // every one of them has, the same to the byte, written once beside
