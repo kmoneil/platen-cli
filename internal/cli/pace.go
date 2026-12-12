@@ -33,9 +33,12 @@ type pacer struct {
 	granted bool
 	// inflight is the requests sent and not yet answered.
 	inflight int
-	// news is closed when an answer comes or a request ends, for those
-	// who wait on what the next answer says.
+	// news is closed when an answer comes, a request ends or a wait on
+	// the clock does, for those who wait on what it brings.
 	news chan struct{}
+	// sleeping is whether a request waits on the clock: the rest wait
+	// for news (nap).
+	sleeping bool
 	// last is the latest word of each limit, in the order first heard.
 	last []api.RateLimit
 	said bool
@@ -69,44 +72,32 @@ func (p *pacer) wait(ctx context.Context) (ticket int, err error) {
 		}
 		p.mu.Lock()
 		now := p.env.now()
-		if now.Before(p.held) {
-			d := p.held.Sub(now)
-			p.mu.Unlock()
-			if err := p.env.sleep(ctx, d); err != nil {
-				return 0, err
-			}
-			continue
-		}
+		var d time.Duration
+		var say func(time.Duration)
 		switch {
+		case now.Before(p.held):
+			d = p.held.Sub(now)
 		case !p.known:
 		case p.left > 0:
 			p.left--
 		case !p.granted && (!now.Before(p.until) || p.until.Sub(now) > longestPace):
 			p.granted = true
 		case !p.granted:
-			d := p.until.Sub(now)
-			say := p.waiting
-			if p.said {
-				say = nil
+			d = p.until.Sub(now)
+			if !p.sleeping && !p.said {
+				say, p.said = p.waiting, true
 			}
-			p.said = true
-			p.mu.Unlock()
-			if say != nil {
-				say(d)
-			}
-			if err := p.env.sleep(ctx, d); err != nil {
-				return 0, err
-			}
-			continue
 		default:
 			// The one request the wait freed has gone: what its answer
 			// says decides the next.
-			news := p.news
-			p.mu.Unlock()
-			select {
-			case <-news:
-			case <-ctx.Done():
-				return 0, ctx.Err()
+			if err := p.await(ctx); err != nil {
+				return 0, err
+			}
+			continue
+		}
+		if d > 0 {
+			if err := p.nap(ctx, d, say); err != nil {
+				return 0, err
 			}
 			continue
 		}
@@ -114,6 +105,39 @@ func (p *pacer) wait(ctx context.Context) (ticket int, err error) {
 		ticket = p.holds
 		p.mu.Unlock()
 		return ticket, nil
+	}
+}
+
+// nap is called with mu held and lets it go: it waits d on the clock, or,
+// while another request waits on the clock, for what that one brings.
+// Two requests held for one moment wait for it once: a run's waits are
+// the ones it needs, whatever the number of jobs (t134).
+func (p *pacer) nap(ctx context.Context, d time.Duration, say func(time.Duration)) error {
+	if p.sleeping {
+		return p.await(ctx)
+	}
+	p.sleeping = true
+	p.mu.Unlock()
+	if say != nil {
+		say(d)
+	}
+	err := p.env.sleep(ctx, d)
+	p.mu.Lock()
+	p.sleeping = false
+	p.tell()
+	p.mu.Unlock()
+	return err
+}
+
+// await is called with mu held and lets it go: it waits for news.
+func (p *pacer) await(ctx context.Context) error {
+	news := p.news
+	p.mu.Unlock()
+	select {
+	case <-news:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
