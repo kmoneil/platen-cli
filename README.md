@@ -123,7 +123,7 @@ before them, as a template's own style sheet does.
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png`; several inputs into `-d DIR` |
 | `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet; several inputs, or `--data DIR`, a verdict each |
-| `platen merge` | several inputs as one PDF, in order, each keeping its own sheet and page count; `--data DIR` for one template over many data files |
+| `platen merge` | several inputs as one PDF, in order, each keeping its own sheet and page count; `--data DIR` for one template over many data files, `--rows FILE` over the rows of a JSON array or a sheet |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |
@@ -235,7 +235,20 @@ Each document keeps its own sheet and its own page count, so
 input when its place does not. Each is one of the day's: a merge is made
 only when that many are left, and otherwise nothing is spent. The file
 is held to one request's limits whole, its pages too. `--data DIR`
-merges one template over each data file, in the order of their names.
+merges one template over each data file, in the order of their names,
+and `--rows FILE` over each row of a JSON array of objects or of a
+sheet (`.csv`, `.tsv`), each row a document's data:
+
+```sh
+platen merge certificate/ --rows people.csv -o certificates.pdf
+```
+
+The template, its style sheet and its files are sent once, not once a
+row. A merge is for rows that are each a document of their own, with
+its own page count. Rows that make one document, a sheet of labels or
+a run of badges, are one template that loops over them, `platen render
+badge/ --data rows=people.csv`: one of the day's documents, with no
+limit of documents to a merge.
 
 ## In CI
 

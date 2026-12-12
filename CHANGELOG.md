@@ -8,6 +8,19 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `platen merge INPUT --rows FILE`: one template drawn once for each
+  row of a JSON array of objects or of a sheet (`.csv`, `.tsv`, typed
+  as `--data` types one), each row the document's data, as one PDF.
+  `--data NAME=FILE` and `--set` go over each row, and a warning names
+  its row (`in people.csv row 3`). Without a key, rows past the merge
+  size of the plan without an account are refused before anything is
+  sent, with the other way: a loop over the rows in one template, one
+  of the day's documents. In trials, an agent made 180 badges by
+  sending the badge's template 180 times.
+- A merge sends what every document has the same once, beside its
+  documents: the template, style sheet and files of `--data DIR` and
+  `--rows` go once, not once a document, so the body is smaller by
+  every copy.
 - `--einvoice FILE --profile P` on render, validate and pack, and
   `einvoice` on the tools `render_document` and `validate_document`
   (the XML as `xml`, or read from `path`): an e-invoice (Factur-X,

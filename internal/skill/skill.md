@@ -157,7 +157,9 @@ input. `platen help COMMAND` lists a command's options.
   directory of data files with `--data DIR`.
 - `platen validate INPUT...`: what a render would be, nothing made;
   several inputs, or `--data DIR`, a verdict each.
-- `platen merge INPUT... -o FILE`: several documents as one PDF.
+- `platen merge INPUT... -o FILE`: several documents as one PDF;
+  `--rows FILE` for one template over the rows of a JSON array or a
+  sheet, a document a row.
 - `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
 - `platen unpack REQUEST -d DIR`: a JSON request as files to edit.
@@ -320,7 +322,24 @@ checks each first, for none of the day.
 Several documents as one PDF, in order: `platen merge cover/ report/
 -o book.pdf`. It takes what render takes, `--data DIR` too. Each keeps
 its own sheet and `counter(pages)`, and is one of the day's: with fewer
-left, none is made (exit 7). The file is held to the plan's pages whole.
+left, none is made (exit 7). The file is held to the plan's pages whole,
+and to the plan's merge size (5 documents without an account).
+`--rows FILE` draws one template once for each row of a JSON array of
+objects or of a sheet (`.csv`, `.tsv`, its header the keys), each row
+the document's data whole: `platen merge certificate/ --rows
+people.csv -o all.pdf`. `--data NAME=FILE` and `--set` go over each
+row. What every document has the same, the template, its style sheet
+and files, is sent once.
+
+Rows: a merge, or one template that loops? A merge of rows when each
+row is a document of its own: its own page count and "Page 1 of 2",
+its warnings by row (`in people.csv row 3`), and each one of the
+day's documents. A loop in one template when the rows are one
+document: a sheet of labels, a run of badges or tickets, a table.
+`platen render badge/ --data rows=people.csv` gives the template the
+rows as `rows` (`{% for p in rows %}`); it is one of the day's
+documents and held only to the plan's pages, which count small pages
+as less (see Limits).
 
 A Markdown file (`.md`, or `--as markdown`) is drawn as written, in a
 built-in sheet: `--theme report` (the default), `letter` or `brief`;

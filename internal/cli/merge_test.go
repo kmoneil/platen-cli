@@ -3,11 +3,15 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kmoneil/platen-cli/internal/api"
+	"github.com/kmoneil/platen-cli/internal/api/apitest"
+	"github.com/kmoneil/platen-cli/internal/cred"
 	"github.com/kmoneil/platen-cli/internal/exitcode"
 )
 
@@ -79,7 +83,7 @@ func TestMergeWritesOnePDFOfItsInputsInOrder(t *testing.T) {
 // Under --data DIR the one template is a document for each data file, in
 // the order of their names, and a warning names the data file it is of.
 func TestMergeOneTemplateOverADirectoryOfData(t *testing.T) {
-	s := serveRecordings(t, "merge_warnings")
+	s := serveRecordings(t, "capabilities", "merge_warnings")
 	dir := files(t, map[string]string{
 		"t/template.html":  "<h1>Invoice {{ invoice.numbr }}</h1>",
 		"d/globex.json":    `{"invoice": {"number": 2}}`,
@@ -94,12 +98,73 @@ func TestMergeOneTemplateOverADirectoryOfData(t *testing.T) {
 		!strings.Contains(r.stderr, "warning resource_not_found logo.png in "+filepath.Join("d", "globex.json")+": ") {
 		t.Fatalf("exit %d\nstdout %q\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
-	// --pdfa and --pdfua are the whole file's, and go on each document,
-	// as the server asks.
-	want := `{"documents":[{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","data":{"invoice":{"number":1}},"pdfa":"2b","pdfua":"1"},` +
-		`{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","data":{"invoice":{"number":2}},"pdfa":"2b","pdfua":"1"}]}`
-	if len(s.sent) != 1 || s.sent[0].body != want {
+	// The template, --pdfa and --pdfua are every document's, and are sent
+	// once beside them (platen t202); each document is its data. With no
+	// key, the plan's merge size is read first, from the capabilities.
+	want := `{"html":"<h1>Invoice {{ invoice.numbr }}</h1>","pdfa":"2b","pdfua":"1",` +
+		`"documents":[{"data":{"invoice":{"number":1}}},{"data":{"invoice":{"number":2}}}]}`
+	if len(s.sent) != 2 || s.sent[0].path != "/v1/capabilities" || s.sent[1].body != want {
 		t.Errorf("sent %+v\nwant %s", s.sent, want)
+	}
+}
+
+// --rows draws the one template once for each row of a sheet or of a
+// JSON array, each row the document's data whole and named by its row;
+// what every document has the same is sent once. --data NAME=FILE and
+// --set go over each row.
+func TestMergeOneTemplateOverRows(t *testing.T) {
+	dir := files(t, map[string]string{
+		"badge/template.html": "<h1>{{ name }}</h1><p>{{ event.title }}, {{ age }}</p><img src=\"logo.png\">",
+		"badge/data.json":     `{"name": "Sample"}`,
+		"badge/logo.png":      "PNG",
+		"people.csv":          "name,age\nAda,36\nGrace,\n",
+		"people.json":         `[{"name": "Ada", "age": 36}, {"name": "Grace", "age": null}]`,
+		"event.json":          `{"title": "Expo"}`,
+	})
+	for _, rows := range []string{"people.csv", "people.json"} {
+		s := serveRecordings(t, "capabilities", "merge_warnings")
+		r := in(s, dir).run(table, "merge", "badge", "--rows", rows, "--data", "event=event.json", "--set", "seat=A", "-o", "badges.pdf")
+		if r.code != exitcode.Warnings.Int() || r.stdout != "badges.pdf\n" ||
+			!strings.Contains(r.stderr, "warning resource_not_found logo.png in "+rows+" row 2: ") {
+			t.Fatalf("%s: exit %d\nstdout %q\nstderr:\n%s", rows, r.code, r.stdout, r.stderr)
+		}
+		want := `{"html":"<h1>{{ name }}</h1><p>{{ event.title }}, {{ age }}</p><img src=\"logo.png\">",` +
+			`"files":[{"name":"logo.png","data":"UE5H"}],"documents":[` +
+			`{"data":{"name":"Ada","age":36,"event":{"title":"Expo"},"seat":"A"}},` +
+			`{"data":{"name":"Grace","age":null,"event":{"title":"Expo"},"seat":"A"}}]}`
+		if len(s.sent) != 2 || !sameJSON(t, s.sent[1].body, want) {
+			t.Errorf("%s: sent %+v\nwant %s", rows, s.sent, want)
+		}
+	}
+}
+
+// Rows past the merge size of the plan without an account are refused
+// before the merge is sent, nothing spent, with the other way: a loop in
+// one template. A key's plan is the server's to know, and its refusal
+// gets the same hint.
+func TestMergeOfMoreRowsThanThePlanTakes(t *testing.T) {
+	people := "name\n"
+	for i := range 6 {
+		people += fmt.Sprintf("P%d\n", i)
+	}
+	dir := files(t, map[string]string{"badge/template.html": "<h1>{{ name }}</h1>", "people.csv": people})
+	s := serveRecordings(t, "capabilities")
+	r := in(s, dir).run(table, "merge", "badge", "--rows", "people.csv", "-o", "badges.pdf")
+	want := "platen merge: The merge has too many documents: the merge has 6 documents, more than the 5 a merge without an account puts in one file: send it in parts of up to 5 (too_many_documents)\n" +
+		"nothing was sent to the server; when the rows are one document (a sheet of labels, a run of badges), loop over them in one template: " +
+		"`platen render badge --data rows=people.csv` gives the template them as `rows`, and one document is one of the day's, held only to the plan's pages\n"
+	if r.code != exitcode.Refused.Int() || !strings.HasPrefix(r.stderr, want) || len(s.sent) != 1 || s.sent[0].path != "/v1/capabilities" {
+		t.Errorf("exit %d, sent %d, stderr:\n%s\nwant:\n%s", r.code, len(s.sent), r.stderr, want)
+	}
+
+	// With a key, the server says it, and the hint is the same way.
+	rec := apitest.Load(t, "merge_invalid")
+	rec.Body = []byte(`{"type":"https://pdf.littleguy.dev/docs/errors#too_many_documents","title":"The merge has too many documents","status":422,` +
+		`"detail":"documents holds more than the 5 this plan merges into one file: send it in parts of up to 5","code":"too_many_documents","request_id":"r"}`)
+	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec), cred.EnvKey: testKey}, dir: dir}
+	r = w.run(table, "merge", "badge", "--rows", "people.csv", "-o", "badges.pdf")
+	if r.code != exitcode.Refused.Int() || !strings.Contains(r.stderr, "\nsend the rows in parts of that many, a file each; when the rows are one document") {
+		t.Errorf("keyed: exit %d, stderr:\n%s", r.code, r.stderr)
 	}
 }
 
@@ -163,6 +228,10 @@ func TestMergeUsage(t *testing.T) {
 		{[]string{"a", "-", "-o", "book.pdf"}, "stdin (-) is an input alone: give each INPUT by its name"},
 		{[]string{"a", "b", "--data", "-", "-o", "book.pdf"}, "stdin can be read once, and 2 inputs would each read it"},
 		{[]string{"a", "b", "--png", "-o", "book.pdf"}, "unknown option `--png`"},
+		{[]string{"a", "b", "--rows", "people.csv", "-o", "book.pdf"}, "--rows people.csv draws one INPUT once for each row, and 2 were given: a b"},
+		{[]string{"a", "--rows", "people.csv", "--data", "b/data.json", "-o", "book.pdf"}, "--rows people.csv gives each document its data whole, and so would --data b/data.json"},
+		{[]string{"a", "--rows", "people.csv", "--data", "x=-", "-o", "book.pdf"}, "--data NAME=- would be read for each row"},
+		{[]string{"-", "--rows", "-", "-o", "book.pdf"}, "stdin can be read once, and both --rows and another part ask for it"},
 	}
 	for _, c := range cases {
 		dir := files(t, mergeTree)

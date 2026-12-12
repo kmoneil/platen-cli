@@ -70,6 +70,9 @@ type inputOptions struct {
 	// einvoice and profile are --einvoice and --profile, which only the
 	// commands that make one document bind (bindEInvoice).
 	einvoice, profile string
+	// over is parts of the request held in memory, laid over the input
+	// before the options (request.Options.Over): a merge's row as the data.
+	over map[string]json.RawMessage
 }
 
 // bindInput declares them on a command's options.
@@ -134,7 +137,17 @@ func (o *inputOptions) dataDir(inv *Invocation) string {
 // or the report of why it could not be made, in which case nothing has
 // been sent.
 func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *report.Report) {
-	body, err := request.Build(request.Source{Dir: inv.Dir, Stdin: inv.Stdin}, input, request.Options{
+	body, err := request.Build(request.Source{Dir: inv.Dir, Stdin: inv.Stdin}, input, o.options())
+	if err == nil {
+		inv.notes = append(inv.notes, body.Notes...)
+		return body, nil
+	}
+	return nil, inputFailure(inv, err)
+}
+
+// options is what the options say, as the request package takes it.
+func (o *inputOptions) options() request.Options {
+	return request.Options{
 		As:        o.as,
 		Theme:     o.theme,
 		Data:      o.data,
@@ -151,12 +164,8 @@ func (o *inputOptions) body(inv *Invocation, input string) (*request.Body, *repo
 		PDFUA:     o.pdfua.v,
 		EInvoice:  o.einvoice,
 		Profile:   o.profile,
-	})
-	if err == nil {
-		inv.notes = append(inv.notes, body.Notes...)
-		return body, nil
+		Over:      o.over,
 	}
-	return nil, inputFailure(inv, err)
 }
 
 // inputFailure is the report of an input that could not be made into a
