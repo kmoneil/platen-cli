@@ -165,7 +165,7 @@ Each has a part of this guide, to read before going beyond the calls
 above:
 
 - `platen skill render`: outputs, pictures, the PDF's title and
-  language, the same bytes twice.
+  language and what it lacks, the same bytes twice.
 - `platen skill validate`: the verdict, and what its exit means.
 - `platen skill examples`: the starters and the print-CSS examples.
 - `platen skill pack`: the template directory's layout, pack and unpack.
@@ -245,6 +245,13 @@ its author from `<meta name="author">`, its subject and keywords from
 `<meta name="description">` and `<meta name="keywords">`, and its
 language, which a screen reader goes by, from `<html lang>`
 (`--locale` does not set it).
+
+What a PDF from platen does not have yet is the server's to say:
+`platen capabilities lacks` lists it, a line each, and a line goes when
+the server makes it. Read it before promising a file that someone
+else's rules are for (a form to fill in, a printer's CMYK, a signed or
+locked PDF): no option or CSS adds what it lists, and taking the PDF
+apart to find out costs more.
 
 Several inputs make a document each, named after its input, in the
 working directory or in `-d DIR`: `platen render invoices/*/ -d out`.

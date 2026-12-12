@@ -77,7 +77,11 @@ notes, and will not publish a version without one (RELEASING.md).
   `<meta name="keywords">`, and its language, which a screen reader goes
   by, from `<html lang>`, which `--locale` does not set. In a trial,
   agents with a conference's or an archive's rules to meet had to guess
-  them.
+  them. It also sends an agent with someone else's rules to meet (a form
+  to fill in, a printer's CMYK, a signed PDF) to `platen capabilities
+  lacks`, the server's own list of what a PDF from platen does not have
+  yet, where in trials each found out by building on a guess and taking
+  the PDF apart.
 - `platen skill template` says what a partial is: another file sent with
   the template, named by its path, whole or without `.liquid`, and what
   `render` and `include` each see. `platen skill pack` says `document`
