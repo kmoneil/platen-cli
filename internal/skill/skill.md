@@ -180,7 +180,7 @@ above:
 - `platen skill pack`: the template directory's layout, pack and unpack.
 - `platen skill test`: holding a template's document in CI, and --update.
 - `platen skill template`: fields, loops, money and dates, codes, charts,
-  partials.
+  diagrams, partials.
 - `platen skill print`: page numbers, running headers, breaks, footnotes.
 - `platen skill files`: images and fonts, and why nothing is fetched.
 - `platen skill errors`: each error and warning code, and what to change.
@@ -587,6 +587,14 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   from an option in the data: `series`, `xAxis`, `yAxis`, `legend`,
   `title`. Each is vector in the PDF. `platen examples codes -d codes`
   has the codes working.
+- `{{ text | mermaid }}` draws a diagram from its Mermaid text, as
+  vector with no script: a flowchart, a sequence, a Gantt chart, a mind
+  map, any of Mermaid's kinds. Draw one here, not elsewhere to copy in
+  as a picture. Write the text in `{% capture text %}` (a quoted string
+  has no line breaks) or send it in the data. `width:` and `height:` in
+  CSS pixels, or neither for its column's width; `shape: "16:9"` wraps
+  a long flowchart into rows to fit a page. `accTitle:` in it is what a
+  screen reader says of it. `platen examples diagram -d diagram`.
 - A field the data does not have prints nothing: a `field_missing`
   warning.
 - A partial is another file sent with the template, named by its path,

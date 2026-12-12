@@ -183,6 +183,11 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed on the server
 
+- A filter, `mermaid`: `{{ text | mermaid }}` draws a diagram from its
+  Mermaid text (a flowchart, a sequence, a Gantt chart, any of
+  Mermaid's kinds) as vector, with no script. `platen skill template`
+  says it, and `platen examples diagram` has it working. In trials, an
+  agent drew a diagram elsewhere and copied the SVG in.
 - A draft has DRAFT written once across the page in thin strokes, where
   it had rows of large stamps, so small type, rules and page numbers
   read under it. In trials, agents rendered a page, and spent a
