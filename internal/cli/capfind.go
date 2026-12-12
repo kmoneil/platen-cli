@@ -42,6 +42,17 @@ var otherWords = map[string][]string{
 	"pdf/a":             {"pdfa"},
 	"archive":           {"pdfa"},
 	"archival":          {"pdfa"},
+	// An e-invoice is the field einvoice and its profiles (t135); not
+	// XRechnung, which is XML alone, and no PDF platen makes.
+	"zugferd":     {"einvoice"},
+	"factur-x":    {"einvoice"},
+	"facturx":     {"einvoice"},
+	"e-invoice":   {"einvoice"},
+	"e-invoicing": {"einvoice"},
+	"fillable":    {"forms"},
+	"acroform":    {"forms"},
+	"form field":  {"forms"},
+	"form fields": {"forms"},
 }
 
 // findText is what `platen capabilities --find WORD` prints: a line for

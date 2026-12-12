@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -328,8 +329,8 @@ func TestCapabilitiesFindsAWord(t *testing.T) {
 			t.Errorf("a line that trails or runs on: %q", line)
 		}
 	}
-	r = at(s).run(table, "capabilities", "--find", "acroform")
-	if r.code != exitOK || r.stdout != "nothing in the server's capabilities holds `acroform`: the word is not there, which does not say the thing is not drawn. They name CSS, filters and options as they are written, so try that word for it; `platen capabilities lacks` and `platen capabilities never` list what the server leaves out\n" {
+	r = at(s).run(table, "capabilities", "--find", "xrechnung")
+	if r.code != exitOK || r.stdout != "nothing in the server's capabilities holds `xrechnung`: the word is not there, which does not say the thing is not drawn. They name CSS, filters and options as they are written, so try that word for it; `platen capabilities lacks` and `platen capabilities never` list what the server leaves out\n" {
 		t.Errorf("%+v", r)
 	}
 	// A word a person uses is looked for by the server's words for it too.
@@ -343,6 +344,21 @@ func TestCapabilitiesFindsAWord(t *testing.T) {
 	r = at(s).run(table, "capabilities", "--find", "outline")
 	if r.code != exitOK || !strings.Contains(r.stdout, "  outline-color\n") || !strings.Contains(r.stdout, "  bookmark-level\n") {
 		t.Errorf("%+v", r)
+	}
+	// An e-invoice by any of its names is the field einvoice, and a form
+	// to fill in is forms (t135): each word alone found nothing, and read
+	// as not made.
+	for _, word := range []string{"ZUGFeRD", "factur-x", "e-invoice"} {
+		r = at(s).run(table, "capabilities", "--find", word)
+		if r.code != exitOK || !strings.HasPrefix(r.stdout, "the server's words for `"+word+"` are `einvoice`, looked for too:\n") || !strings.Contains(r.stdout, "einvoice") {
+			t.Errorf("%s: %+v", word, r)
+		}
+	}
+	rec := apitest.Load(t, "capabilities")
+	rec.Body = bytes.Replace(rec.Body, []byte(`"pdfua",`), []byte(`"pdfua","forms",`), 1)
+	r = (&world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}}).run(table, "capabilities", "--find", "fillable")
+	if r.code != exitOK || !slices.ContainsFunc(strings.Split(r.stdout, "\n"), func(l string) bool { return strings.Join(strings.Fields(l), " ") == "request forms" }) {
+		t.Errorf("fillable: %+v", r)
 	}
 	// A section named is where to look.
 	r = at(s).run(table, "capabilities", "template", "--find", "money")

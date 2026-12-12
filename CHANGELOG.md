@@ -116,7 +116,8 @@ notes, and will not publish a version without one (RELEASING.md).
   another font than the page's and could not tell why.
 - `platen capabilities --find` looks for the server's own words beside
   a word a person uses (`rtl` finds `direction` and `unicode-bidi`,
-  `footer` the running elements, `tagged` the `pdfua` option), prints
+  `footer` the running elements, `tagged` the `pdfua` option, `zugferd`
+  and `factur-x` the `einvoice` field, `fillable` the `forms` one), prints
   the sentence a word is in whole, and takes sections to look in
   (`platen capabilities css --find break`). Finding nothing now says
   the word is not there, not that the thing is not drawn.
