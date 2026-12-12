@@ -169,8 +169,11 @@ record validate_strict   /v1/validate "{$flawed_html,\"strict\":true,$at}"
 record validate_draft    /v1/validate "{\"html\":\"<h1>Invoice 0042</h1>\",\"draft\":true,\"scale\":0.25,$at}"
 # A draft of every page on one sheet: three pages, two to a row.
 record validate_draft_all /v1/validate "{\"html\":\"<style>p{break-after:page}</style><p>1</p><p>2</p><p>3</p>\",\"draft\":\"all\",\"scale\":0.25,$at}"
-# Six pages, one more than an address without an account is drawn.
+# Seven pages, two more than an address without an account is drawn.
 record validate_too_many_pages /v1/validate '{"html":"<style>p{break-after:page}</style><p>1</p><p>2</p><p>3</p><p>4</p><p>5</p><p>6</p><p>7</p>"}'
+# The same with a draft, which it has all the same, of the first page
+# past the plan's: the one that did not fit (platen t177).
+record validate_too_many_pages_draft /v1/validate "{\"html\":\"<style>p{break-after:page}</style><p>1</p><p>2</p><p>3</p><p>4</p><p>5</p><p>6</p><p>7</p>\",\"draft\":true,\"page\":6,\"scale\":0.25,$at}"
 # A value from the data printed in CSS that is more than a CSS value:
 # css_refused at its place, and the font_not_found the printed
 # liquid-refused brings with it.

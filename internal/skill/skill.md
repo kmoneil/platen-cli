@@ -332,7 +332,11 @@ the minute's rate.
 `--draft FILE.png` also writes a page as a picture with DRAFT over it,
 to look at: `--page N` chooses it and `--scale S` its size, up to 1.
 `--page all` is every page, up to 20, on one sheet: a document's
-headers and page numbers in one look.
+headers and page numbers in one look. A document past the plan's pages
+is not valid (`too_many_pages`) and has its draft all the same, of the
+pages up to the first past the plan's, so `--page 6` under a plan of 5
+shows what did not fit: fit a long document to its pages by looking,
+not by trying type sizes blind.
 
 stdout is one line:
 
@@ -667,7 +671,7 @@ An error has a `code`, which is what to branch on. The server's:
 | body_too_large | 6 | past the plan's size; the hint names its largest parts. Send smaller images |
 | too_many_files | 6 | more files than the plan takes |
 | too_many_documents | 6 | a merge of more documents than the plan puts in one file; the detail says how many: merge in parts of that many, a file each |
-| too_many_pages | 6 | more pages than the plan makes; shorten it |
+| too_many_pages | 6 | more pages than the plan makes; shorten it. validate's `--draft` still draws the pages up to the first past the plan's, to see what did not fit |
 | render_too_large | 6 | the document needs too much memory to draw; fewer or smaller images |
 | render_timeout | 6 | the document took too long to draw; make it shorter or simpler |
 | document_refused | 6 | the server could not draw this document |

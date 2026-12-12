@@ -75,6 +75,13 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- `validate --draft` writes the draft of a document past the plan's
+  pages, which is not valid (`too_many_pages`) and has its draft all
+  the same, up to the first page past them: `--page 6` under a plan of
+  5 shows what did not fit. `validate_document` puts the picture before
+  the refusal's lines, as the server's /mcp does. In trials, an agent
+  fitting a handbook to 5 pages tried type sizes blind, a validation
+  each.
 - `validate` says which characters the fonts the CSS names do not have,
   and which of the server's fonts drew them: `note: drawn in the
   server's fonts, as no font the CSS names has them: "⁻" in Inter`.

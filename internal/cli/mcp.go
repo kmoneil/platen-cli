@@ -277,10 +277,18 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	out.Notes = append(t.inv.notes, out.Notes...)
 	if !v.Valid {
 		// The verdict is the answer, so the call did not fail: the error's
-		// own lines say why, under the words a verdict opens with.
+		// own lines say why, under the words a verdict opens with. A
+		// document past the plan's pages has its draft all the same
+		// (platen t177): the picture first and its line after the
+		// refusal's, as the server's own /mcp has them.
+		var content []mcp.Content
+		line := ""
+		if draft != "" && pastPages(v) {
+			content, line = mcpDraft(&out, v, draft, page, scale)
+		}
 		out.Command, out.Text = tool, ""
-		return mcp.Result{Content: []mcp.Content{mcp.Text(
-			strings.Replace(said(out), "platen "+tool+": ", "not valid: ", 1))}}
+		return mcp.Result{Content: append(content, mcp.Text(
+			strings.Replace(said(out), "platen "+tool+": ", "not valid: ", 1)+line))}
 	}
 	// The command is what the line of what is left goes by: a validate
 	// says it as render_document does (t84), so that a key, and the count
@@ -289,31 +297,37 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	t.keyLine(ctx, &out)
 	content := []mcp.Content{}
 	if draft != "" {
-		d := v.Draft
-		switch {
-		case d == nil || len(d.PNG) == 0:
-			asked := &pageOptions{}
-			asked.page.v = page
-			out.Notes = append(out.Notes, strings.Replace(noDraft(v.Pages, asked, draft == "all"), "; `--page N` draws one page", "; a draft of page draws one page", 1))
-		case d.Pages > 1:
-			content = append(content, mcp.Image(d.PNG, "image/png"))
-			out.Text += fmt.Sprintf("draft of pages %d to %d of %d, %d to a row, in the picture: %d by %d pixels\n",
-				d.Page, d.Page+d.Pages-1, v.Pages, d.Columns, d.Width, d.Height)
-		default:
-			content = append(content, mcp.Image(d.PNG, "image/png"))
-			out.Text += fmt.Sprintf("draft of page %d of %d, in the picture: %d by %d pixels\n", d.Page, v.Pages, d.Width, d.Height)
-		}
-		if d != nil && len(d.PNG) > 0 {
-			render := "render_document with an output named .png"
-			if page != nil {
-				render += ", page " + strconv.Itoa(*page) + ","
-			}
-			if note := lowerScale(d, scale, draft == "all", render+" and scale %s"); note != "" {
-				out.Notes = append(out.Notes, note)
-			}
-		}
+		var line string
+		content, line = mcpDraft(&out, v, draft, page, scale)
+		out.Text += line
 	}
 	return mcp.Result{Content: append(content, mcp.Text(out.Text+said(out)))}
+}
+
+// mcpDraft is validate_document's draft: the picture and the line that
+// says what it shows, none and a note of why when the server drew none,
+// and a note when it was drawn at a lower scale than asked.
+func mcpDraft(out *report.Report, v *api.Verdict, draft string, page *int, scale *float64) ([]mcp.Content, string) {
+	d := v.Draft
+	if d == nil || len(d.PNG) == 0 {
+		asked := &pageOptions{}
+		asked.page.v = page
+		out.Notes = append(out.Notes, strings.Replace(noDraft(v, asked, draft == "all"), "; `--page N` draws one page", "; a draft of page draws one page", 1))
+		return nil, ""
+	}
+	line := fmt.Sprintf("draft of page %d of %d, in the picture: %d by %d pixels\n", d.Page, v.Pages, d.Width, d.Height)
+	if d.Pages > 1 {
+		line = fmt.Sprintf("draft of pages %d to %d of %d, %d to a row, in the picture: %d by %d pixels\n",
+			d.Page, d.Page+d.Pages-1, v.Pages, d.Columns, d.Width, d.Height)
+	}
+	render := "render_document with an output named .png"
+	if page != nil {
+		render += ", page " + strconv.Itoa(*page) + ","
+	}
+	if note := lowerScale(d, scale, draft == "all", render+" and scale %s"); note != "" {
+		out.Notes = append(out.Notes, note)
+	}
+	return []mcp.Content{mcp.Image(d.PNG, "image/png")}, line
 }
 
 // render is render_document: the document, written to a file.

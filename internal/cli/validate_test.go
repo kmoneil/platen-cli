@@ -134,7 +134,7 @@ func TestValidateNotValid(t *testing.T) {
 		{"validate_too_many_pages", nil, exitcode.Refused,
 			"not valid (too_many_pages)\n",
 			"platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n" +
-				"shorten the document, or make it in parts, each a file of its own (a merge is held to the plan's pages as one document is); `platen validate` says how many pages each has, and spends none of the day\n" +
+				"shorten the document, or make it in parts, each a file of its own (a merge is held to the plan's pages as one document is); `platen validate` says how many pages each has, and its `--draft FILE.png --page N` draws a page up to the first past the plan's, to see what did not fit; it spends none of the day\n" +
 				"see https://pdf.littleguy.dev/docs/errors#too_many_pages\n" +
 				"request recorded0request\n", `}`},
 	}
@@ -322,6 +322,45 @@ func TestValidateWritesADraft(t *testing.T) {
 	want := `"outputs":[{"path":"look.png","format":"png","bytes":` + strconv.Itoa(len(png)) + `,"pages":1,"sha256":"` + hex.EncodeToString(sum[:]) + `","page":1,"width":204,"height":264,"draft":true,"shown":1,"columns":1}]`
 	if r.code != exitOK || !strings.Contains(r.stdout, want) || r.stderr != "" {
 		t.Errorf("the object lacks %s:\n%.400s", want, r.stdout)
+	}
+}
+
+// A document past the plan's pages is not valid, and has its draft all
+// the same, of the pages up to the first past them (platen t177): it is
+// written, said under the verdict and listed among the outputs, and the
+// exit is the refusal's. A page further on has none, and a note says why.
+func TestValidateDraftsADocumentPastThePlansPages(t *testing.T) {
+	s := serveRecordings(t, "validate_too_many_pages_draft")
+	dir := files(t, invoiceTree)
+	r := in(s, dir).run(table, "validate", "invoice", "--draft", "look.png", "--page", "6", "--scale", "0.25")
+	if r.code != exitcode.Refused.Int() || r.stdout != "not valid (too_many_pages)\ndraft of page 6 of 7: look.png\n" ||
+		!strings.HasPrefix(r.stderr, "platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n") {
+		t.Fatalf("%+v", r)
+	}
+	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":true,"page":6,"scale":0.25}`; len(s.sent) != 1 || !sameJSON(t, s.sent[0].body, want) {
+		t.Errorf("sent %+v, want %s", s.sent, want)
+	}
+	png, err := os.ReadFile(filepath.Join(dir, "look.png"))
+	if err != nil || !bytes.HasPrefix(png, []byte("\x89PNG\r\n")) {
+		t.Fatalf("the draft: %v, %.8q", err, png)
+	}
+	r = in(s, dir).run(table, "validate", "invoice", "--draft", "look.png", "--page", "6", "--json")
+	if !strings.Contains(r.stdout, `"page":6,"width":204,"height":264,"draft":true,"shown":1,"columns":1}]`) ||
+		!strings.Contains(r.stdout, `"valid":false,"pages":7`) || !strings.Contains(r.stdout, `"code":"too_many_pages"`) {
+		t.Errorf("--json:\n%s", r.stdout)
+	}
+
+	for page, note := range map[string]string{
+		"7": "note: no draft was written: page 7 was asked for, and a document past the plan's pages is drafted no further than the first page past them\n",
+		"9": "note: no draft was written: the document has 7 pages, and page 9 was asked for\n",
+	} {
+		r := in(serveRecordings(t, "validate_too_many_pages"), dir).run(table, "validate", "invoice", "--draft", "none.png", "--page", page)
+		if r.code != exitcode.Refused.Int() || r.stdout != "not valid (too_many_pages)\n" || !strings.Contains(r.stderr, note) {
+			t.Errorf("page %s: %+v", page, r)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "none.png")); !os.IsNotExist(err) {
+			t.Errorf("page %s: a file was written: %v", page, err)
+		}
 	}
 }
 

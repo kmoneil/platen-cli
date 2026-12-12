@@ -359,6 +359,30 @@ func TestValidateDocumentReturnsADraftToLookAt(t *testing.T) {
 	}
 }
 
+// Past the plan's pages the verdict is not valid and has its draft all
+// the same (platen t177): the picture first, then the refusal's lines and
+// the draft's, as the server's own /mcp has them. A page further on has
+// none, and a note says why.
+func TestValidateDocumentDraftsADocumentPastThePlansPages(t *testing.T) {
+	dir := files(t, invoiceTree)
+	client := startMCP(t, serveRecordings(t, "validate_too_many_pages_draft").url, dir)
+	content, isError := client.call("validate_document", `{"path":"invoice","draft":"page","page":6,"scale":0.25}`)
+	if isError || len(content) != 2 || content[0]["type"] != "image" || content[0]["mimeType"] != "image/png" {
+		t.Fatalf("%v %.300v", isError, content)
+	}
+	said, _ := content[1]["text"].(string)
+	if !strings.HasPrefix(said, "not valid: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n") ||
+		!strings.HasSuffix(said, "\ndraft of page 6 of 7, in the picture: 204 by 264 pixels\n") {
+		t.Errorf("said:\n%s", said)
+	}
+
+	client = startMCP(t, serveRecordings(t, "validate_too_many_pages").url, dir)
+	text, isError := client.text("validate_document", `{"path":"invoice","draft":"page","page":7}`)
+	if isError || !strings.HasPrefix(text, "note: no draft was written: page 7 was asked for, and a document past the plan's pages is drafted no further than the first page past them\nnot valid: ") {
+		t.Errorf("%v\n%s", isError, text)
+	}
+}
+
 // A refusal is a failed call, in the lines stderr would have: the
 // server's detail, the wait, and what to do next in the tools' words.
 func TestARefusalIsAToolErrorInTheToolsWords(t *testing.T) {

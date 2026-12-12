@@ -123,6 +123,10 @@ func bindValidate(fs *flag.FlagSet) Run {
 // or of every page on one sheet, and writes the draft to path when the
 // server drew one: it draws none for a document that is not valid, that
 // has no such page, or whose sheet fits the plan's pixels at no scale.
+// A document past the plan's pages is not valid and has its draft all
+// the same, of the pages up to the first past them (platen t177), so
+// that what did not fit is seen: a handbook fitted to 5 pages in a cold
+// run was fitted blind, by a validation for each type size.
 func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input string, body *request.Body, path string, page *pageOptions) report.Report {
 	// A request that asks for the sheet itself is sent as it is.
 	own, _ := body.Field("draft")
@@ -139,12 +143,12 @@ func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input st
 	}
 	defer file.discard()
 	out, v := verdict(ctx, inv, c, input, body)
-	if v == nil || !v.Valid {
+	if v == nil || !v.Valid && !pastPages(v) {
 		return out
 	}
 	d := v.Draft
 	if d == nil || len(d.PNG) == 0 {
-		out.Notes = append(out.Notes, noDraft(v.Pages, page, all))
+		out.Notes = append(out.Notes, noDraft(v, page, all))
 		return out
 	}
 	if err := file.commit(d.PNG); err != nil {
@@ -203,16 +207,32 @@ func pageFlag(page *pageOptions) string {
 	return " --page " + strconv.Itoa(*page.page.v)
 }
 
-// noDraft is the note for a valid document the server drew no draft of.
-func noDraft(pages int, page *pageOptions, all bool) string {
+// pastPages is whether a verdict is a document past the plan's pages,
+// which has a draft though it is not valid.
+func pastPages(v *api.Verdict) bool {
+	return !v.Valid && v.Refused != nil && v.Refused.Code == "too_many_pages"
+}
+
+// noDraft is the note for a document the server drew no draft of: a
+// valid one, or one past the plan's pages, whose draft goes no further
+// than the first page past them. Which page that is the verdict does not
+// say: when pages count in sheets it is not always the plan's and one.
+func noDraft(v *api.Verdict, page *pageOptions, all bool) string {
 	if all {
-		return fmt.Sprintf("no draft was written: a sheet of the document's %s fits the plan's pixels at no scale; `--page N` draws one page", count(pages, "page"))
+		pages := "the document's " + count(v.Pages, "page")
+		if pastPages(v) {
+			pages = "the pages up to the first past the plan's"
+		}
+		return fmt.Sprintf("no draft was written: a sheet of %s fits the plan's pixels at no scale; `--page N` draws one page", pages)
 	}
 	asked := 1
 	if page.page.v != nil {
 		asked = *page.page.v
 	}
-	return fmt.Sprintf("no draft was written: the document has %s, and page %d was asked for", count(pages, "page"), asked)
+	if pastPages(v) && asked <= v.Pages {
+		return fmt.Sprintf("no draft was written: page %d was asked for, and a document past the plan's pages is drafted no further than the first page past them", asked)
+	}
+	return fmt.Sprintf("no draft was written: the document has %s, and page %d was asked for", count(v.Pages, "page"), asked)
 }
 
 // draftPath is what is wrong with where a draft is to be written, "" for
