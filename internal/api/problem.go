@@ -36,6 +36,12 @@ type Problem struct {
 	// template's; nil for the rest.
 	Line   *int `json:"line"`
 	Column *int `json:"column"`
+	// File, FileLine and FileColumn are where in a partial a template
+	// failed that stops there, as a Warning's, Line and Column then where
+	// html includes it (platen t188); "" and nil for any other.
+	File       string `json:"file"`
+	FileLine   *int   `json:"file_line"`
+	FileColumn *int   `json:"file_column"`
 	// Document is the document of a merge that was refused, from 0, when
 	// one was; Line and Column are then that document's. nil otherwise:
 	// a mistake in a merge's body says which in its Detail instead

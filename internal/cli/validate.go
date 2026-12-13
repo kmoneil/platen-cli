@@ -369,9 +369,10 @@ func verdictError(v *api.Verdict) (exitcode.Code, *report.Error) {
 		}
 	}
 	e := &report.Error{
-		Code: r.Code, Title: r.Title, Detail: r.Detail, Line: r.Line, Column: r.Column, Hint: hints[r.Code],
+		Code: r.Code, Title: r.Title, Detail: r.Detail, Hint: hints[r.Code],
 		Status: http.StatusOK, RequestID: v.RequestID,
 	}
+	e.File, e.Line, e.Column, e.IncludedAt = inPartial(r.Line, r.Column, r.File, r.FileLine, r.FileColumn)
 	if e.Code != "" && !strings.ContainsAny(e.Code, "/#? ") {
 		e.Docs = api.DefaultBaseURL + "/docs/errors#" + e.Code
 	}

@@ -194,9 +194,9 @@ func TestTheREADMEsJSONFieldsAreTheReports(t *testing.T) {
 	var full, minimal bytes.Buffer
 	report.Write(&full, nil, true, report.Report{
 		Outputs:  []report.Output{{}},
-		Warnings: []report.Warning{{}},
+		Warnings: []report.Warning{{IncludedAt: &report.Place{}}},
 		Limits:   map[string]report.Limit{"day": {}},
-		Error:    &report.Error{},
+		Error:    &report.Error{IncludedAt: &report.Place{}},
 	})
 	report.Write(&minimal, nil, true, report.Report{})
 	keys := map[string]bool{}

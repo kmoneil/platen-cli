@@ -317,7 +317,7 @@ func load(full, shown, name string) (File, error) {
 	if err := tooLarge(shown, data); err != nil {
 		return File{}, err
 	}
-	return File{Name: name, Data: base64.StdEncoding.EncodeToString(data)}, nil
+	return File{Name: name, Data: base64.StdEncoding.EncodeToString(data), From: shown}, nil
 }
 
 // configKeys is what platen.json may hold.

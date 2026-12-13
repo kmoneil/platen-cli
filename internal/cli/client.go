@@ -124,9 +124,8 @@ func failure(err error, base string) report.Report {
 			Status:     p.Status,
 			RetryAfter: p.RetryAfter,
 			RequestID:  p.RequestID,
-			Line:       p.Line,
-			Column:     p.Column,
 		}
+		e.File, e.Line, e.Column, e.IncludedAt = inPartial(p.Line, p.Column, p.File, p.FileLine, p.FileColumn)
 		if e.Code == "" {
 			// A problem from the server's framework and not from platen
 			// (a path that is not there) has no code; its status is the
@@ -187,9 +186,25 @@ func warnings(from []api.Warning) []report.Warning {
 	}
 	out := make([]report.Warning, len(from))
 	for i, w := range from {
-		out[i] = report.Warning{Code: w.Code, Message: w.Message, Subject: w.Subject, Line: w.Line, Column: w.Column}
+		out[i] = report.Warning{Code: w.Code, Message: w.Message, Subject: w.Subject}
+		out[i].File, out[i].Line, out[i].Column, out[i].IncludedAt = inPartial(w.Line, w.Column, w.File, w.FileLine, w.FileColumn)
 	}
 	return out
+}
+
+// inPartial is a place as the server gave it (platen t188): for one in a
+// partial, the partial's name among the request's files and its place
+// there, and where html includes it, which placeIn puts in their files on
+// disk; for one in html, line and column as they came.
+func inPartial(line, column *int, file string, fileLine, fileColumn *int) (string, *int, *int, *report.Place) {
+	if file == "" {
+		return "", line, column, nil
+	}
+	var at *report.Place
+	if line != nil {
+		at = &report.Place{Line: line, Column: column}
+	}
+	return file, fileLine, fileColumn, at
 }
 
 // limits is what an answer said of the caller's limits, by each one's

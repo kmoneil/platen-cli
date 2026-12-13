@@ -240,16 +240,33 @@ func asksForPNG(body *request.Body) bool {
 // of it is that sheet's, counted from its own first line.
 func placed(rep report.Report, places request.Places) report.Report {
 	for i := range rep.Warnings {
-		if w := &rep.Warnings[i]; w.Line != nil && w.File == "" {
-			file, line := places.InHTML(*w.Line)
-			w.File, w.Line = file, &line
-		}
+		w := &rep.Warnings[i]
+		w.File, w.Line = placeIn(places, w.File, w.Line, w.IncludedAt)
 	}
-	if e := rep.Error; e != nil && e.Line != nil && e.File == "" {
-		file, line := places.InHTML(*e.Line)
-		e.File, e.Line = file, &line
+	if e := rep.Error; e != nil {
+		e.File, e.Line = placeIn(places, e.File, e.Line, e.IncludedAt)
 	}
 	return rep
+}
+
+// placeIn is one place the server counted, as the report carries it, put
+// in the file it is in: a line of the HTML in the file the HTML came from
+// (InHTML), and a place in a partial, which the server names by its name
+// among the request's files (inPartial), in the file on disk it was read
+// from, with where the HTML includes it put as a line of the HTML is
+// (platen t188). A place put already, or one in a file of its own, is
+// left as it is.
+func placeIn(places request.Places, file string, line *int, at *report.Place) (string, *int) {
+	if at != nil && at.File == "" && at.Line != nil {
+		f, l := places.InHTML(*at.Line)
+		at.File, at.Line = f, &l
+		return places.File(file), line
+	}
+	if line != nil && file == "" {
+		f, l := places.InHTML(*line)
+		return f, &l
+	}
+	return file, line
 }
 
 // drawnHints is hintsFor for a document that was drawn, or would be: the

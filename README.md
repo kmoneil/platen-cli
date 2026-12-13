@@ -376,7 +376,7 @@ Ten fields are always there:
 - `platen`: the object's version, 1. A field may be added under it; none is renamed or removed.
 - `command` and `exit`.
 - `outputs`: each file written, with `path`, `format`, `bytes`, `pages` and `sha256`, and for a PNG its `page`, `width` and `height`.
-- `warnings`: each with `code`, `message` and `subject`, and `file`, `line` and `column` for where it is.
+- `warnings`: each with `code`, `message` and `subject`, and `file`, `line` and `column` for where it is. One in a partial (`{% render %}`, `{% include %}`) is in the partial's own file, and has `included_at` (`file`, `line`, `column`), where the template includes it; so has an `error` in one.
 - `warnings_dropped`: how many more warnings there were than the server listed.
 - `render_ms` and `renderer`: how long the server took, and the build that drew it; null when it was not asked.
 - `limits`: what is `left` of each limit and the seconds until it `resets_in`; null when the server said nothing.

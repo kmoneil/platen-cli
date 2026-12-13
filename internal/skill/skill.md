@@ -70,9 +70,12 @@ a line on stderr:
     warning CODE SUBJECT: MESSAGE
 
 The first form is a place in a file: open it at that line and column.
-The second names what the trouble is with: a file the document asked
-for, a font, a URL. One the server sent more than once, as in a loop,
-ends `(5 times)`.
+One in a partial (`{% render %}`, `{% include %}`) is the partial's own
+file and place, then where the template includes it:
+`warning field_missing invoice/row.liquid:2:7 (included at
+invoice/template.html:14:3): ...`. The second names what the trouble
+is with: a file the document asked for, a font, a URL. One the server
+sent more than once, as in a loop, ends `(5 times)`.
 
 ```console
 $ platen validate docs/invoice.html --data docs/order.json
@@ -814,7 +817,9 @@ the command worked or not. The exit status is the same as without it.
   for a PNG. `sha256` is the hash of the bytes. A draft adds `draft`,
   `shown` (the pages it shows) and `columns`.
 - `warnings`: `file`, `line` and `column` say where; `line` is null
-  for one with no place, and `subject` says what it is about.
+  for one with no place, and `subject` says what it is about. One in a
+  partial has `included_at` too (`file`, `line`, `column`), where the
+  template includes it; so has an `error` in one.
   `warnings_dropped` is how many more there were than the server
   listed.
 - `limits`: what is left of each limit, and the seconds until it

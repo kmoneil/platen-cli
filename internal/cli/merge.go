@@ -362,10 +362,7 @@ func (m mergeRun) refused(inv *Invocation, err error, rep report.Report) report.
 	if i >= 0 {
 		e := rep.Error
 		e.Input = m.docs[i].input
-		if e.Line != nil && e.File == "" {
-			file, line := m.bodies[i].Places.InHTML(*e.Line)
-			e.File, e.Line = file, &line
-		}
+		e.File, e.Line = placeIn(m.bodies[i].Places, e.File, e.Line, e.IncludedAt)
 		if h := inv.filterHint(e); h != "" && e.Hint == "" {
 			e.Hint = h
 		}
@@ -417,10 +414,7 @@ func (m mergeRun) warnings(from []api.Warning, whole int) []report.Warning {
 		}
 		r := &out[i]
 		r.Input = m.docs[d].input
-		if r.Line != nil {
-			file, line := m.bodies[d].Places.InHTML(*r.Line)
-			r.File, r.Line = file, &line
-		}
+		r.File, r.Line = placeIn(m.bodies[d].Places, r.File, r.Line, r.IncludedAt)
 	}
 	return out
 }

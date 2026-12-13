@@ -175,6 +175,13 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Fixed
 
+- A warning in a partial (`{% render %}`, `{% include %}`) is placed in
+  the partial's own file, with where the template includes it:
+  `warning field_missing invoice/row.liquid:2:7 (included at
+  invoice/template.html:14:3): ...`, and `included_at` in `--json`; so
+  is a template that stops in one. It was the partial's place counted in
+  the template, so an agent in a trial was sent to `template.html` for a
+  mistake in another file. The server says which file now (Fly v34).
 - A run of several that holds one document sends what stdin held: `platen
   render page.html --css - -d out/`, `--data DIR` with one data file and
   `validate --rows` with one row sent `--css -` and `--css-last -` empty,

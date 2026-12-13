@@ -159,6 +159,14 @@ type Warning struct {
 	Subject string `json:"subject"`
 	Line    *int   `json:"line"`
 	Column  *int   `json:"column"`
+	// File is the request's file a warning from a partial is in, by its
+	// name in `files`, the innermost where partials include partials, and
+	// FileLine and FileColumn its place there; Line and Column are then
+	// where html includes it, the outermost include (platen t188). "" and
+	// nil for a warning in html or from the draw.
+	File       string `json:"file"`
+	FileLine   *int   `json:"file_line"`
+	FileColumn *int   `json:"file_column"`
 	// Document is the document of a merge the warning is of, from 0; nil
 	// outside a merge.
 	Document *int `json:"document"`
@@ -339,9 +347,14 @@ type Refused struct {
 	Code   string `json:"code"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
-	// Line and Column are where in the HTML it is, for a template's.
-	Line   *int `json:"line"`
-	Column *int `json:"column"`
+	// Line and Column are where in the HTML it is, for a template's; for
+	// one in a partial, where html includes it, and File, FileLine and
+	// FileColumn where in the partial, as a Warning's.
+	Line       *int   `json:"line"`
+	Column     *int   `json:"column"`
+	File       string `json:"file"`
+	FileLine   *int   `json:"file_line"`
+	FileColumn *int   `json:"file_column"`
 }
 
 // Render makes a document: POST /v1/render, asking for the bytes, their

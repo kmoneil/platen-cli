@@ -225,9 +225,22 @@ type Warning struct {
 	// no place in the source.
 	Line   *int `json:"line"`
 	Column *int `json:"column"`
+	// IncludedAt is, for a warning in a partial, where the document
+	// includes it ({% render %}, {% include %}), the outermost include;
+	// File, Line and Column are then the partial's. Left out for one that
+	// is not in a partial.
+	IncludedAt *Place `json:"included_at,omitempty"`
 	// Input is the input the warning is of, in a render of several; left
 	// out of a render of one.
 	Input string `json:"input,omitempty"`
+}
+
+// Place is a place in a file: the file as its path was given, and its
+// line and column, each null when not known.
+type Place struct {
+	File   string `json:"file"`
+	Line   *int   `json:"line"`
+	Column *int   `json:"column"`
 }
 
 // Sheet is the paper a page is on, as the PDF has it.
@@ -363,6 +376,9 @@ type Error struct {
 	File   string `json:"file"`
 	Line   *int   `json:"line"`
 	Column *int   `json:"column"`
+	// IncludedAt is, for a template that failed in a partial, where the
+	// document includes it, as a Warning's; left out otherwise.
+	IncludedAt *Place `json:"included_at,omitempty"`
 	// Input is the input the failure is of, in a merge, when the server
 	// said which document it refused; left out otherwise.
 	Input string `json:"input,omitempty"`
@@ -687,6 +703,9 @@ func WarningLine(w Warning) string {
 		head += " " + oneLine(w.Code)
 	}
 	where := place(w.File, w.Line, w.Column)
+	if where != "" {
+		where += included(w.IncludedAt)
+	}
 	switch {
 	case where == "":
 		where = oneLine(w.Subject)
@@ -715,6 +734,19 @@ func within(file, input string) bool {
 		return f != ".." && !strings.HasPrefix(f, "../") && !path.IsAbs(f)
 	}
 	return f == in || strings.HasPrefix(f, in+"/")
+}
+
+// included is " (included at FILE:LINE:COLUMN)" for a place in a partial,
+// where the document includes it, as a compiler says where a header was
+// included from; "" for one that is not in a partial.
+func included(at *Place) string {
+	if at == nil {
+		return ""
+	}
+	if where := place(at.File, at.Line, at.Column); where != "" {
+		return " (included at " + where + ")"
+	}
+	return ""
 }
 
 // place is FILE:LINE:COLUMN, with as much of it as there is: the file
@@ -762,6 +794,17 @@ func errorLines(command string, e *Error) string {
 		// it was sent. The next line says it in the file it came from,
 		// so it is said once. The report's detail keeps the server's.
 		detail = strings.TrimPrefix(detail, fmt.Sprintf("html, line %d, column %d: ", *e.Line, *e.Column))
+	}
+	if e.IncludedAt != nil && where != "" {
+		// One in a partial opens with its place there and the include's:
+		// "row.liquid, line 2, column 10, included at html, line 5,
+		// column 3: ". The next line says both, in their files.
+		if head, rest, ok := strings.Cut(detail, ", included at html, line "); ok && !strings.Contains(head, ": ") {
+			if _, after, ok := strings.Cut(rest, ": "); ok {
+				detail = after
+			}
+		}
+		where += included(e.IncludedAt)
 	}
 	switch {
 	case e.Code == CodeUsage:

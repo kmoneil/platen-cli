@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -138,7 +139,7 @@ func TestTheThreeShapesMakeOneBody(t *testing.T) {
 		if got := string(body.JSON()); got != invoiceBody {
 			t.Errorf("%s:\n got %s\nwant %s", c.name, got, invoiceBody)
 		}
-		if body.Shape != c.shape || body.Places != c.places {
+		if body.Shape != c.shape || !samePlaces(body.Places, c.places) {
 			t.Errorf("%s: shape %s, places %+v; want %s, %+v", c.name, body.Shape, body.Places, c.shape, c.places)
 		}
 	}
@@ -698,7 +699,7 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 	if got := string(body.JSON()); got != want {
 		t.Errorf("over a directory:\n got %s\nwant %s", got, want)
 	}
-	if body.Places != (Places{HTML: "t/template.html", CSS: "print.css", Data: "march.json"}) {
+	if !samePlaces(body.Places, Places{HTML: "t/template.html", CSS: "print.css", Data: "march.json"}) {
 		t.Errorf("places %+v", body.Places)
 	}
 
@@ -711,7 +712,7 @@ func TestAFlagReplacesThatPartOfWhatWasGiven(t *testing.T) {
 	if got := string(body.JSON()); got != want {
 		t.Errorf("over a request:\n got %s\nwant %s", got, want)
 	}
-	if body.Places != (Places{HTML: "html", CSS: "print.css", Data: "march.json"}) {
+	if !samePlaces(body.Places, Places{HTML: "html", CSS: "print.css", Data: "march.json"}) {
 		t.Errorf("places %+v", body.Places)
 	}
 
@@ -1126,7 +1127,7 @@ func TestPartsInMemoryAreARequest(t *testing.T) {
 	if got := string(body.JSON()); got != want {
 		t.Errorf("got %s\nwant %s", got, want)
 	}
-	if body.Shape != Whole || body.Places != (Places{HTML: "html", CSS: "css", Data: "data"}) {
+	if body.Shape != Whole || !samePlaces(body.Places, Places{HTML: "html", CSS: "css", Data: "data"}) {
 		t.Errorf("shape %s, places %+v", body.Shape, body.Places)
 	}
 }
@@ -1157,7 +1158,7 @@ func TestPartsInMemoryGoOverAnInput(t *testing.T) {
 	if got := string(body.JSON()); got != want {
 		t.Errorf("over a directory:\n got %s\nwant %s", got, want)
 	}
-	if body.Places != (Places{HTML: "t/template.html", CSS: "css", Data: "data"}) {
+	if !samePlaces(body.Places, Places{HTML: "t/template.html", CSS: "css", Data: "data"}) {
 		t.Errorf("places %+v", body.Places)
 	}
 
@@ -1203,5 +1204,46 @@ func TestAnEInvoiceIsItsXMLWholeAndItsProfile(t *testing.T) {
 	body = mustBuild(t, root, "", "r.json", Options{EInvoice: "i.xml", Profile: "EXTENDED"})
 	if got := string(body.JSON()); got != `{"html":"<p>","einvoice":{"xml":"<new/>","profile":"EXTENDED"}}` {
 		t.Errorf("over a request: %s", got)
+	}
+}
+
+// samePlaces is whether two bodies' parts came from the same places, not
+// counting where their files did, which TestEachFileSaysWhereOnDiskItWasRead
+// holds.
+func samePlaces(a, b Places) bool {
+	a.Files, b.Files = nil, nil
+	return reflect.DeepEqual(a, b)
+}
+
+// A partial the server names in a warning by its name among the
+// request's files is printed as the file it was read from (platen t188):
+// a template directory's own, a --file's, platen.json's shared. A whole
+// request's own files have no place on disk, and keep their names.
+func TestEachFileSaysWhereOnDiskItWasRead(t *testing.T) {
+	root := tree(t, map[string]string{
+		"t/template.html":     "{% render 'row' %}",
+		"t/row.liquid":        "<p>{{ x }}</p>",
+		"t/parts/foot.liquid": "<p>foot</p>",
+		"common/brand.liquid": "<b>brand</b>",
+		"t/platen.json":       `{"shared": {"brand.liquid": "../common/brand.liquid"}}`,
+		"extra.liquid":        "<i>extra</i>",
+	})
+	body := mustBuild(t, root, "", "t", Options{Files: []string{"seal.liquid=extra.liquid"}})
+	want := map[string]string{
+		"row.liquid":        "t/row.liquid",
+		"parts/foot.liquid": "t/parts/foot.liquid",
+		"brand.liquid":      "common/brand.liquid",
+		"seal.liquid":       "extra.liquid",
+	}
+	for name, from := range want {
+		if got := body.Places.File(name); got != from {
+			t.Errorf("%s was read from %q, want %q (all: %v)", name, got, from, body.Places.Files)
+		}
+	}
+
+	whole := `{"html": "{% render 'row' %}", "files": [{"name": "row.liquid", "data": "eA=="}]}`
+	body = mustBuild(t, root, whole, "-", Options{})
+	if got := body.Places.File("row.liquid"); got != "row.liquid" || body.Places.Files != nil {
+		t.Errorf("a whole request's file: %q, %v", got, body.Places.Files)
 	}
 }

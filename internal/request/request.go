@@ -134,6 +134,10 @@ type Places struct {
 	// when there is none.
 	LastCSS     string
 	LastCSSLine int
+	// Files is where on disk each of the request's files was read from,
+	// by the name it goes by: a partial the server names in a warning is
+	// printed as the file it is (platen t188). nil when none was read.
+	Files map[string]string
 }
 
 // InHTML is the file and line a line the server counts in the HTML it was
@@ -144,6 +148,15 @@ func (p Places) InHTML(line int) (file string, at int) {
 		return p.LastCSS, line - p.LastCSSLine + 1
 	}
 	return p.HTML, line
+}
+
+// File is where the request's file of this name was read from, or the
+// name itself for one that came in a whole request.
+func (p Places) File(name string) string {
+	if from, ok := p.Files[name]; ok {
+		return from
+	}
+	return name
 }
 
 // Body is a request, ready to send.
@@ -286,6 +299,15 @@ func Build(src Source, input string, opt Options) (*Body, error) {
 	}
 	if b.files != nil {
 		b.body.fields["files"] = filesJSON(b.files)
+		for name, f := range b.files {
+			if f.From == "" {
+				continue
+			}
+			if b.body.Places.Files == nil {
+				b.body.Places.Files = map[string]string{}
+			}
+			b.body.Places.Files[name] = f.From
+		}
 	}
 	return b.body, nil
 }
@@ -315,6 +337,9 @@ type File struct {
 	// ContentType is only what a whole request said; a file read here
 	// has none, and the server goes by the name.
 	ContentType string `json:"content_type,omitempty"`
+	// From is where on disk it was read from, as its path is printed; ""
+	// for one that came in a whole request, or in memory. Never sent.
+	From string `json:"-"`
 }
 
 // listedFile is one entry of a whole request's `files`, and whether it
@@ -809,7 +834,7 @@ func (b *builder) file(spec string) error {
 		if err := travels(name, given); err != nil {
 			return err
 		}
-		b.files[name] = File{Name: name, Data: base64.StdEncoding.EncodeToString(data)}
+		b.files[name] = File{Name: name, Data: base64.StdEncoding.EncodeToString(data), From: filepath.ToSlash(given)}
 		return nil
 	}
 	found, err := walk(onDisk, filepath.ToSlash(given), false)

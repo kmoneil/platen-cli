@@ -626,3 +626,26 @@ func TestEachPageIsALine(t *testing.T) {
 		t.Errorf("no map, and --json has one: %s", stdout)
 	}
 }
+
+// A warning in a partial is placed in it, with where it is included, as a
+// compiler says where a header came from; of several inputs, whose it is
+// comes after (platen t188).
+func TestAWarningInAPartialSaysWhereItIsIncluded(t *testing.T) {
+	w := Warning{Code: "field_missing", Message: "the data has no nothere", File: "t/parts/country.liquid", Line: at(2), Column: at(7),
+		IncludedAt: &Place{File: "t/template.html", Line: at(3), Column: at(11)}}
+	if got, want := WarningLine(w), "warning field_missing t/parts/country.liquid:2:7 (included at t/template.html:3:11): the data has no nothere"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	w.Input = "customers/acme.json"
+	if got, want := WarningLine(w), "warning field_missing t/parts/country.liquid:2:7 (included at t/template.html:3:11) in customers/acme.json: the data has no nothere"; got != want {
+		t.Errorf("of several:\ngot  %s\nwant %s", got, want)
+	}
+	stdout, _ := write(true, Report{Command: "validate", Warnings: []Warning{w}})
+	if want := `"included_at":{"file":"t/template.html","line":3,"column":11}`; !strings.Contains(stdout, want) {
+		t.Errorf("--json lacks %s:\n%s", want, stdout)
+	}
+	w.IncludedAt = nil
+	if stdout, _ := write(true, Report{Command: "validate", Warnings: []Warning{w}}); strings.Contains(stdout, "included_at") {
+		t.Errorf("not in a partial, and --json says included_at: %s", stdout)
+	}
+}

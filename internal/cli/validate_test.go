@@ -619,3 +619,57 @@ func TestValidateOfSeveralKeepsEachPageMapInItsRow(t *testing.T) {
 		}
 	}
 }
+
+// A warning in a partial is in the partial's file on disk, at its place
+// there, with where the template includes it beside it (platen t188):
+// the server names the partial by its name among the request's files,
+// and gave its place counted in html before. So does a template that
+// stops in a partial, from validate's verdict and from render's refusal.
+func TestAPlaceInAPartialIsInItsOwnFile(t *testing.T) {
+	tree := map[string]string{
+		"t/template.html":        "<h1>Hi</h1>\n<p>x</p>\n{% render 'country' %}",
+		"t/data.json":            `{"a": 1}`,
+		"t/parts/country.liquid": "<p>one</p>\n<p>{{ nothere }}</p>",
+		"req.json":               `{"html": "<h1>Hi</h1>\n<p>x</p>\n{% render 'country' %}", "data": {}, "files": [{"name": "parts/country.liquid", "data": "eA=="}]}`,
+	}
+	answer := func(recording, from, to string) *world {
+		rec := apitest.Load(t, recording)
+		if !bytes.Contains(rec.Body, []byte(from)) {
+			t.Fatalf("%s has no %s:\n%s", recording, from, rec.Body)
+		}
+		rec.Body = bytes.Replace(rec.Body, []byte(from), []byte(to), 1)
+		return &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, tree)}
+	}
+	warned := answer("validate_clean", `"warnings":[]`, `"warnings":[{"code":"field_missing","message":"the data has no nothere; nothing was printed for it",`+
+		`"subject":"nothere","line":3,"column":11,"file":"parts/country.liquid","file_line":2,"file_column":7}]`)
+	r := warned.run(table, "validate", "t")
+	if want := "warning field_missing t/parts/country.liquid:2:7 (included at t/template.html:3:11): the data has no nothere; nothing was printed for it\n"; r.code != exitcode.Warnings.Int() || !strings.HasPrefix(r.stderr, want) {
+		t.Errorf("exit %d, stderr:\n%s\nwant it to start:\n%s", r.code, r.stderr, want)
+	}
+	r = warned.run(table, "validate", "t", "--json")
+	if want := `"file":"t/parts/country.liquid","line":2,"column":7,"included_at":{"file":"t/template.html","line":3,"column":11}}`; !strings.Contains(r.stdout, want) {
+		t.Errorf("the object lacks %s:\n%s", want, r.stdout)
+	}
+
+	const failed = `"code":"template_failed","title":"The template stopped before it finished",` +
+		`"detail":"parts/country.liquid, line 2, column 10, included at html, line 3, column 11: in the template country: if is never closed: endif is missing",` +
+		`"line":3,"column":11,"file":"parts/country.liquid","file_line":2,"file_column":10`
+	const said = "The template stopped before it finished: in the template country: if is never closed: endif is missing (template_failed)\n" +
+		"at t/parts/country.liquid:2:10 (included at t/template.html:3:11)\n"
+	r = answer("validate_invalid", `"code":"template_invalid","title":"The template is not valid Liquid","detail":"html, line 2, column 10: if is never closed: endif is missing","line":2,"column":10`, failed).
+		run(table, "validate", "t")
+	if r.code != exitcode.Refused.Int() || r.stdout != "not valid (template_failed)\n" || !strings.HasPrefix(r.stderr, "platen validate: "+said) {
+		t.Errorf("validate: exit %d, stdout %q, stderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+	w := answer("template_invalid", `"code":"template_invalid","line":2,"column":10`, `"code":"template_failed","line":3,"column":11,"file":"parts/country.liquid","file_line":2,"file_column":10`)
+	r = w.run(table, "render", "t")
+	if r.code != exitcode.Refused.Int() || !strings.Contains(r.stderr, "\nat t/parts/country.liquid:2:10 (included at t/template.html:3:11)\n") {
+		t.Errorf("render: exit %d, stderr:\n%s", r.code, r.stderr)
+	}
+
+	// A whole request's partial has no file on disk, and keeps its name.
+	r = warned.run(table, "validate", "req.json")
+	if want := "warning field_missing parts/country.liquid:2:7 (included at html:3:11): "; !strings.HasPrefix(r.stderr, want) {
+		t.Errorf("a whole request: stderr:\n%s\nwant it to start %s", r.stderr, want)
+	}
+}
