@@ -396,6 +396,18 @@ The page count is worth reading: a plan has a limit of pages, and
 `--page N` past the last is refused. With `--strict`, a document with
 a warning is `not valid` (exit 5).
 
+Of more than one page, stderr has a line a page: what it goes on with
+from the page before, what begins on it, and how full it is, each
+element named as a warning names one.
+
+    page 1 (97% full): begins section#s1
+    page 2 (7% full): goes on with table.entries; begins table.entries tr
+    page 3: blank
+
+Past the plan's pages (`too_many_pages`) every page is listed, so the
+part that ran over is found in one call, with no template split up to
+find it. `--json` has them as `page_map`.
+
 To check it with other data, change the data in the call, no second
 file written: `--unset customer.name` (a field or a row gone), `--set
 items.0.price=null` (JSON when it reads as JSON, else text; makes the
@@ -819,10 +831,12 @@ the command worked or not. The exit status is the same as without it.
   characters are in no font the CSS names (`family` that drew them, and
   `characters`: the first of each run, up to 16, so it may have drawn
   more). Neither is a warning.
-- validate adds `valid`, `pages`, and the `bytes` and `sha256` a render
-  would write. examples adds `examples` and, for
-  one, `request`. pack adds `request`. capabilities adds
-  `capabilities`, the server's whole answer. test adds `tests`, a
+- validate adds `valid`, `pages`, the `bytes` and `sha256` a render
+  would write, and `page_map`, a page each: `page`, `starts` and
+  `continues` (an element, or null), `filled_percent` and `blank`.
+  examples adds `examples` and, for one, `request`. pack adds
+  `request`. capabilities adds `capabilities`, the server's whole
+  answer. test adds `tests`, a
   directory each: its `input`, its `result`, the `drawn` and the `held`
   document (`sha256`, `pages`, `renderer`, or null), its `picture`, and
   its `error`.
@@ -830,7 +844,8 @@ the command worked or not. The exit status is the same as without it.
   `result` (`made`, `unchanged`, `failed`, `not_asked`), the `exit` it
   would have alone, its `output`, its `warnings` and its `error`. Each
   of `outputs` and `warnings` then has `input` too. validate of several
-  has the same rows, with `result` `valid` (with `pages` and `sheet`),
+  has the same rows, with `result` `valid` (with `pages`, `sheet` and
+  `page_map`),
   `failed` for one that is not, or `not_asked`.
 
 Branch on `exit` and on `error.code`; show `error.detail`.

@@ -27,6 +27,16 @@ notes, and will not publish a version without one (RELEASING.md).
   sent, with the other way: a loop over the rows in one template, one
   of the day's documents. In trials, an agent made 180 badges by
   sending the badge's template 180 times.
+- `platen validate` says each page of a document of more than one, a line
+  on stderr each: what it goes on with from the page before, what begins
+  on it, and how full it is (`page 2 (7% full): goes on with
+  table.entries; begins table.entries tr`, `page 4: blank`). Past the
+  plan's pages (`too_many_pages`) every page is listed, past the plan's
+  too, so the part that ran over is found in one call. `--json` has the
+  server's `page_map` as it came, and so does each row of a validate of
+  several; the tool `validate_document` says the lines as the server's
+  own does. A job of 2026-12-11 split its template a section a file to
+  find which one spilled.
 - `platen validate INPUT --rows FILE`: the rows of a merge checked one
   by one before the merge is spent, as `--data DIR` checks a directory
   of data files: each row read as merge reads it, `--data NAME=FILE`

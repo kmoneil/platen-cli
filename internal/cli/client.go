@@ -269,6 +269,19 @@ func fallbacks(from []api.Fallback) []report.Fallback {
 	return out
 }
 
+// pageMap is the server's page map as the report carries it, nil for
+// none.
+func pageMap(from []api.PageStart) []report.PageStart {
+	if len(from) == 0 {
+		return nil
+	}
+	out := make([]report.PageStart, len(from))
+	for i, p := range from {
+		out[i] = report.PageStart{Page: p.Page, Starts: p.Starts, Continues: p.Continues, FilledPercent: p.FilledPercent, Blank: p.Blank}
+	}
+	return out
+}
+
 // fallbackNote is the note for a document some of whose characters no
 // font the CSS names has, as a superscript minus under Liberation Serif
 // (platen t192), said as standInNote is and beside it: the server does

@@ -588,6 +588,10 @@ func (r *batchRun) one(i int) {
 	default:
 		row.Result, row.Output = report.ResultMade, p.dest.path
 	}
+	if r.check {
+		// One past the plan's pages, or strict refused, has its map too.
+		row.PageMap = rep.PageMap
+	}
 	r.rows[i], r.made[i] = row, rep
 	if row.Result == report.ResultFailed && (r.s.failFast || stopsTheRun(row)) {
 		r.stop.set(i, &r.rows[i], p.input)

@@ -288,9 +288,16 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 		if draft != "" && pastPages(v) {
 			content, line = mcpDraft(&out, v, draft, page, scale)
 		}
-		out.Command, out.Text = tool, ""
+		// Each page's line comes after the refusal's, as the server's own
+		// /mcp has them (platen t211): stderr's go before the error, which
+		// is the last thing a command says.
+		pages := ""
+		for _, l := range report.PageLines(out.PageMap) {
+			pages += l + "\n"
+		}
+		out.Command, out.Text, out.PageMap = tool, "", nil
 		return mcp.Result{Content: append(content, mcp.Text(
-			strings.Replace(said(out), "platen "+tool+": ", "not valid: ", 1)+line))}
+			strings.Replace(said(out), "platen "+tool+": ", "not valid: ", 1)+pages+line))}
 	}
 	// The command is what the line of what is left goes by: a validate
 	// says it as render_document does (t84), so that a key, and the count

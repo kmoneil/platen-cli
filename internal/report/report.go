@@ -90,6 +90,11 @@ type Report struct {
 	Sheet     *Sheet     `json:"sheet,omitempty"`
 	StandIns  []StandIn  `json:"stand_ins,omitempty"`
 	Fallbacks []Fallback `json:"fallbacks,omitempty"`
+	// PageMap is `validate`'s: each page the document was laid out to, as
+	// the server gave it, for a document it would make, one past the
+	// plan's pages and one strict refused. Left out when it gave none.
+	// Without --json, a line a page on stderr for more than one page.
+	PageMap []PageStart `json:"page_map,omitempty"`
 
 	// Examples is `examples`': the list, or the one that was named.
 	Examples []Example `json:"examples,omitempty"`
@@ -182,6 +187,9 @@ type Input struct {
 	// on. Left out of a render's row.
 	Pages *int   `json:"pages,omitempty"`
 	Sheet *Sheet `json:"sheet,omitempty"`
+	// PageMap is the verdict's, in a validate of several, as Report's;
+	// left out when the server gave none.
+	PageMap []PageStart `json:"page_map,omitempty"`
 }
 
 // What became of an input of a render of several.
@@ -268,6 +276,47 @@ type StandIn struct {
 type Fallback struct {
 	Family     string `json:"family"`
 	Characters string `json:"characters"`
+}
+
+// PageStart is one page as the document was laid out to it: the element
+// that begins on it and the one it goes on with from the page before,
+// each named as a warning's subject is, null for none; how much of its
+// page area it fills, in whole percent; and whether it was left blank.
+type PageStart struct {
+	Page          int     `json:"page"`
+	Starts        *string `json:"starts"`
+	Continues     *string `json:"continues"`
+	FilledPercent int     `json:"filled_percent"`
+	Blank         bool    `json:"blank"`
+}
+
+// PageLines is a line for each page of a map of more than one page, as
+// the server's own validate_document words them (platen t211): `page 2
+// (7% full): goes on with table.entries; begins table.entries tr`, `page
+// 4: blank`. A page of one is said by the verdict's line already. The
+// pages are what to read for which part ran over: an agent split a
+// template a section a file to find it (2026-12-11).
+func PageLines(m []PageStart) []string {
+	if len(m) < 2 {
+		return nil
+	}
+	lines := make([]string, len(m))
+	for i, p := range m {
+		if p.Blank {
+			lines[i] = fmt.Sprintf("page %d: blank", p.Page)
+			continue
+		}
+		l, sep := fmt.Sprintf("page %d (%d%% full)", p.Page, p.FilledPercent), ": "
+		if p.Continues != nil {
+			l += sep + "goes on with " + oneLine(*p.Continues)
+			sep = "; "
+		}
+		if p.Starts != nil {
+			l += sep + "begins " + oneLine(*p.Starts)
+		}
+		lines[i] = l
+	}
+	return lines
 }
 
 // DocumentLimits is what one document is held to: its pages, and the
@@ -480,6 +529,9 @@ func writeText(stdout, stderr io.Writer, r Report) {
 	}
 	for _, h := range r.Hints {
 		fmt.Fprintln(stderr, "hint: "+oneLine(h))
+	}
+	for _, l := range PageLines(r.PageMap) {
+		fmt.Fprintln(stderr, l)
 	}
 	if l := leftLine(r); l != "" {
 		fmt.Fprintln(stderr, l)

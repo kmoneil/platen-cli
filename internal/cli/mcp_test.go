@@ -372,7 +372,7 @@ func TestValidateDocumentDraftsADocumentPastThePlansPages(t *testing.T) {
 	}
 	said, _ := content[1]["text"].(string)
 	if !strings.HasPrefix(said, "not valid: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n") ||
-		!strings.HasSuffix(said, "\ndraft of page 6 of 7, in the picture: 204 by 264 pixels\n") {
+		!strings.HasSuffix(said, "\nrequest recorded0request\n"+sevenPages+"draft of page 6 of 7, in the picture: 204 by 264 pixels\n") {
 		t.Errorf("said:\n%s", said)
 	}
 

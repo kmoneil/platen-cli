@@ -385,7 +385,10 @@ Ten fields are always there:
 `validate` adds the `bytes` and `sha256` of the file a render would
 write, the same from run to run when the document's date is set, so a
 template can be compared before and after a change with no document
-spent. The output `--draft` wrote has `draft`, true, and `shown` and
+spent, and `page_map`, each page as it was laid out: what begins on it
+(`starts`), what it goes on with from the page before (`continues`), and
+`filled_percent`; of more than one page, stderr has a line each. The
+output `--draft` wrote has `draft`, true, and `shown` and
 `columns`: how many pages the picture shows, and how many of them to a
 row. `render` and `validate` add `sheet`, the paper the document is on
 (`name`, `landscape`, `width_mm`, `height_mm`, and `default` when the

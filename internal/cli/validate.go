@@ -55,6 +55,12 @@ var validateCommand = Command{
 		"is the one render would give: 0, 4 with warnings, and otherwise that of\n" +
 		"what is wrong, said on stderr with its file, line and column.\n" +
 		"\n" +
+		"Of more than one page, stderr has a line a page, `page 2 (7% full):\n" +
+		"goes on with table.entries; begins table.entries tr`: what it goes on\n" +
+		"with from the page before, what begins on it, and how full it is. Past\n" +
+		"the plan's pages (too_many_pages) every page is listed, so the part\n" +
+		"that ran over is found in one call. --json has them as page_map.\n" +
+		"\n" +
 		"Several INPUTs, or --data DIR (one document for each .json file in DIR,\n" +
 		"as render takes it), are checked each, a line of stdout each after its\n" +
 		"name: `customers/acme.json: valid, 1 page, letter (default)`. --rows\n" +
@@ -298,6 +304,7 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 		Sheet:           sheet(v.Sheet),
 		StandIns:        standIns(v.StandIns),
 		Fallbacks:       fallbacks(v.Fallbacks),
+		PageMap:         pageMap(v.PageMap),
 	}
 	if v.Valid {
 		rep.Bytes, rep.SHA256 = v.Size, v.SHA256

@@ -231,6 +231,28 @@ type Fallback struct {
 	Characters string `json:"characters"`
 }
 
+// PageStart is one page as the document was laid out to it (platen
+// t211). An element is named as a warning's subject names one: its tag,
+// then its id or classes (section#terms, table.fees), or after the
+// nearest element around it with one (div.card p).
+type PageStart struct {
+	Page int `json:"page"`
+	// Starts is the first element that begins on the page, the outermost;
+	// nil when none does, as on a page of the rest of a long paragraph.
+	Starts *string `json:"starts"`
+	// Continues is the element the page goes on with from the page
+	// before, broken across the break, the innermost; nil when the page
+	// starts afresh.
+	Continues *string `json:"continues"`
+	// FilledPercent is how much of the page area its content fills, from
+	// the top to where it ends, in whole percent: past 100 for an element
+	// taller than the page, 0 on a blank page.
+	FilledPercent int `json:"filled_percent"`
+	// Blank is a page left blank so that the next starts on the side it
+	// asks for (break-before: right).
+	Blank bool `json:"blank"`
+}
+
 // answer is a render's answer as the server writes it: one of pdf and png,
 // in base64.
 type answer struct {
@@ -268,6 +290,10 @@ type Verdict struct {
 	Sheet     *Sheet     `json:"sheet"`
 	StandIns  []StandIn  `json:"stand_ins"`
 	Fallbacks []Fallback `json:"fallbacks"`
+	// PageMap is each page laid out, in order: given when Valid, for
+	// too_many_pages (every page, past the plan's too) and for
+	// strict_failed; empty for any other refusal.
+	PageMap []PageStart `json:"page_map"`
 	// Draft is a page as a picture, marked DRAFT, when the request asked
 	// for one with `draft`, or every page on one sheet for `"all"`: nil
 	// without it, when not Valid, for a page the document does not have,

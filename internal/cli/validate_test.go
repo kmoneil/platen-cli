@@ -25,6 +25,15 @@ var flawedTree = map[string]string{
 	"docs/logo.png":     "L",
 }
 
+// threePages and sevenPages are the page lines of validate_draft_all's
+// three pages and validate_too_many_pages' seven: a page of each <p>, the
+// last fuller since nothing breaks after it.
+const (
+	threePages = "page 1 (3% full): begins p\npage 2 (3% full): begins p\npage 3 (94% full): begins p\n"
+	sevenPages = "page 1 (3% full): begins p\npage 2 (3% full): begins p\npage 3 (3% full): begins p\n" +
+		"page 4 (3% full): begins p\npage 5 (3% full): begins p\npage 6 (3% full): begins p\npage 7 (80% full): begins p\n"
+)
+
 func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 	s := serveRecordings(t, "validate_clean")
 	dir := files(t, invoiceTree)
@@ -42,8 +51,9 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 	r = in(serveRecordings(t, "validate_clean"), dir).run(table, "validate", "invoice", "--json")
 	want := `{"platen":1,"command":"validate","exit":0,"outputs":[],"warnings":[],"warnings_dropped":0,"render_ms":12,` +
 		`"renderer":"` + apitest.Load(t, "validate_clean").Renderer() + `",` +
-		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,"bytes":6410,"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c",` +
-		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
+		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,"bytes":6602,"sha256":"27d32c772d53816805fbcbb13448918c1fcbe10b449a2764cc137e5b923d26ed",` +
+		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},` +
+		`"page_map":[{"page":1,"starts":"h1","continues":null,"filled_percent":100,"blank":false}]}` + "\n"
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
 	}
@@ -65,7 +75,7 @@ func TestValidateShowsEveryWarning(t *testing.T) {
 		`"exit":4,`,
 		`{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","file":"docs/invoice.html","line":1,"column":16}`,
 		`"error":null,"hints":[`,
-		`"valid":true,"pages":1,"bytes":12820,"sha256":"b6044997ceb96776790d0129ec4775a0926c6eeebe263dfe601c86188892f115","sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}`,
+		`"valid":true,"pages":1,"bytes":12921,"sha256":"e055d32daea479113f0bf269dae46396279bf9d887a7458d2d1b4deba6b7386c","sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"page_map":[`,
 	} {
 		if !strings.Contains(r.stdout, part) {
 			t.Errorf("the object lacks %s:\n%s", part, r.stdout)
@@ -133,7 +143,7 @@ func TestValidateNotValid(t *testing.T) {
 				"request recorded0request\n", `,"format":"png","page":9,"scale":0.5}`},
 		{"validate_too_many_pages", nil, exitcode.Refused,
 			"not valid (too_many_pages)\n",
-			"platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n" +
+			sevenPages + "platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n" +
 				"shorten the document, or make it in parts, each a file of its own (a merge is held to the plan's pages as one document is); `platen validate` says how many pages each has, and its `--draft FILE.png --page N` draws a page up to the first past the plan's, to see what did not fit; it spends none of the day\n" +
 				"see https://pdf.littleguy.dev/docs/errors#too_many_pages\n" +
 				"request recorded0request\n", `}`},
@@ -253,13 +263,14 @@ func TestAFileNamedDecomposedGoesComposed(t *testing.T) {
 // The sheet stands beside the pages, and a font drawn by another is a
 // note: neither is a warning, and a document with both is still exit 0.
 func TestValidateSaysTheSheetAndTheStandIns(t *testing.T) {
-	sheetOf := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[]`
+	sheet := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[]`
+	sheetOf := sheet + `,"fallbacks":[]`
 	for _, c := range []struct{ answer, stdout, stderr, json string }{
 		{
 			`"sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]`,
 			"valid, 1 page, A4 landscape\n",
 			"note: drawn in the server's fonts: Georgia in Gelasio\n",
-			`"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c","sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}]}`,
+			`"sha256":"27d32c772d53816805fbcbb13448918c1fcbe10b449a2764cc137e5b923d26ed","sheet":{"name":"A4","landscape":true,"width_mm":297.01,"height_mm":209.89,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"page_map":[`,
 		},
 		{
 			`"sheet":{"name":null,"landscape":false,"width_mm":80.09,"height_mm":178.14,"default":false},"stand_ins":[{"named":"Georgia","family":"Gelasio"},{"named":"Calibri","family":"Carlito"},{"named":"Arial","family":"Liberation Sans"},{"named":"Helvetica","family":"Liberation Sans"}]`,
@@ -270,19 +281,19 @@ func TestValidateSaysTheSheetAndTheStandIns(t *testing.T) {
 		// Characters no font the CSS names has are a note of their own
 		// beside the stand-ins (platen t192), each family's quoted.
 		{
-			sheetOf + `,"fallbacks":[{"family":"Inter","characters":"⁻₂"},{"family":"Noto Sans Arabic UI","characters":"م"}]`,
+			sheet + `,"fallbacks":[{"family":"Inter","characters":"⁻₂"},{"family":"Noto Sans Arabic UI","characters":"م"}]`,
 			"valid, 1 page, letter (default)\n",
 			"note: drawn in the server's fonts, as no font the CSS names has them: \"⁻₂\" in Inter; \"م\" in Noto Sans Arabic UI\n",
-			`"default":true},"fallbacks":[{"family":"Inter","characters":"⁻₂"},{"family":"Noto Sans Arabic UI","characters":"م"}]}`,
+			`"default":true},"fallbacks":[{"family":"Inter","characters":"⁻₂"},{"family":"Noto Sans Arabic UI","characters":"م"}],"page_map":[`,
 		},
 		{
 			`"sheet":null,"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]`,
 			"valid, 1 page\n",
 			"note: drawn in the server's fonts: Georgia in Gelasio\nnote: drawn in the server's fonts, as no font the CSS names has them: \"⁻\" in Inter\n",
-			`"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]}`,
+			`"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}],"page_map":[`,
 		},
 		// A server that says neither, as one before 2026-12-08 did.
-		{`"none":0`, "valid, 1 page\n", "", `"valid":true,"pages":1,"bytes":6410,"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c"}`},
+		{`"none":0`, "valid, 1 page\n", "", `"valid":true,"pages":1,"bytes":6602,"sha256":"27d32c772d53816805fbcbb13448918c1fcbe10b449a2764cc137e5b923d26ed","page_map":[`},
 	} {
 		rec := apitest.Load(t, "validate_clean")
 		if !bytes.Contains(rec.Body, []byte(sheetOf)) {
@@ -334,7 +345,7 @@ func TestValidateDraftsADocumentPastThePlansPages(t *testing.T) {
 	dir := files(t, invoiceTree)
 	r := in(s, dir).run(table, "validate", "invoice", "--draft", "look.png", "--page", "6", "--scale", "0.25")
 	if r.code != exitcode.Refused.Int() || r.stdout != "not valid (too_many_pages)\ndraft of page 6 of 7: look.png\n" ||
-		!strings.HasPrefix(r.stderr, "platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n") {
+		!strings.HasPrefix(r.stderr, sevenPages+"platen validate: The document has too many pages: the document has 7 pages, more than the 5 this plan draws (too_many_pages)\n") {
 		t.Fatalf("%+v", r)
 	}
 	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":true,"page":6,"scale":0.25}`; len(s.sent) != 1 || !sameJSON(t, s.sent[0].body, want) {
@@ -404,7 +415,7 @@ func TestValidateWritesADraftOfEveryPage(t *testing.T) {
 	s := serveRecordings(t, "validate_draft_all")
 	dir := files(t, invoiceTree)
 	r := in(s, dir).run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "0.25")
-	if r.code != exitOK || r.stdout != "valid, 3 pages, letter (default)\ndraft of pages 1 to 3 of 3, 2 to a row: sheet.png\n" || r.stderr != left {
+	if r.code != exitOK || r.stdout != "valid, 3 pages, letter (default)\ndraft of pages 1 to 3 of 3, 2 to a row: sheet.png\n" || r.stderr != threePages+left {
 		t.Fatalf("%+v", r)
 	}
 	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":"all","scale":0.25}`; len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || !sameJSON(t, s.sent[0].body, want) {
@@ -417,6 +428,12 @@ func TestValidateWritesADraftOfEveryPage(t *testing.T) {
 	r = in(s, dir).run(table, "validate", "invoice", "--draft", "sheet.png", "--page=all", "--json")
 	if want := `"pages":3,"sha256":"` + pngHash(png) + `","page":1,"width":414,"height":534,"draft":true,"shown":3,"columns":2}]`; r.code != exitOK || !strings.Contains(r.stdout, want) || r.stderr != "" {
 		t.Errorf("the object lacks %s:\n%.400s", want, r.stdout)
+	}
+	// Each page as the server laid it out (platen t211), as it came.
+	if want := `"page_map":[{"page":1,"starts":"p","continues":null,"filled_percent":3,"blank":false},` +
+		`{"page":2,"starts":"p","continues":null,"filled_percent":3,"blank":false},` +
+		`{"page":3,"starts":"p","continues":null,"filled_percent":94,"blank":false}]`; !strings.Contains(r.stdout, want) {
+		t.Errorf("the object lacks %s", want)
 	}
 
 	// A request that asks for the sheet itself is sent as it is, and
@@ -446,10 +463,10 @@ func TestValidateSaysWhatASheetCouldNotBe(t *testing.T) {
 	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":0.25,"width"`), []byte(`"scale":0.21,"width"`), 1)
 	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
 	r := w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "0.5")
-	if r.code != exitOK || r.stderr != "note: the sheet is at scale 0.21, not 0.5: the most at which it fits the plan's pixels\n"+left {
+	if r.code != exitOK || r.stderr != "note: the sheet is at scale 0.21, not 0.5: the most at which it fits the plan's pixels\n"+threePages+left {
 		t.Errorf("a lower scale: %+v", r)
 	}
-	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all"); r.code != exitOK || r.stderr != left {
+	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all"); r.code != exitOK || r.stderr != threePages+left {
 		t.Errorf("no scale asked for: %+v", r)
 	}
 
@@ -466,7 +483,7 @@ func TestValidateSaysWhatASheetCouldNotBe(t *testing.T) {
 	rec = apitest.Load(t, "validate_draft_all")
 	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":0.25,"width"`), []byte(`"scale":1,"width"`), 1)
 	w = &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
-	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "2"); r.code != exitOK || r.stderr != "note: the sheet is at scale 1, not 2: a draft's most\n"+left {
+	if r = w.run(table, "validate", "invoice", "--draft", "sheet.png", "--page", "all", "--scale", "2"); r.code != exitOK || r.stderr != "note: the sheet is at scale 1, not 2: a draft's most\n"+threePages+left {
 		t.Errorf("past a draft's most: %+v", r)
 	}
 
@@ -571,5 +588,34 @@ func TestTheLastSheetIsSentLastAndPlacedInItsFile(t *testing.T) {
 	got = append(got, rep.Error.File+":"+strconv.Itoa(*rep.Error.Line))
 	if strings.Join(got, " ") != "a.html:2 print.css:2 :- print.css:1" {
 		t.Errorf("placed %v", got)
+	}
+}
+
+// Of several, each row of --json carries its own page map; the text has
+// none, since a line a page of each input would bury the verdicts.
+func TestValidateOfSeveralKeepsEachPageMapInItsRow(t *testing.T) {
+	dir := files(t, map[string]string{"a.html": "<p>a</p>", "b.html": "<p>b</p>"})
+	r := in(serveRecordings(t, "validate_draft_all"), dir).run(table, "validate", "a.html", "b.html")
+	if r.code != exitOK || strings.Contains(r.stderr, "page 1 (") {
+		t.Errorf("text: exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+	r = in(serveRecordings(t, "validate_draft_all"), dir).run(table, "validate", "a.html", "b.html", "--json")
+	var rep struct {
+		Inputs []struct {
+			Input   string
+			PageMap []struct {
+				Page          int
+				FilledPercent int `json:"filled_percent"`
+			} `json:"page_map"`
+		} `json:"inputs"`
+		PageMap json.RawMessage `json:"page_map"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &rep); err != nil || len(rep.Inputs) != 2 || rep.PageMap != nil {
+		t.Fatalf("%v\n%s", err, r.stdout)
+	}
+	for _, row := range rep.Inputs {
+		if len(row.PageMap) != 3 || row.PageMap[2].Page != 3 || row.PageMap[2].FilledPercent != 94 {
+			t.Errorf("%s: page map %+v", row.Input, row.PageMap)
+		}
 	}
 }

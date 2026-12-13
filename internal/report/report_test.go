@@ -583,3 +583,46 @@ func TestAWarningSentSeveralTimesIsSaidOnce(t *testing.T) {
 		t.Errorf("--json has %d of the field_missing warnings, want each of the 4:\n%s", n, out)
 	}
 }
+
+// Each page is a line on stderr, as the server's own validate_document
+// words it (platen t211): what it goes on with, then what begins on it,
+// how full it is, and a page left blank as that alone; after the hints
+// and before what is left and the error. A map of one page says nothing
+// the verdict does not, and --json carries the map as it came.
+func TestEachPageIsALine(t *testing.T) {
+	r := Report{
+		Command: "validate",
+		Hints:   []string{"look at page 3"},
+		Error:   &Error{Code: "too_many_pages", Title: "The document has too many pages", Detail: "7 pages"},
+		PageMap: []PageStart{
+			{Page: 1, Starts: str("section#s1"), FilledPercent: 97},
+			{Page: 2, Starts: str("table.entries tr"), Continues: str("table.entries"), FilledPercent: 7},
+			{Page: 3, Continues: str("p.long\nline"), FilledPercent: 104},
+			{Page: 4, Blank: true},
+			{Page: 5, FilledPercent: 1},
+		},
+	}
+	_, stderr := write(false, r)
+	want := "hint: look at page 3\n" +
+		"page 1 (97% full): begins section#s1\n" +
+		"page 2 (7% full): goes on with table.entries; begins table.entries tr\n" +
+		`page 3 (104% full): goes on with p.long\nline` + "\n" +
+		"page 4: blank\n" +
+		"page 5 (1% full)\n" +
+		"platen validate: The document has too many pages: 7 pages (too_many_pages)\n"
+	if stderr != want {
+		t.Errorf("stderr:\n%s\nwant:\n%s", stderr, want)
+	}
+
+	one := Report{Command: "validate", PageMap: []PageStart{{Page: 1, Starts: str("h1"), FilledPercent: 100}}}
+	if _, stderr := write(false, one); stderr != "" {
+		t.Errorf("a page of one: %q", stderr)
+	}
+	stdout, _ := write(true, one)
+	if !strings.Contains(stdout, `"page_map":[{"page":1,"starts":"h1","continues":null,"filled_percent":100,"blank":false}]`) {
+		t.Errorf("--json: %s", stdout)
+	}
+	if stdout, _ := write(true, Report{Command: "validate"}); strings.Contains(stdout, "page_map") {
+		t.Errorf("no map, and --json has one: %s", stdout)
+	}
+}

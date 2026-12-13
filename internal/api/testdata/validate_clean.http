@@ -5,4 +5,4 @@ ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
 ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
 x-request-id: recorded0request
 
-{"valid":true,"error":null,"warnings":[],"warnings_dropped":0,"pages":1,"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[],"size":6410,"sha256":"1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c","render_ms":12,"renderer":"e1728c6+f7+l17+cldr49.0.0+tz2026f+zc2159613+ek316558a+lqe3d480e","draft":null}
+{"valid":true,"error":null,"warnings":[],"warnings_dropped":0,"pages":1,"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[],"fallbacks":[],"page_map":[{"page":1,"starts":"h1","continues":null,"filled_percent":100,"blank":false}],"size":6602,"sha256":"27d32c772d53816805fbcbb13448918c1fcbe10b449a2764cc137e5b923d26ed","render_ms":12,"renderer":"163781c+f7+l21+cldr49.0.0+tz2026f+zc67ddb1a+ekf23831b+lq451ba45+bkbde519b+mmf1d8084","draft":null}
