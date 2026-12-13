@@ -718,7 +718,7 @@ var notToolArgs = map[string]string{
 	// A call makes one document: an agent that wants several calls again.
 	"d": "a call makes one document", "jobs": "a call makes one document",
 	"fail-fast": "a call makes one document", "changed": "a call makes one document",
-	"partial": "a call makes one document",
+	"partial": "a call makes one document", "rows": "a call checks one document",
 	// Each file it sends is said on stderr before it goes, and a tool's
 	// stderr is the server's log, which the agent does not read.
 	"find-files": "an agent names each file it sends, in `files`",

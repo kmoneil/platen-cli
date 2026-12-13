@@ -128,7 +128,7 @@ before them, as a template's own style sheet does.
 | Command | What it does |
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png`; several inputs into `-d DIR` |
-| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet; several inputs, or `--data DIR`, a verdict each |
+| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet; several inputs, `--data DIR` or `--rows FILE`, a verdict each |
 | `platen merge` | several inputs as one PDF, in order, each keeping its own sheet and page count; `--data DIR` for one template over many data files, `--rows FILE` over the rows of a JSON array or a sheet |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
@@ -254,7 +254,8 @@ row. A merge is for rows that are each a document of their own, with
 its own page count. Rows that make one document, a sheet of labels or
 a run of badges, are one template that loops over them, `platen render
 badge/ --data rows=people.csv`: one of the day's documents, with no
-limit of documents to a merge.
+limit of documents to a merge. `platen validate certificate/ --rows
+people.csv` checks each row first, a verdict each, for none of the day.
 
 ## In CI
 

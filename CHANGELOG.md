@@ -27,6 +27,11 @@ notes, and will not publish a version without one (RELEASING.md).
   sent, with the other way: a loop over the rows in one template, one
   of the day's documents. In trials, an agent made 180 badges by
   sending the badge's template 180 times.
+- `platen validate INPUT --rows FILE`: the rows of a merge checked one
+  by one before the merge is spent, as `--data DIR` checks a directory
+  of data files: each row read as merge reads it, `--data NAME=FILE`
+  and `--set` over it, and a verdict line each after its row
+  (`people.csv row 3: valid, 1 page, A4`). None of the day is spent.
 - A merge sends what every document has the same once, beside its
   documents: the template, style sheet and files of `--data DIR` and
   `--rows` go once, not once a document, so the body is smaller by

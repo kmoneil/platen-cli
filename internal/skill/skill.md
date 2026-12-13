@@ -156,7 +156,7 @@ input. `platen help COMMAND` lists a command's options.
   picture; several inputs with `-d DIR`, paced; one template over a
   directory of data files with `--data DIR`.
 - `platen validate INPUT...`: what a render would be, nothing made;
-  several inputs, or `--data DIR`, a verdict each.
+  several inputs, `--data DIR` or `--rows FILE`, a verdict each.
 - `platen merge INPUT... -o FILE`: several documents as one PDF;
   `--rows FILE` for one template over the rows of a JSON array or a
   sheet, a document a row.
@@ -328,8 +328,8 @@ and to the plan's merge size (5 documents without an account).
 objects or of a sheet (`.csv`, `.tsv`, its header the keys), each row
 the document's data whole: `platen merge certificate/ --rows
 people.csv -o all.pdf`. `--data NAME=FILE` and `--set` go over each
-row. What every document has the same, the template, its style sheet
-and files, is sent once.
+row. The template, its style sheet and files are sent once.
+`platen validate` takes `--rows` too, a verdict a row.
 
 Rows: a merge, or one template that loops? A merge of rows when each
 row is a document of its own: its own page count and "Page 1 of 2",
@@ -402,11 +402,12 @@ items.0.price=null` (JSON when it reads as JSON, else text; makes the
 field if need be), `--repeat items=60` (a list that long, its rows
 repeated). A path the data lacks is refused, exit 1.
 
-Several inputs, or `--data DIR` as render takes it, are checked each:
-a set before render spends the day on it. stdout is a verdict line
-each after its input's name (`customers/acme.json: valid, 1 page,
-letter (default)`), the run keeps to the server's pace, and the exit
-is the worst. `--fail-fast` and `--jobs N` are render's; `--draft` is
+Several inputs, `--data DIR` as render takes it, or `--rows FILE` as
+merge does, are checked each: a set before render or merge spends the
+day on it. stdout is a verdict line each after its input's name
+(`customers/acme.json: valid, 1 page, letter (default)`, `people.csv
+row 3: ...`), the run keeps to the server's pace, and the exit is the
+worst. `--fail-fast` and `--jobs N` are render's; `--draft` is
 for one document.
 
 ## Start from an example: platen examples

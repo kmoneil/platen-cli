@@ -57,10 +57,13 @@ var validateCommand = Command{
 		"\n" +
 		"Several INPUTs, or --data DIR (one document for each .json file in DIR,\n" +
 		"as render takes it), are checked each, a line of stdout each after its\n" +
-		"name: `customers/acme.json: valid, 1 page, letter (default)`; one that\n" +
-		"could not be sent (a data file that is not JSON) `not checked (CODE)`,\n" +
-		"and those after where the run stopped `not asked`. It is the free look\n" +
-		"at a set before render spends the day on it. The run keeps\n" +
+		"name: `customers/acme.json: valid, 1 page, letter (default)`. --rows\n" +
+		"FILE checks the one INPUT once for each row of a JSON array of objects\n" +
+		"or of a sheet, each row the document's data, as `platen merge --rows`\n" +
+		"draws it: `people.csv row 3: valid, 1 page, A4`. One that could not be\n" +
+		"sent (a data file that is not JSON) reads `not checked (CODE)`, and\n" +
+		"those after where the run stopped `not asked`. It is the free look at\n" +
+		"a set before render or merge spends the day on it. The run keeps\n" +
 		"to the server's pace, the exit is the worst, --fail-fast stops at the\n" +
 		"first that is not valid, and --jobs asks for up to 4 at once. With\n" +
 		"--json, `inputs` has a row for each. --draft is for one document.",
@@ -73,13 +76,14 @@ func bindValidate(fs *flag.FlagSet) Run {
 	find := bindFind(fs)
 	page := bindPage(fs, true)
 	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size, and --page all is every page on one sheet")
+	rows := fs.String("rows", "", "check the one INPUT once for each row of `file`, as `platen merge --rows` draws it: a JSON array of objects, or a sheet (.csv, .tsv) whose header names the keys; - for stdin")
 	var s several
 	fs.IntVar(&s.jobs, "jobs", 1, "with several inputs, how many to ask for at once, up to 4 (`n`)")
 	fs.BoolVar(&s.failFast, "fail-fast", false, "with several inputs, stop at the first that is not valid")
 	net := bindNet(fs)
 	return func(ctx context.Context, inv *Invocation) report.Report {
-		s.data = in.dataDir(inv)
-		several := len(inv.Args) > 1 || (len(inv.Args) == 1 && s.data != "")
+		s.data, s.rows = in.dataDir(inv), *rows
+		several := len(inv.Args) > 1 || (len(inv.Args) == 1 && (s.data != "" || s.rows != ""))
 		if why := in.einvoiceRefused(several); why != "" {
 			return inv.usagef("%s", why)
 		}

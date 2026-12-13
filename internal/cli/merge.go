@@ -54,7 +54,7 @@ var mergeCommand = Command{
 		"to one request's limits whole, its pages too, so a merge makes no\n" +
 		"document longer than a render may. `platen capabilities plans` says how\n" +
 		"many documents a merge takes; `platen validate` checks each, for none of\n" +
-		"the day.",
+		"the day, and takes --data DIR and --rows FILE as merge does.",
 	Bind: bindMerge,
 }
 
@@ -122,17 +122,10 @@ func mergeInputs(ctx context.Context, inv *Invocation, in *inputOptions, net *ne
 // is wrong with how it was asked for is said before anything is read.
 func mergeRows(ctx context.Context, inv *Invocation, in *inputOptions, net *netOptions, from, out string) report.Report {
 	input := inv.Args[0]
-	named := slices.ContainsFunc(in.dataNamed, func(spec string) bool { return strings.HasSuffix(spec, "=-") })
-	switch {
-	case len(inv.Args) > 1:
-		return inv.usagef("--rows %s draws one INPUT once for each row, and %d were given: %s", from, len(inv.Args), strings.Join(inv.Args, " "))
-	case in.data != "":
-		return inv.usagef("--rows %s gives each document its data whole, and so would --data %s: leave out one (--data NAME=FILE puts a file under a name in each row's data)", from, in.data)
-	case named:
-		return inv.usagef("--data NAME=- would be read for each row, and stdin can be read once: give the file by its name")
-	case from == "-" && (input == "-" || in.css == "-" || in.cssLast == "-"):
-		return inv.usagef("stdin can be read once, and both --rows and another part ask for it: give one of them by its name")
-	case out != "-" && (overInput(inv, from, out) || overInput(inv, input, out)):
+	if why := rowsMistaken(inv, in, from); why != "" {
+		return inv.usagef("%s", why)
+	}
+	if out != "-" && (overInput(inv, from, out) || overInput(inv, input, out)) {
 		return inv.usagef("the PDF would be written over one of its inputs, %s: name another file with -o", out)
 	}
 	src := request.Source{Dir: inv.Dir, Stdin: inv.Stdin}
@@ -150,12 +143,12 @@ func mergeRows(ctx context.Context, inv *Invocation, in *inputOptions, net *netO
 		return *rep
 	}
 	if body.Shape == request.Markdown {
-		return inv.usagef("--rows fills a template, a document a row, and %s is Markdown, drawn as it is written: give a template directory, a document or a request", input)
+		return inv.usagef("%s", markdownRows(input))
 	}
 	m := mergeRun{template: input, rows: shown, docs: make([]planned, len(rows)), bodies: make([]*request.Body, len(rows))}
 	opt := in.options()
 	for i, row := range rows {
-		m.docs[i] = planned{input: fmt.Sprintf("%s row %d", shown, i+1), from: input}
+		m.docs[i] = planned{input: rowName(shown, i), from: input}
 		if i == 0 {
 			body.Places.Data = shown
 			m.bodies[i] = body
@@ -174,6 +167,36 @@ func mergeRows(ctx context.Context, inv *Invocation, in *inputOptions, net *netO
 		return *rep
 	}
 	return merge(ctx, inv, c, m, out)
+}
+
+// rowsMistaken is what is wrong with --rows FROM, for merge and validate
+// alike, "" for nothing: each row is the one INPUT's data whole, and
+// stdin can be read once.
+func rowsMistaken(inv *Invocation, in *inputOptions, from string) string {
+	named := slices.ContainsFunc(in.dataNamed, func(spec string) bool { return strings.HasSuffix(spec, "=-") })
+	switch {
+	case len(inv.Args) > 1:
+		return fmt.Sprintf("--rows %s draws one INPUT once for each row, and %d were given: %s", from, len(inv.Args), strings.Join(inv.Args, " "))
+	case in.data != "":
+		return fmt.Sprintf("--rows %s gives each document its data whole, and so would --data %s: leave out one (--data NAME=FILE puts a file under a name in each row's data)", from, in.data)
+	case named:
+		return "--data NAME=- would be read for each row, and stdin can be read once: give the file by its name"
+	case from == "-" && (inv.Args[0] == "-" || in.css == "-" || in.cssLast == "-"):
+		return "stdin can be read once, and both --rows and another part ask for it: give one of them by its name"
+	}
+	return ""
+}
+
+// rowName is what the document of row i of a --rows file, from 0, is
+// named in its line, its warnings and its failure: `people.csv row 3`.
+func rowName(shown string, i int) string {
+	return fmt.Sprintf("%s row %d", shown, i+1)
+}
+
+// markdownRows is the refusal of --rows over a Markdown file, which has
+// no template for a row's data to fill.
+func markdownRows(input string) string {
+	return fmt.Sprintf("--rows fills a template, a document a row, and %s is Markdown, drawn as it is written: give a template directory, a document or a request", input)
 }
 
 // mergeOutput is what is wrong with -o for a merge, "" for nothing. A

@@ -149,9 +149,14 @@ func (s *limited) refill() {
 
 // run is platen in dir by the server's clock: a sleep moves it.
 func (s *limited) run(dir string, argv ...string) result {
+	return s.runIn(dir, "", argv...)
+}
+
+// runIn is run with stdin.
+func (s *limited) runIn(dir, stdin string, argv ...string) result {
 	var out, errb bytes.Buffer
 	code := run(context.Background(), argv, Env{
-		Stdin:     strings.NewReader(""),
+		Stdin:     strings.NewReader(stdin),
 		Stdout:    &out,
 		Stderr:    &errb,
 		Getenv:    func(k string) string { return map[string]string{api.EnvBaseURL: s.url}[k] },
@@ -721,6 +726,105 @@ func TestValidateOverEachDataFileOfADirectory(t *testing.T) {
 	}
 	if len(s.validated) != 2 || !strings.Contains(s.validated[0], "Acme") || !strings.Contains(s.validated[1], "Globex") {
 		t.Errorf("validated %q", s.validated)
+	}
+}
+
+// The rows of a merge checked before the merge is spent (t137): validate
+// takes --rows as merge does, the one template once for each row of a
+// sheet or a JSON array, each row the request's data whole with
+// --data NAME=FILE and --set over it, and each named by its row.
+func TestValidateOverEachRow(t *testing.T) {
+	tree := statements()
+	tree["people.csv"] = "name,age\nAcme,3\nGlobex,\n"
+	tree["people.json"] = `[{"name": "Acme", "age": 3}, {"name": "Globex", "age": null}]`
+	tree["event.json"] = `{"title": "Expo"}`
+	dir := files(t, tree)
+	for _, file := range []string{"people.csv", "people.json"} {
+		s := serveLimited(t, 10, time.Second, 40)
+		s.fails = map[string]string{"Globex": "validate_warnings"}
+		r := s.run(dir, "validate", "statement", "--rows", file, "--data", "event=event.json", "--set", "seat=A")
+		wantOut := file + " row 1: valid, 1 page, letter (default)\n" + file + " row 2: valid, 1 page, letter (default), 2 warnings\n"
+		if r.code != exitcode.Warnings.Int() || r.stdout != wantOut ||
+			!strings.Contains(r.stderr, "warning field_missing statement/template.html:1:16 in "+file+" row 2: ") {
+			t.Errorf("%s: exit %d\nstdout:\n%s\nstderr:\n%s", file, r.code, r.stdout, r.stderr)
+		}
+		want := []string{
+			`{"name":"Acme","age":3,"event":{"title":"Expo"},"seat":"A"}`,
+			`{"name":"Globex","age":null,"event":{"title":"Expo"},"seat":"A"}`,
+		}
+		if len(s.validated) != len(want) || len(s.rendered) != 0 || s.day != 40 {
+			t.Fatalf("%s: %d validated, %d rendered, %d of the day left", file, len(s.validated), len(s.rendered), s.day)
+		}
+		for i, body := range s.validated {
+			var sent struct {
+				HTML string          `json:"html"`
+				Data json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(body), &sent); err != nil || sent.HTML != tree["statement/template.html"] || !sameJSON(t, string(sent.Data), want[i]) {
+				t.Errorf("%s row %d sent %v: %s\nwant data %s", file, i+1, err, body, want[i])
+			}
+		}
+	}
+
+	// --json: a row each, named by its row; a row is read as merge reads
+	// it, so the sheet's empty cell in a number column is null.
+	s := serveLimited(t, 10, time.Second, 40)
+	r := s.run(dir, "validate", "statement", "--rows", "people.csv", "--json")
+	var got []string
+	for _, row := range rows(t, r).Inputs {
+		got = append(got, row.Input+" "+row.Result)
+	}
+	if r.code != exitOK || strings.Join(got, ", ") != "people.csv row 1 valid, people.csv row 2 valid" {
+		t.Errorf("--json: exit %d, rows %v\n%s", r.code, got, r.stdout)
+	}
+
+	// The rows from stdin.
+	s = serveLimited(t, 10, time.Second, 40)
+	r = s.runIn(dir, `[{"name": "Initech"}]`, "validate", "statement", "--rows", "-")
+	if r.code != exitOK || r.stdout != "stdin row 1: valid, 1 page, letter (default)\n" || len(s.validated) != 1 || !strings.Contains(s.validated[0], "Initech") {
+		t.Errorf("--rows -: exit %d\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+// What validate --rows cannot be asked with, and rows that are not a list
+// of objects, are said before anything is sent.
+func TestValidateRowsRefusedWhereTheyCannotGo(t *testing.T) {
+	tree := statements()
+	tree["people.csv"] = "name\nAcme\nGlobex\n"
+	tree["one.json"] = `{"name": "Acme"}`
+	tree["notes.md"] = "# {{ name }}"
+	dir := files(t, tree)
+	for _, c := range []struct {
+		args []string
+		exit exitcode.Code
+		says string
+	}{
+		{[]string{"statement", "other", "--rows", "people.csv"}, exitcode.Usage,
+			"--rows people.csv draws one INPUT once for each row, and 2 were given: statement other"},
+		{[]string{"statement", "--rows", "people.csv", "--data", "customers"}, exitcode.Usage,
+			"--rows people.csv gives each document its data whole, and so would --data customers"},
+		{[]string{"statement", "--rows", "people.csv", "--data", "x=-"}, exitcode.Usage,
+			"--data NAME=- would be read for each row"},
+		{[]string{"-", "--rows", "-"}, exitcode.Usage,
+			"stdin can be read once, and both --rows and another part ask for it"},
+		{[]string{"-", "--rows", "people.csv"}, exitcode.Usage,
+			"stdin (-) is an input alone: check it by itself"},
+		{[]string{"statement", "--rows", "people.csv", "--css", "-"}, exitcode.Usage,
+			"stdin can be read once, and 2 documents would each read it"},
+		{[]string{"statement", "--rows", "people.csv", "--draft", "look.png"}, exitcode.Usage,
+			"--draft writes one picture, of one document"},
+		{[]string{"notes.md", "--rows", "people.csv"}, exitcode.Usage,
+			"--rows fills a template, a document a row, and notes.md is Markdown"},
+		{[]string{"statement", "--rows", "one.json"}, exitcode.MalformedInput,
+			"one.json holds an object, and --rows takes a list of objects"},
+		{[]string{"statement", "--rows", "missing.csv"}, exitcode.File,
+			"missing.csv"},
+	} {
+		s := serveLimited(t, 10, time.Second, 40)
+		r := s.run(dir, append([]string{"validate"}, c.args...)...)
+		if r.code != c.exit.Int() || !strings.Contains(r.stderr, c.says) || len(s.paths) != 0 {
+			t.Errorf("%v: exit %d, asked %v\nstderr: %s\nwant exit %d and: %s", c.args, r.code, s.paths, r.stderr, c.exit.Int(), c.says)
+		}
 	}
 }
 

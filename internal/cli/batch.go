@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -40,6 +41,9 @@ type several struct {
 	// data is --data when it names a directory: the one INPUT is drawn
 	// once for each data file in it. "" otherwise.
 	data string
+	// rows is validate's --rows FILE: the one INPUT is checked once for
+	// each row of it. "" otherwise.
+	rows string
 }
 
 // planned is one document of a render of several before anything is
@@ -47,11 +51,13 @@ type several struct {
 // anything to ask.
 type planned struct {
 	// input is what its row, its warnings and its failure name, and what
-	// the document is named after: the INPUT, or under --data DIR its data
-	// file. from is the INPUT it is drawn from, and data its own data file
-	// under --data DIR, "" otherwise.
+	// the document is named after: the INPUT, under --data DIR its data
+	// file, and under --rows `FILE row N`. from is the INPUT it is drawn
+	// from, and data its own data file under --data DIR, "" otherwise.
 	input, from, data string
-	dest              destination
+	// row is its data whole under --rows, nil otherwise.
+	row  json.RawMessage
+	dest destination
 	// unchanged is --changed's verdict; failed is why the input could not
 	// be read, nil when it could.
 	unchanged bool
@@ -102,13 +108,9 @@ func renderSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page 
 }
 
 // validateSeveral is validate with several inputs, or one under --data
-// DIR: a verdict for each, paced as render's run is, with no file
-// written and none of the day spent, so it is not counted first.
+// DIR or --rows: a verdict for each, paced as render's run is, with no
+// file written and none of the day spent, so it is not counted first.
 func validateSeveral(ctx context.Context, inv *Invocation, in *inputOptions, page *pageOptions, net *netOptions, draft string, s several) report.Report {
-	docs, bad := documentsOf(inv, "", s)
-	if bad != nil {
-		return *bad
-	}
 	switch {
 	case draft != "":
 		return inv.usagef("--draft writes one picture, of one document: give one INPUT, and --data one file")
@@ -116,6 +118,16 @@ func validateSeveral(ctx context.Context, inv *Invocation, in *inputOptions, pag
 		return inv.usagef("%s", allIsADrafts)
 	case !page.png && (page.page.v != nil || page.scale.v != nil):
 		return inv.usagef("--page and --scale are for one page as a picture: add --png to check what `render --png` would make of each")
+	}
+	var docs []planned
+	var bad *report.Report
+	if s.rows != "" {
+		docs, bad = rowDocuments(inv, in, s.rows)
+	} else {
+		docs, bad = documentsOf(inv, "", s)
+	}
+	if bad != nil {
+		return *bad
 	}
 	if bad := s.mistaken(inv, in, docs, "check it by itself"); bad != nil {
 		return *bad
@@ -133,7 +145,7 @@ func validateSeveral(ctx context.Context, inv *Invocation, in *inputOptions, pag
 // with stdin as an INPUT.
 func (s several) mistaken(inv *Invocation, in *inputOptions, docs []planned, alone string) *report.Report {
 	each := "inputs"
-	if s.data != "" {
+	if s.data != "" || s.rows != "" {
 		each = "documents"
 	}
 	var bad report.Report
@@ -210,6 +222,26 @@ func documentsOf(inv *Invocation, out string, s several) ([]planned, *report.Rep
 	return docs, nil
 }
 
+// rowDocuments is the documents of validate --rows FROM: the one INPUT
+// once for each row of FROM, each row the document's data whole and each
+// named by its row, as merge --rows draws them. The rows are read here,
+// before anything is sent; the template is read for each row.
+func rowDocuments(inv *Invocation, in *inputOptions, from string) ([]planned, *report.Report) {
+	if why := rowsMistaken(inv, in, from); why != "" {
+		bad := inv.usagef("%s", why)
+		return nil, &bad
+	}
+	rows, shown, err := request.Rows(request.Source{Dir: inv.Dir, Stdin: inv.Stdin}, from)
+	if err != nil {
+		return nil, inputFailure(inv, err)
+	}
+	docs := make([]planned, len(rows))
+	for i, row := range rows {
+		docs[i] = planned{input: rowName(shown, i), from: inv.Args[0], row: row}
+	}
+	return docs, nil
+}
+
 // batchRun is a render of several, or a validate of several, as its
 // workers share it.
 type batchRun struct {
@@ -259,6 +291,10 @@ func (r *batchRun) plan(p planned) (planned, *report.Report) {
 		p.failed = rep
 		return p, nil
 	}
+	if p.row != nil && body.Shape == request.Markdown {
+		bad := r.inv.usagef("%s", markdownRows(p.from))
+		return p, &bad
+	}
 	if r.check {
 		// No file: the format is what the verdict is of.
 		p.dest.format = "pdf"
@@ -285,11 +321,16 @@ func (r *batchRun) plan(p planned) (planned, *report.Report) {
 }
 
 // body is the request of document p: its INPUT read as the options say,
-// with its own data file under --data DIR.
+// with its own data file under --data DIR, and under --rows its row as
+// the data whole, which --data NAME=FILE and the edits then go over, as
+// they go over each row of a merge.
 func (r *batchRun) body(inv *Invocation, p planned) (*request.Body, *report.Report) {
 	in := *r.in
 	if p.data != "" {
 		in.data = p.data
+	}
+	if p.row != nil {
+		in.over = map[string]json.RawMessage{"data": p.row}
 	}
 	return in.body(inv, p.from)
 }
