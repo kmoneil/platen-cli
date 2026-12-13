@@ -786,6 +786,40 @@ func TestValidateOverEachRow(t *testing.T) {
 	}
 }
 
+// A run of several that holds one document reads a part given as stdin
+// once and sends it: the request is built to plan the document and again
+// to ask for it, and the second build had stdin spent, so the style sheet
+// went empty and nothing said so (t140).
+func TestARunOfOneSendsWhatStdinHeld(t *testing.T) {
+	tree := statements()
+	tree["one/acme.json"] = `{"name":"Acme"}`
+	tree["one.csv"] = "name\nAcme\n"
+	tree["page.html"] = "<p>page</p>"
+	dir := files(t, tree)
+	const css, data = "p { color: red }", `{"name":"Stdin"}`
+	for _, c := range []struct {
+		stdin, want string
+		args        []string
+	}{
+		{css, `"css":"p { color: red }"`, []string{"render", "statement", "--data", "one", "--css", "-", "-d", "out"}},
+		{css, `"css":"p { color: red }"`, []string{"validate", "statement", "--data", "one", "--css", "-"}},
+		{css, `"css":"p { color: red }"`, []string{"validate", "statement", "--rows", "one.csv", "--css", "-"}},
+		{css, `"css":"p { color: red }"`, []string{"render", "page.html", "--css", "-", "-d", "out"}},
+		{css, `p { color: red }`, []string{"render", "page.html", "--css-last", "-", "-d", "out"}},
+		{data, `"data":{"name":"Stdin"}`, []string{"render", "statement", "--data", "-", "-d", "out"}},
+	} {
+		s := serveLimited(t, 10, time.Second, 40)
+		r := s.runIn(dir, c.stdin, c.args...)
+		sent := s.rendered
+		if c.args[0] == "validate" {
+			sent = s.validated
+		}
+		if r.code != exitOK || len(sent) != 1 || !strings.Contains(sent[0], c.want) {
+			t.Errorf("%v: exit %d, sent %q, want it with %s\nstderr: %s", c.args, r.code, sent, c.want, r.stderr)
+		}
+	}
+}
+
 // What validate --rows cannot be asked with, and rows that are not a list
 // of objects, are said before anything is sent.
 func TestValidateRowsRefusedWhereTheyCannotGo(t *testing.T) {

@@ -165,6 +165,9 @@ func (s several) mistaken(inv *Invocation, in *inputOptions, docs []planned, alo
 // start plans each document, which stops at a mistake in how the run was
 // asked for before anything is sent, and asks for them.
 func (r *batchRun) start(docs []planned) report.Report {
+	if r.inv.Stdin != nil {
+		r.stdin = request.KeepStdin(r.inv.Stdin)
+	}
 	r.plans = make([]planned, len(docs))
 	for i, doc := range docs {
 		p, bad := r.plan(doc)
@@ -254,6 +257,9 @@ type batchRun struct {
 	pace *pacer
 	// check is validate's run: a verdict for each, and no document.
 	check bool
+	// stdin is the call's stdin, read once for every build of a request
+	// that names it; nil when the call has none.
+	stdin *request.KeptStdin
 
 	plans []planned
 	// rows and made are each input's, each written by the one worker
@@ -323,7 +329,9 @@ func (r *batchRun) plan(p planned) (planned, *report.Report) {
 // body is the request of document p: its INPUT read as the options say,
 // with its own data file under --data DIR, and under --rows its row as
 // the data whole, which --data NAME=FILE and the edits then go over, as
-// they go over each row of a merge.
+// they go over each row of a merge. Each build of it reads the run's
+// stdin from the start; inv is the build's own (r.own()), so its stdin
+// may be set.
 func (r *batchRun) body(inv *Invocation, p planned) (*request.Body, *report.Report) {
 	in := *r.in
 	if p.data != "" {
@@ -331,6 +339,9 @@ func (r *batchRun) body(inv *Invocation, p planned) (*request.Body, *report.Repo
 	}
 	if p.row != nil {
 		in.over = map[string]json.RawMessage{"data": p.row}
+	}
+	if r.stdin != nil {
+		inv.Stdin = r.stdin.Reader()
 	}
 	return in.body(inv, p.from)
 }

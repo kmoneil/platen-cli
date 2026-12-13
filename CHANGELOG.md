@@ -165,6 +165,12 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Fixed
 
+- A run of several that holds one document sends what stdin held: `platen
+  render page.html --css - -d out/`, `--data DIR` with one data file and
+  `validate --rows` with one row sent `--css -` and `--css-last -` empty,
+  with no word of it, and `--data -` under `-d` was refused as empty
+  JSON. The request was built twice, to plan the document and to ask for
+  it, and the second build found stdin spent; stdin is read once now.
 - A template directory's `template.html` may keep a `<link
   rel="stylesheet" href="style.css">`, so it opens styled in a browser:
   `style.css` then goes as the file the link loads, in the link's place,
