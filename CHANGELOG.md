@@ -194,6 +194,21 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed on the server
 
+- Six warnings. Five are of the layout: `content_off_page` (content
+  past the page's side even drawn at 67%, so not printed, named by its
+  element, `p#url`), `break_not_avoided` (a break across an element that
+  asked for none), `table_stub_page` (a table's last row or two alone on
+  a page under its header), `image_text_small` (an image's text under 6
+  pt) and `image_low_resolution` (a raster under 96 dpi). One is of the
+  template: `field_shadowed`, a field of the data named as one of
+  Liquid's words (`blank`, `empty`, `nil`, `null`, `true`, `false`) that
+  the word hides; `["blank"]` reads it. `platen skill errors` has a row
+  for each.
+- `filter_note` comes from arithmetic too: `plus`, `times`, `sum` and
+  the rest given a value that is not a number, which counts as the
+  digits it starts with, or 0.
+- Form fields are drawn now (`--forms`), and `platen capabilities
+  lacks` no longer lists them.
 - A filter, `mermaid`: `{{ text | mermaid }}` draws a diagram from its
   Mermaid text (a flowchart, a sequence, a Gantt chart, any of
   Mermaid's kinds) as vector, with no script. `platen skill template`

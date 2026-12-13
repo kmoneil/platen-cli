@@ -643,7 +643,9 @@ not cover it. Each item has an example:
 - Breaks (`page-breaks`): `break-inside: avoid` keeps a block whole,
   `break-before: page` starts a page, `break-after: avoid` keeps a
   heading with what follows. `orphans` and `widows` say how few lines
-  of a paragraph may stand alone.
+  of a paragraph may stand alone. A break that could not be avoided is
+  `break_not_avoided`, and a table's last rows alone on a page
+  `table_stub_page`: validate says both.
 - A table across pages (`table-header`): its `thead` is drawn again at
   the top of every page it reaches, and its `tfoot` at the foot. Rows
   are not cut in two.
@@ -749,8 +751,9 @@ A warning never stops a document. Each code, and what to change:
 | Warning | What to change |
 |---|---|
 | field_missing | the template prints a field the data does not have; fix the name, or the data |
+| field_shadowed | the data has a field named as one of Liquid's words (`blank`, `empty`, `nil`, `null`, `true`, `false`) and the template used the word, which is Liquid's whatever the data holds; read the field as `["blank"]`, or rename it |
 | filter_failed | a filter could not work on its value (`money` of a word); nothing was printed |
-| filter_note | a filter has something to say of its value; the message says what |
+| filter_note | a filter did not do all of its work as written; the message says what. Arithmetic (`plus`, `times`, `sum` and the rest) of a value that is not a number counts the digits it starts with, or 0, so a total with it is wrong: fix the data |
 | css_refused | a value printed in CSS, outside a string, that is more than a CSS value; `liquid-refused` was printed, and a `font_not_found` of it is the same one. CSS of your own: print it with `raw` |
 | url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value. The `link_refused` or `resource_not_found` with it is the same one |
 | locale_substituted | the locale is not one the server has, so numbers, money and dates were written as the nearest one's (`en-DK` as `en`, with US dates); name one `platen capabilities template` lists |
@@ -768,6 +771,11 @@ A warning never stops a document. Each code, and what to change:
 | css_not_written | CSS that asks for what the PDF is not written with: `device-cmyk()` is drawn as its RGB colour. `platen capabilities lacks` lists what a PDF does not have |
 | target_not_found | a link to a place no element drawn is at (no such `id`, or one with `display: none`): it goes nowhere, and a `target-counter()` of it prints 0; fix the `href` or the `id` |
 | content_shrunk | something is wider than the page area (a table of many columns, `white-space: nowrap`, an image or a box of fixed width), so each page is drawn smaller to fit, at the subject's size (`80%`; 67% at least, and past that cut off); narrow it |
+| content_off_page | content reaches past the page's side even drawn at 67%, so that much is not printed: a word or URL too long to break, a box past the edge. The subject is the element (`p#url`, `div.card p`); `overflow-wrap: anywhere`, or narrow it |
+| break_not_avoided | a page break cuts across an element that asked for none (`break-inside: avoid`, or `break-before`/`break-after: avoid`), as Chrome breaks it: it is taller than a page, or every place to break was avoided; give it room on one page, or ask fewer places |
+| table_stub_page | a page holds only a table's last row or two under its repeated header, under 10% of the page; give it room on the page before, or put its last rows in a `<tbody>` with `break-inside: avoid` |
+| image_text_small | an image's text (an SVG chart or diagram, inline or by `<img>`) prints under 6 pt, too small to read on paper; draw it larger, or lay it out narrower |
+| image_low_resolution | a raster image prints under 96 dpi, larger than its own pixels; send it with more pixels, or draw it smaller |
 
 ## The JSON report: platen json
 

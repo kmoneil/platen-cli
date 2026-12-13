@@ -34,7 +34,7 @@ func TestCapabilitiesListsTheSections(t *testing.T) {
 		"  formats   2: pdf, png\n",
 		"  fonts     revision, families\n",
 		"  errors    20, each with code, status, title\n",
-		"  lacks     4: Form fields: an input, a select or a textarea is drawn...\n",
+		"  lacks     3: CMYK and PDF/X: every colour is written in RGB, and de...\n",
 		"  plans     anonymous, free, paid\n",
 	} {
 		if !strings.Contains(r.stdout, want) {
