@@ -132,6 +132,7 @@ before them, as a template's own style sheet does.
 | `platen eval` | what a piece of template comes to, as text, with nothing drawn and nothing counted: `platen eval '{{ 1234.5 \| money: "EUR" }}' --locale de-CH` |
 | `platen inspect` | what the PDF an input makes holds, nothing counted: each page's boxes, title, author and language, the PDF/A and PDF/UA claims and tags, fonts and whether each is embedded, form fields, links, images at their resolution, and what each QR code or barcode holds; `--text` adds each page's text |
 | `platen merge` | several inputs as one PDF, in order, each keeping its own sheet and page count; `--data DIR` for one template over many data files, `--rows FILE` over the rows of a JSON array or a sheet |
+| `platen chart` | a sheet's rows as one chart, a PDF or PNG the chart's own size, for a slide or a report: `platen chart sales.csv --type line --title Revenue -o sales.png`; `-d DIR` keeps it as a template to change |
 | `platen examples` | the server's starters and smaller examples, to start from; `-d DIR` writes one as files |
 | `platen pack` | the one JSON request an input makes, as render would send it, for curl or a test |
 | `platen unpack` | a JSON request written as a template directory, to edit as files |

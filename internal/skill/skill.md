@@ -167,6 +167,8 @@ input. `platen help COMMAND` lists a command's options.
 - `platen merge INPUT... -o FILE`: several documents as one PDF;
   `--rows FILE` for one template over the rows of a JSON array or a
   sheet, a document a row.
+- `platen chart FILE`: a sheet's rows as one chart, a PDF or PNG its own
+  size; `-d DIR` keeps it as a template.
 - `platen examples [NAME]`: the examples; `-d DIR` writes one as files.
 - `platen pack INPUT`: the JSON request an input makes, for curl.
 - `platen unpack REQUEST -d DIR`: a JSON request as files to edit.
@@ -678,7 +680,9 @@ and no picture made elsewhere. From rows in the data, in one call:
 ```
 
 `sales` is a list of objects; `--data sales=q4.csv` puts a sheet's rows
-there. The kind is `bar`, `line`, `area`, `pie` or `scatter`. `x:`
+there. For a chart alone, a PDF or PNG its own size, `platen chart
+q4.csv --type line -o q4.png` writes this page and draws it, and `-d DIR`
+keeps the page as a template. The kind is `bar`, `line`, `area`, `pie` or `scatter`. `x:`
 names each row's category (a pie's slice, a scatter's x), `y:` its
 value, or up to 16 keys apart by commas, a series each with a legend.
 A cell that is not a number is a gap, and a `filter_note` names its row.

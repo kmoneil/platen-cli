@@ -650,6 +650,9 @@ func answered(r Report) bool {
 	switch r.Command {
 	case "render", "merge":
 		return r.Error == nil && len(r.Outputs) > 0
+	case "chart":
+		// -d writes files, and makes no document.
+		return r.Error == nil && len(r.Outputs) > 0 && r.Outputs[0].Format != ""
 	case "validate":
 		if r.Valid != nil {
 			return *r.Valid

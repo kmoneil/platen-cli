@@ -96,8 +96,31 @@ func (b *Body) WithData(data json.RawMessage, shown string) *Body {
 // object of the header's names. Each row is one document's data, whole.
 // shown is the name to print for the file.
 func Rows(src Source, name string) (rows []json.RawMessage, shown string, err error) {
+	return readRows(src, name, rowsUse{
+		what:  "--rows",
+		takes: "--rows takes a list of objects, one document's data each",
+		none:  "a merge is of at least one document: a row each",
+		each:  "each row is one document's data, a JSON object",
+	})
+}
+
+// ChartRows reads a chart's rows (`platen chart FILE`), as Rows reads a
+// merge's: each row an object whose keys x: and y: name.
+func ChartRows(src Source, name string) (rows []json.RawMessage, shown string, err error) {
+	return readRows(src, name, rowsUse{
+		what:  "FILE",
+		takes: "a chart takes a list of objects, a row each",
+		none:  "a chart is drawn from at least one row",
+		each:  "each row is a JSON object, whose keys --x and --y name",
+	})
+}
+
+// rowsUse is what the rows are read for, in the words a refusal says it.
+type rowsUse struct{ what, takes, none, each string }
+
+func readRows(src Source, name string, use rowsUse) (rows []json.RawMessage, shown string, err error) {
 	b := &builder{src: src}
-	data, shown, err := b.read(name, "--rows")
+	data, shown, err := b.read(name, use.what)
 	if err != nil {
 		return nil, "", err
 	}
@@ -122,19 +145,19 @@ func Rows(src Source, name string) (rows []json.RawMessage, shown string, err er
 		}
 		if kindOf(list) != "a list" {
 			return nil, "", bad("The rows are not a JSON array",
-				fmt.Sprintf("%s holds %s, and --rows takes a list of objects, one document's data each: [{...}, {...}], or a sheet (.csv, .tsv)", shown, kindOf(list)))
+				fmt.Sprintf("%s holds %s, and %s: [{...}, {...}], or a sheet (.csv, .tsv)", shown, kindOf(list), use.takes))
 		}
 	}
 	if err := json.Unmarshal(list, &rows); err != nil {
 		return nil, "", bad("The rows cannot be read", shown+": "+err.Error())
 	}
 	if len(rows) == 0 {
-		return nil, "", bad("There are no rows", shown+" has no rows, and a merge is of at least one document: a row each")
+		return nil, "", bad("There are no rows", shown+" has no rows, and "+use.none)
 	}
 	for i, row := range rows {
 		if k := kindOf(row); k != "an object" {
 			return nil, "", bad("A row is not a JSON object",
-				fmt.Sprintf("%s: row %d is %s, and each row is one document's data, a JSON object", shown, i+1, k))
+				fmt.Sprintf("%s: row %d is %s, and %s", shown, i+1, k, use.each))
 		}
 	}
 	return rows, shown, nil

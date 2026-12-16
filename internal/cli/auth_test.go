@@ -286,6 +286,7 @@ func TestNoCommandPrintsTheKey(t *testing.T) {
 		"eval":         {"eval", "{{ 1 | plus: 1 }}"},
 		"inspect":      {"inspect", "invoice"},
 		"merge":        {"merge", "invoice", "request.json", "-o", "merged.pdf"},
+		"chart":        {"chart", "rows.json", "-o", "chart.pdf"},
 		"examples":     {"examples", "invoice"},
 		"pack":         {"pack", "invoice"},
 		"unpack":       {"unpack", "request.json", "-d", "unpacked"},
@@ -303,7 +304,7 @@ func TestNoCommandPrintsTheKey(t *testing.T) {
 	}
 	refuses := serveRecordings(t, "unauthorized")
 	for _, base := range []string{serveTheGuide(t), refuses.url} {
-		tree := map[string]string{"request.json": `{"html": "<p>x</p>"}`}
+		tree := map[string]string{"request.json": `{"html": "<p>x</p>"}`, "rows.json": `[{"m": "Jan", "v": 1}]`}
 		for k, v := range invoiceTree {
 			tree[k] = v
 		}

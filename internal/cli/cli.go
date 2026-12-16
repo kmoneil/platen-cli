@@ -151,6 +151,7 @@ var table = []Command{
 	evalCommand,
 	inspectCommand,
 	mergeCommand,
+	chartCommand,
 	examplesCommand,
 	packCommand,
 	unpackCommand,

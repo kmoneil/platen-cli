@@ -100,6 +100,12 @@ func bindTemplateInput(fs *flag.FlagSet, o *inputOptions) {
 	fs.Var(editFlag{request.EditSet, &o.edits}, "set", "put a value in the data, for this call alone: `path=value`, as customer.name=Ada or items.0.quantity=3; the value is JSON when it reads as JSON (3, null, true), text otherwise; may be given again")
 	fs.Var(editFlag{request.EditUnset, &o.edits}, "unset", "take a field out of the data, for this call alone, by its `path`: what the document is without it; may be given again")
 	fs.Var(editFlag{request.EditRepeat, &o.edits}, "repeat", "make a list in the data this many rows long, for this call alone, by repeating its rows or cutting it: `path=n`, as items=60")
+	bindLocale(fs, o)
+}
+
+// bindLocale declares the locale, the time zone and the time a document
+// is made at: what chart, which writes its own template, takes of them.
+func bindLocale(fs *flag.FlagSet, o *inputOptions) {
 	fs.Var(&o.locale, "locale", "how numbers, money and dates are written: de-CH, en-GB; en, the US way, without it (`tag`)")
 	fs.Var(&o.timeZone, "time-zone", "the `zone` a time written with an offset is shown in: Europe/Berlin")
 	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
