@@ -255,9 +255,8 @@ The options that go over any input and replace that part of it:
   follows: its headings, paragraphs, lists, tables and links in the
   HTML's order. The document needs a `<title>` (without one it is
   refused), and should have `lang` on `<html>`, `alt` on each image and
-  its headings in order; a chart from `chart` has no alternative text
-  yet. With `--pdfa` the file is both. Not with a PNG; or `"pdfua": "1"`
-  in `platen.json`.
+  its headings in order, and `alt:` on each `chart`. With `--pdfa` the
+  file is both. Not with a PNG; or `"pdfua": "1"` in `platen.json`.
 - `--forms`: each `<input>`, `<textarea>`, checkbox, radio group and
   `<select>` is a field a reader fills in and saves, named by its
   `name`, holding its value; give each a `<label>`. Not with a PNG or a
@@ -608,8 +607,10 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
   `{{ report.sales | chart: width: 640, height: 360 }}` draws a chart
   from an option in the data: `series`, `xAxis`, `yAxis`, `legend`,
-  `title`. Each is vector in the PDF. `platen examples codes -d codes`
-  has the codes working.
+  `title`. `alt: "..."` is what a screen reader says the chart is
+  (`alt: ""` for one that is decoration); without it, the option's title
+  or kind and series. Each is vector in the PDF. `platen examples codes
+  -d codes` has the codes working.
 - `{{ text | mermaid }}` draws a diagram from its Mermaid text, as
   vector with no script: a flowchart, a sequence, a Gantt chart, a mind
   map, any of Mermaid's kinds. Draw one here, not elsewhere to copy in
