@@ -81,9 +81,21 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	o := &inputOptions{}
 	fs.StringVar(&o.as, "as", "", "what INPUT is when its name does not say: `html`, markdown or request")
 	fs.StringVar(&o.theme, "theme", "", "the built-in style sheet a Markdown file is drawn in: report, letter or brief (`name`)")
-	fs.Var(dataFlag{o}, "data", "the template's data: a JSON object in `file` (- for stdin), or a sheet (.csv, .tsv), which is the data's rows; NAME=FILE puts a JSON file or a sheet under a name in the data, and may be given again")
 	fs.StringVar(&o.css, "css", "", "a style sheet in `file` (- for stdin), read before the document's own styles, which win a tie")
 	fs.StringVar(&o.cssLast, "css-last", "", "a style sheet in `file` (- for stdin), put after the document's own styles as its last <style>, so it wins a tie: print rules over a page not to be edited")
+	bindTemplateInput(fs, o)
+	fs.Var(&o.strict, "strict", "make nothing, and exit 5, when the document has a warning; nothing is counted")
+	fs.Var(&o.pdfa, "pdfa", "write the PDF as PDF/A of this `level`, 2b or 3b, for a file to be archived: not with a PNG")
+	fs.Var(&o.forms, "forms", "make each form control a field a PDF reader fills in and saves: an input or a textarea a text field, a checkbox a box, a select a list, named by its name and holding its value; not with a PNG or a draft")
+	fs.Var(&o.pdfua, "pdfua", "write the PDF tagged, as PDF/UA of this `part`, 1, for a screen reader: the document needs a <title>, and should have lang on <html> and alt on its images; with --pdfa it is both; not with a PNG")
+	return o
+}
+
+// bindTemplateInput declares what a template is run with: its data and
+// changes to it, the files it includes, the locale, the time zone and
+// the time it is made at. eval binds these alone.
+func bindTemplateInput(fs *flag.FlagSet, o *inputOptions) {
+	fs.Var(dataFlag{o}, "data", "the template's data: a JSON object in `file` (- for stdin), or a sheet (.csv, .tsv), which is the data's rows; NAME=FILE puts a JSON file or a sheet under a name in the data, and may be given again")
 	fs.Var(&o.files, "file", "send `path` as a file the document loads, named by its path from the document; NAME=PATH says the name; a directory is sent whole; may be given again")
 	fs.Var(editFlag{request.EditSet, &o.edits}, "set", "put a value in the data, for this call alone: `path=value`, as customer.name=Ada or items.0.quantity=3; the value is JSON when it reads as JSON (3, null, true), text otherwise; may be given again")
 	fs.Var(editFlag{request.EditUnset, &o.edits}, "unset", "take a field out of the data, for this call alone, by its `path`: what the document is without it; may be given again")
@@ -91,11 +103,6 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	fs.Var(&o.locale, "locale", "how numbers, money and dates are written: de-CH, en-GB; en, the US way, without it (`tag`)")
 	fs.Var(&o.timeZone, "time-zone", "the `zone` a time written with an offset is shown in: Europe/Berlin")
 	fs.Var(&o.createdAt, "created-at", "the `time` the document says it was made, as 2026-12-03T09:00:00Z; set, the same input gives the same bytes")
-	fs.Var(&o.strict, "strict", "make nothing, and exit 5, when the document has a warning; nothing is counted")
-	fs.Var(&o.pdfa, "pdfa", "write the PDF as PDF/A of this `level`, 2b or 3b, for a file to be archived: not with a PNG")
-	fs.Var(&o.forms, "forms", "make each form control a field a PDF reader fills in and saves: an input or a textarea a text field, a checkbox a box, a select a list, named by its name and holding its value; not with a PNG or a draft")
-	fs.Var(&o.pdfua, "pdfua", "write the PDF tagged, as PDF/UA of this `part`, 1, for a screen reader: the document needs a <title>, and should have lang on <html> and alt on its images; with --pdfa it is both; not with a PNG")
-	return o
 }
 
 // bindEInvoice declares --einvoice and --profile, on the commands that

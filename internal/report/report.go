@@ -96,6 +96,10 @@ type Report struct {
 	// Without --json, a line a page on stderr for more than one page.
 	PageMap []PageStart `json:"page_map,omitempty"`
 
+	// Evaluated is `eval`'s: the text the expression came to, as it is
+	// drawn. Empty is an answer; nil is none, when it was not valid.
+	Evaluated *string `json:"text,omitempty"`
+
 	// Examples is `examples`': the list, or the one that was named.
 	Examples []Example `json:"examples,omitempty"`
 	// Request is a request as it would be sent: an example's, from

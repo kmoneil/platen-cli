@@ -178,6 +178,10 @@ record validate_too_many_pages_draft /v1/validate "{\"html\":\"<style>p{break-af
 # css_refused at its place, and the font_not_found the printed
 # liquid-refused brings with it.
 record validate_css_refused /v1/validate '{"html":"<style>p { color: {{ c }} }</style>\n<p style=\"font-family: {{ font }}\">x</p>","data":{"c":"red } body { display: none","font":"\"Inter\", sans-serif"}}'
+# An expression as `platen eval` sends it: in a <pre>, with data, and
+# "text": true for each page's text as drawn; money in de-CH has a
+# no-break space, and a field the data lacks a warning at its place.
+record validate_text /v1/validate '{"html":"<pre>\n{{ 1234.5 | money: \"EUR\" }}\n{{ x.y }}</pre>","data":{},"locale":"de-CH","text":true}'
 # One page, and the ninth asked for.
 record validate_no_page  /v1/validate '{"html":"<p>x</p>","format":"png","page":9}'
 

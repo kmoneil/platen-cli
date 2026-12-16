@@ -160,6 +160,8 @@ input. `platen help COMMAND` lists a command's options.
   directory of data files with `--data DIR`.
 - `platen validate INPUT...`: what a render would be, nothing made;
   several inputs, `--data DIR` or `--rows FILE`, a verdict each.
+- `platen eval EXPR`: the text a piece of template comes to, with its
+  warnings, nothing drawn: a filter's answer in a locale, over `--data`.
 - `platen merge INPUT... -o FILE`: several documents as one PDF;
   `--rows FILE` for one template over the rows of a JSON array or a
   sheet, a document a row.
@@ -637,7 +639,12 @@ The lists age, so ask the server for them:
 of barcode and the filters it has today, each with its arguments.
 `platen capabilities template money date` says a filter whole: what it
 does, with examples, and what each argument takes. Read that, which
-costs nothing, before drawing a page to learn a filter.
+costs nothing, before drawing a page to learn a filter; then try it:
+`platen eval '{{ 1234.5 | money: "EUR" }}' --locale de-CH` prints the
+text exactly (here a no-break space), with any warning at its line and
+column in the expression, and spends none of the day. `--data`, `--set`
+and `--file` for a partial work as they do on validate. Right-to-left
+text comes back in drawn order, an Arabic phrase backwards by word.
 
 ## CSS for print: platen print
 
@@ -856,6 +863,7 @@ the command worked or not. The exit status is the same as without it.
 - validate adds `valid`, `pages`, the `bytes` and `sha256` a render
   would write, and `page_map`, a page each: `page`, `starts` and
   `continues` (an element, or null), `filled_percent` and `blank`.
+  eval adds `text`, what the expression came to.
   examples adds `examples` and, for one, `request`. pack adds
   `request`. capabilities adds `capabilities`, the server's whole
   answer. test adds `tests`, a

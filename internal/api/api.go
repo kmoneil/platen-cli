@@ -302,6 +302,9 @@ type Verdict struct {
 	// too_many_pages (every page, past the plan's too) and for
 	// strict_failed; empty for any other refusal.
 	PageMap []PageStart `json:"page_map"`
+	// Report is what the PDF a render would write holds, nil when it is
+	// not valid.
+	Report *Report `json:"report"`
 	// Draft is a page as a picture, marked DRAFT, when the request asked
 	// for one with `draft`, or every page on one sheet for `"all"`: nil
 	// without it, when not Valid, for a page the document does not have,
@@ -320,6 +323,16 @@ type Verdict struct {
 	// X-Request-Id header: a verdict that is not valid is a refusal, and
 	// is given with its request as a problem document is.
 	RequestID string `json:"-"`
+}
+
+// Report is what a PDF holds as the server wrote it (platen t222): of
+// it, so far, the text of each page.
+type Report struct {
+	// Text is each page's text as it is drawn, the first page's first,
+	// when the request asked for it with `"text": true`; 1 MB at most,
+	// and TextDropped the pages at the end past that.
+	Text        []string `json:"text"`
+	TextDropped int      `json:"text_dropped"`
 }
 
 // Draft is one page of a document as a PNG with DRAFT written over it,

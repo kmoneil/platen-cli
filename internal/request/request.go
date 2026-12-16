@@ -134,6 +134,9 @@ type Places struct {
 	// when there is none.
 	LastCSS     string
 	LastCSSLine int
+	// Lead is how many lines were put before the HTML's own first line
+	// (Expression's <pre>), which a line the server counts is less by.
+	Lead int
 	// Files is where on disk each of the request's files was read from,
 	// by the name it goes by: a partial the server names in a warning is
 	// printed as the file it is (platen t188). nil when none was read.
@@ -146,6 +149,9 @@ type Places struct {
 func (p Places) InHTML(line int) (file string, at int) {
 	if p.LastCSS != "" && line >= p.LastCSSLine {
 		return p.LastCSS, line - p.LastCSSLine + 1
+	}
+	if p.Lead > 0 {
+		line = max(line-p.Lead, 1)
 	}
 	return p.HTML, line
 }
@@ -183,7 +189,7 @@ type Body struct {
 // order is the body's fields as they are written: the order the server
 // lists them in. A field of a whole request that is not one of these is
 // written after them, in name order, for the server to refuse by name.
-var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "pdfua", "forms", "einvoice", "page", "scale"}
+var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "pdfua", "forms", "text", "einvoice", "page", "scale"}
 
 // JSON is the body as it is sent: one line, its fields in a fixed order.
 func (b *Body) JSON() []byte {
@@ -297,19 +303,26 @@ func Build(src Source, input string, opt Options) (*Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b.files != nil {
-		b.body.fields["files"] = filesJSON(b.files)
-		for name, f := range b.files {
-			if f.From == "" {
-				continue
-			}
-			if b.body.Places.Files == nil {
-				b.body.Places.Files = map[string]string{}
-			}
-			b.body.Places.Files[name] = f.From
-		}
-	}
+	b.putFiles()
 	return b.body, nil
+}
+
+// putFiles writes the files gathered, if anything set them, as the
+// body's, and where on disk each was read from in its places.
+func (b *builder) putFiles() {
+	if b.files == nil {
+		return
+	}
+	b.body.fields["files"] = filesJSON(b.files)
+	for name, f := range b.files {
+		if f.From == "" {
+			continue
+		}
+		if b.body.Places.Files == nil {
+			b.body.Places.Files = map[string]string{}
+		}
+		b.body.Places.Files[name] = f.From
+	}
 }
 
 // builder is one Build under way.
