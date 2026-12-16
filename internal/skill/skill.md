@@ -797,7 +797,7 @@ A warning never stops a document. Each code, and what to change:
 | link_refused | a link in the document that was not kept; the message says why |
 | page_size_unknown | an `@page` `size` the server has no sheet for; the message lists those it has |
 | css_not_written | CSS that asks for what the PDF is not written with: `device-cmyk()` is drawn as its RGB colour. `platen capabilities lacks` lists what a PDF does not have |
-| target_not_found | a link to a place no element drawn is at (no such `id`, or one with `display: none`): it goes nowhere, and a `target-counter()` of it prints 0; fix the `href` or the `id` |
+| target_not_found | a place no drawn element is at (no such `id`, or `display: none`), named by a link or by `target-counter()` or `target-text()`: the link goes nowhere, the counter prints 0. An `<a name>` is found by a link only: give the place an `id` |
 | content_shrunk | something is wider than the page area (a table of many columns, `white-space: nowrap`, an image or a box of fixed width), so each page is drawn smaller to fit, at the subject's size (`80%`; 67% at least, and past that cut off); narrow it |
 | content_off_page | content reaches past the page's side even drawn at 67%, so that much is not printed: a word or URL too long to break, a box past the edge. The subject is the element (`p#url`, `div.card p`); `overflow-wrap: anywhere`, or narrow it |
 | content_clipped | a box cuts off what it holds (its `overflow` is not `visible`, or it is a form control): a name on a badge of fixed size, a value longer than its input. The subject is the box (`div.badge`); make it larger or what is in it smaller, or show the cut with `text-overflow: ellipsis` or `line-clamp` |
