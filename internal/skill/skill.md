@@ -189,6 +189,8 @@ above:
 - `platen skill test`: holding a template's document in CI, and --update.
 - `platen skill template`: fields, loops, money and dates, codes, charts,
   diagrams, partials.
+- `platen skill charts`: a chart from rows in one call, and an option for
+  each other shape: stacked, across, two scales, donut, radar, sankey.
 - `platen skill print`: page numbers, running headers, breaks, footnotes.
 - `platen skill files`: images and fonts, and why nothing is fetched.
 - `platen skill errors`: each error and warning code, and what to change.
@@ -628,12 +630,11 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   `filter_note` says so): the long date is `date: format: "long"`.
 - `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
-  `{{ report.sales | chart: width: 640, height: 360 }}` draws a chart
-  from an option in the data: `series`, `xAxis`, `yAxis`, `legend`,
-  `title`. `alt: "..."` is what a screen reader says the chart is
-  (`alt: ""` for one that is decoration); without it, the option's title
-  or kind and series. Each is vector in the PDF. `platen examples codes
-  -d codes` has the codes working.
+  `{{ sales | chart: "bar", x: "month", y: "revenue" }}` draws a chart
+  from rows, and `{{ report.sales | chart }}` from an option in the data
+  (`platen skill charts`). `alt: "..."` is what a screen reader says
+  the chart is (`alt: ""` for one that is decoration). Each is vector in
+  the PDF. `platen examples codes -d codes` has the codes working.
 - `{{ text | mermaid }}` draws a diagram from its Mermaid text, as
   vector with no script: a flowchart, a sequence, a Gantt chart, a mind
   map, any of Mermaid's kinds. Draw one here, not elsewhere to copy in
@@ -666,6 +667,79 @@ text exactly (here a no-break space), with any warning at its line and
 column in the expression, and spends none of the day. `--data`, `--set`
 and `--file` for a partial work as they do on validate. Right-to-left
 text comes back in drawn order, an Arabic phrase backwards by word.
+
+## Draw a chart: platen charts
+
+The `chart` filter draws a chart as vector in the PDF, with no script
+and no picture made elsewhere. From rows in the data, in one call:
+
+```liquid
+{{ sales | chart: "bar", x: "month", y: "revenue, cost" }}
+```
+
+`sales` is a list of objects; `--data sales=q4.csv` puts a sheet's rows
+there. The kind is `bar`, `line`, `area`, `pie` or `scatter`. `x:`
+names each row's category (a pie's slice, a scatter's x), `y:` its
+value, or up to 16 keys apart by commas, a series each with a legend.
+A cell that is not a number is a gap, and a `filter_note` names its row.
+
+For any other shape, write the option, an object in the data:
+`series`, `xAxis`, `yAxis`, `legend`, `title`, each
+series' `type` one of 26 kinds (`platen capabilities template.charts`).
+`{{ stacked | chart }}` with this in the data:
+
+```json
+"stacked": {"legend": {},
+  "xAxis": {"type": "category", "data": ["Q1", "Q2", "Q3"]},
+  "yAxis": {"type": "value"},
+  "series": [{"type": "bar", "name": "EU", "stack": "all", "data": [5, 7, 9]},
+             {"type": "bar", "name": "US", "stack": "all", "data": [4, 6, 5]}]}
+```
+
+Each of these was drawn without a warning:
+
+- Bars across: `"yAxis": {"type": "category", "data": ["Rent", "Staff"]}`,
+  `"xAxis": {"type": "value"}`, and on the series `"label": {"show":
+  true, "position": "right"}` for the values.
+- An area: `{"type": "line", "smooth": true, "areaStyle": {}, "data": [820, 932]}`.
+- Two scales: `"yAxis": [{"type": "value", "name": "units"}, {"type":
+  "value", "name": "%"}]`, and `"yAxisIndex": 1` on the second's series.
+- A donut: `{"type": "pie", "radius": ["40%", "70%"], "data": [{"name": "Email", "value": 310}]}`.
+- Radar: `"radar": {"indicator": [{"name": "Speed", "max": 10}]}` and
+  `{"type": "radar", "data": [{"name": "A", "value": [7]}]}`.
+- A gauge: `{"type": "gauge", "min": 0, "max": 100, "data": [{"value": 72}]}`;
+  a `name` beside the value overlaps it (a `filter_note`).
+- A funnel: `{"type": "funnel", "data": [{"name": "Visits", "value": 100}]}`.
+- A heatmap: both axes `category`, `"visualMap": {"min": 0, "max": 10}`,
+  and `{"type": "heatmap", "data": [[0, 0, 5], [1, 0, 7]]}` (x, y, value).
+- Sankey: `{"type": "sankey", "data": [{"name": "Sales"}, {"name":
+  "Costs"}], "links": [{"source": "Sales", "target": "Costs", "value": 70}]}`.
+- A treemap: `{"type": "treemap", "data": [{"name": "Web", "value": 40}]}`.
+
+From rows to an option, write each column through `map`, `json` and
+`raw` in a capture; without `raw` the option is refused as not one:
+
+```liquid
+{% capture o %}{"xAxis": {"type": "category", "data": {{ sales | map: "month" | json | raw }}},
+ "yAxis": {}, "series": [{"type": "bar", "data": {{ sales | map: "revenue" | json | raw }}}]}{% endcapture %}
+{{ o | chart }}
+```
+
+`width:` and `height:` are the size the chart is laid out at, in CSS
+pixels, 640 by 360 without them. It is an SVG with a viewBox, so CSS
+may scale it, its text with it: one laid out at 640 and drawn at 320
+has text half the size (`image_text_small` under 6 pt). Give `width:`
+about the width it is drawn at. `alt: "..."` is what a screen reader
+says it is.
+
+A key of the option the filter does not know is a `filter_note`
+(`seriess`). A key it knows is not always drawn, and nothing says so (a
+line's markers take no `itemStyle.borderColor`): look at a draft
+(`platen validate --draft look.png`) before trusting a style.
+
+Each chart spends the plan's template steps by the work it is: without
+an account a template holds some 14 simple charts, and past that it
+stops with `template_failed`. Make a report of many charts in parts.
 
 ## CSS for print: platen print
 

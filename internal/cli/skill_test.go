@@ -491,3 +491,56 @@ func TestEveryExampleTheGuideNamesExists(t *testing.T) {
 		}
 	}
 }
+
+// The charts part names only kinds the server draws: each series' type
+// is one of template.charts.kinds, and the kinds from rows are its
+// row_kinds, in its order. Each option it writes whole is JSON, so one
+// copied from it is not refused as not an option. Each was drawn with
+// no warning on the live server when it was written (t126).
+func TestChartsInTheGuideAreWhatTheServerDraws(t *testing.T) {
+	var caps struct {
+		Template struct {
+			Charts struct {
+				Kinds    []string `json:"kinds"`
+				RowKinds []string `json:"row_kinds"`
+			} `json:"charts"`
+		} `json:"template"`
+	}
+	if err := json.Unmarshal(apitest.Load(t, "capabilities").Body, &caps); err != nil {
+		t.Fatal(err)
+	}
+	part, ok := skill.Topic("charts")
+	if !ok {
+		t.Fatal("the guide has no part charts")
+	}
+	types := regexp.MustCompile(`"type": "([A-Za-z]+)"`).FindAllStringSubmatch(part, -1)
+	if len(types) < 10 {
+		t.Errorf("the part names %d series types; want the options it shows", len(types))
+	}
+	for _, m := range types {
+		if m[1] != "category" && m[1] != "value" && !slices.Contains(caps.Template.Charts.Kinds, m[1]) {
+			t.Errorf("the part names the type %q, which template.charts.kinds does not have", m[1])
+		}
+	}
+	rk := caps.Template.Charts.RowKinds
+	if len(rk) != 5 {
+		t.Fatalf("row_kinds %v", rk)
+	}
+	if rows := "`" + strings.Join(rk[:4], "`, `") + "` or `" + rk[4] + "`"; !strings.Contains(part, "The kind is "+rows+".") {
+		t.Errorf("the part does not name the row kinds as %s", rows)
+	}
+	for _, block := range regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(part, -1) {
+		if !json.Valid([]byte("{" + block[1] + "}")) {
+			t.Errorf("an option in the part is not JSON:\n%s", block[1])
+		}
+	}
+	series := regexp.MustCompile("`(\\{\"type\": [^`]*\\})`").FindAllStringSubmatch(part, -1)
+	if len(series) < 5 {
+		t.Errorf("the part writes %d series whole", len(series))
+	}
+	for _, m := range series {
+		if !json.Valid([]byte(m[1])) {
+			t.Errorf("a series in the part is not JSON: %s", m[1])
+		}
+	}
+}
