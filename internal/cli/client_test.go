@@ -162,7 +162,7 @@ func TestARefusalIsSaidInTheServersWords(t *testing.T) {
 		stderr    string
 	}{
 		{"invalid_request", exitcode.Refused,
-			"platen ask: A field is wrong: tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, page, scale and draft (invalid_request)\n" +
+			"platen ask: A field is wrong: tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, pdfa, pdfua, forms, text, einvoice, page, scale and draft (invalid_request)\n" +
 				"see https://pdf.littleguy.dev/docs/errors#invalid_request\n" +
 				"request recorded0request\n"},
 		{"invalid_json", exitcode.MalformedInput,

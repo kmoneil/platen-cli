@@ -9,8 +9,8 @@ import (
 
 func TestTheBuiltInListHasARequestForEachEntry(t *testing.T) {
 	all := Builtin()
-	if len(all) != 23 {
-		t.Errorf("%d examples, want the server's 23", len(all))
+	if len(all) != 24 {
+		t.Errorf("%d examples, want the server's 24", len(all))
 	}
 	listed := map[string]bool{}
 	for _, e := range all {

@@ -193,10 +193,11 @@ record invalid_json    /v1/render '{"html":"<p>x</p>",}'
 record merge_template_invalid /v1/merge '{"documents":[{"html":"<p>a</p>"},{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}]}'
 record merge_invalid   /v1/merge '{"documents":[{"html":"<p>a</p>"},{"html":"<p>b</p>","format":"png"}]}'
 record merge_strict_failed /v1/merge "{\"documents\":[$hello,{$flawed_html,\"strict\":true,$at}]}"
-# A body past the megabyte an address without an account may send. Its
+# A body past the 4 MB an address without an account may send (the
+# capabilities' anonymous body_bytes, 4194304 since platen t115). Its
 # length says so, and it is refused before it is read: nothing is drawn.
 if wanted body_too_large; then
-    { printf '{"html":"'; head -c 1100000 /dev/zero | tr '\0' x; printf '"}'; } > "$tmp/body"
+    { printf '{"html":"'; head -c 4300000 /dev/zero | tr '\0' x; printf '"}'; } > "$tmp/body"
     post body_too_large /v1/validate
     sleep 6.5
 fi

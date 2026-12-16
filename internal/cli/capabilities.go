@@ -330,6 +330,13 @@ func clip(s string) string {
 // table, an object of objects as a table with a column for each, and any
 // other object field by field, an object or a table in it further in.
 func valueText(raw json.RawMessage) (string, error) {
+	return valueTextWithin(raw, width)
+}
+
+// valueTextWithin is valueText on lines of at most most columns: an
+// object inside another has two fewer, since it is put that much further
+// in.
+func valueTextWithin(raw json.RawMessage, most int) (string, error) {
 	raw = bytes.TrimSpace(raw)
 	var b strings.Builder
 	switch {
@@ -346,7 +353,7 @@ func valueText(raw json.RawMessage) (string, error) {
 		}
 		writeColumns(&b, table)
 	case len(raw) > 0 && raw[0] == '[':
-		if err := writeList(&b, raw, "  "); err != nil {
+		if err := writeList(&b, raw, "  ", most); err != nil {
 			return "", err
 		}
 	case len(raw) > 0 && raw[0] == '{':
@@ -354,7 +361,7 @@ func valueText(raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := writeFields(&b, fields); err != nil {
+		if err := writeFields(&b, fields, most); err != nil {
 			return "", err
 		}
 	default:
@@ -368,15 +375,16 @@ func valueText(raw json.RawMessage) (string, error) {
 }
 
 // writeFields is an object's fields: the short ones a line each, in
-// columns, then each list and each table under its name.
-func writeFields(b *strings.Builder, fields []field) error {
+// columns, then each list and each table under its name, on lines of at
+// most most columns.
+func writeFields(b *strings.Builder, fields []field, most int) error {
 	var rows [][]string
 	var tail strings.Builder
 	for _, f := range fields {
 		v := bytes.TrimSpace(f.value)
 		switch {
 		case isTable(v) || (len(v) > 0 && v[0] == '{' && holdsLists(v)):
-			text, err := valueText(v)
+			text, err := valueTextWithin(v, most-2)
 			if err != nil {
 				return fmt.Errorf("%s: %w", f.name, err)
 			}
@@ -387,7 +395,7 @@ func writeFields(b *strings.Builder, fields []field) error {
 				return fmt.Errorf("%s: %w", f.name, err)
 			}
 			fmt.Fprintf(&tail, "\n  %s (%d)\n", f.name, len(items))
-			if err := writeList(&tail, v, "    "); err != nil {
+			if err := writeList(&tail, v, "    ", most); err != nil {
 				return fmt.Errorf("%s: %w", f.name, err)
 			}
 		default:
@@ -404,7 +412,7 @@ func writeFields(b *strings.Builder, fields []field) error {
 		named = max(named, len(r[0]))
 	}
 	for _, r := range rows {
-		wrap(b, fmt.Sprintf("  %-*s  ", named, r[0]), strings.Repeat(" ", named+4), r[1])
+		wrapWithin(b, fmt.Sprintf("  %-*s  ", named, r[0]), strings.Repeat(" ", named+4), r[1], most)
 	}
 	b.WriteString(tail.String())
 	return nil
@@ -438,8 +446,9 @@ func indent(text string) string {
 }
 
 // writeList is a list of plain values: words wrapped on lines with commas
-// between, or, when any has a space in it, one to a line.
-func writeList(b *strings.Builder, raw json.RawMessage, lead string) error {
+// between, or, when any has a space in it, one to a line, of at most most
+// columns.
+func writeList(b *strings.Builder, raw json.RawMessage, lead string, most int) error {
 	var items []json.RawMessage
 	if err := json.Unmarshal(raw, &items); err != nil {
 		return err
@@ -456,7 +465,7 @@ func writeList(b *strings.Builder, raw json.RawMessage, lead string) error {
 	}
 	if sentences {
 		for _, t := range texts {
-			wrap(b, lead+"- ", lead+"  ", t)
+			wrapWithin(b, lead+"- ", lead+"  ", t, most)
 		}
 		return nil
 	}
@@ -465,7 +474,7 @@ func writeList(b *strings.Builder, raw json.RawMessage, lead string) error {
 		if i < len(texts)-1 {
 			t += ","
 		}
-		if line != lead && utf8.RuneCountInString(line)+1+utf8.RuneCountInString(t) > width {
+		if line != lead && utf8.RuneCountInString(line)+1+utf8.RuneCountInString(t) > most {
 			b.WriteString(line + "\n")
 			line = lead
 		}
@@ -532,7 +541,7 @@ func writeOpen(b *strings.Builder, item json.RawMessage) (had bool, err error) {
 		return true, nil
 	}
 	fmt.Fprintf(b, "  %s (%d)\n", name, len(open))
-	return true, writeList(b, in[at].value, "    ")
+	return true, writeList(b, in[at].value, "    ", width)
 }
 
 // isTable is whether a value prints as a table: an object whose values
@@ -781,7 +790,7 @@ func sectionText(name string, raw json.RawMessage) (string, error) {
 		return valueText(raw)
 	}
 	var b strings.Builder
-	if err := writeFields(&b, rest); err != nil {
+	if err := writeFields(&b, rest, width); err != nil {
 		return "", err
 	}
 	b.WriteString(guides.String())

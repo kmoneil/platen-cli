@@ -437,8 +437,10 @@ example's, whatever its group.
   `contract`, `report`, `letter` (A4, for a window envelope),
   `plain-letter` (one page of US Letter, to print or email, with no
   window), `proposal` (a cover, a contents page that finds each
-  section's page, a page to sign) and `price-list` (dotted leaders to
-  each price, a barcode a line, an index by page at the back).
+  section's page, a page to sign), `price-list` (dotted leaders to
+  each price, a barcode a line, an index by page at the back) and
+  `membership-form` (two pages of A4 to fill in on screen or by pen,
+  the one starter that asks for `"forms": true`).
 - A template example is a small document that shows the template
   language at work: `invoice-de`, amounts written for a German reader
   because the request says `de`; `codes`, a QR code, a barcode and a
@@ -596,7 +598,12 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   off across a change of the clock. `{{ address.country | country_name }}`
   writes a country's name from its two-letter code in the locale (`DE`
   is Germany in `en`, Deutschland in `de`): keep the code in the data,
-  not a name for each language.
+  not a name for each language. `date`, `number`, `money`, `plural` and
+  `country_name` take `locale:` for one value in another language:
+  `{{ rent | money: "EUR", locale: "de" }}` is `1.250,50 €` in a
+  document in `en`. A tag the server lacks is a `filter_note`, and the
+  document's locale writes it. `date: "long"` prints the word long (a
+  `filter_note` says so): the long date is `date: format: "long"`.
 - `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
   `{{ report.sales | chart: width: 640, height: 360 }}` draws a chart
@@ -670,6 +677,9 @@ not cover it. Each item has an example:
 - One page turned (`named-page`): `@page wide { size: A4 landscape }`
   and `.wide { page: wide }` give some content a sheet of its own, on
   its side, between upright ones.
+- A form made with `--forms`: a checkbox or radio that is itself a flex or grid
+  item may not be drawn, so wrap it in a `<span>`. Its fields are in the
+  order they are painted.
 
 For a printer: `@page { size: A5; bleed: 3mm; marks: crop cross }`
 makes the sheet larger than the page by the bleed on every side, so a
@@ -769,6 +779,8 @@ A warning never stops a document. Each code, and what to change:
 | field_shadowed | the data has a field named as one of Liquid's words (`blank`, `empty`, `nil`, `null`, `true`, `false`) and the template used the word, which is Liquid's whatever the data holds; read the field as `["blank"]`, or rename it |
 | filter_failed | a filter could not work on its value (`money` of a word); nothing was printed |
 | filter_note | a filter did not do all of its work as written; the message says what. Arithmetic (`plus`, `times`, `sum` and the rest) of a value that is not a number counts the digits it starts with, or 0, so a total with it is wrong: fix the data |
+| markup_escaped | a `{% capture %}` printed through a filter that gives text (`strip`, `append`, `upcase`...), so its tags are drawn as letters; the subject is the filter. End the chain with the filter `raw` |
+| template_warning | the template's own `{% warn "..." %}`, its text the message (256 bytes at most): a check the template makes of its data. Under `--strict` it stops the document, as every warning does |
 | css_refused | a value printed in CSS, outside a string, that is more than a CSS value; `liquid-refused` was printed, and a `font_not_found` of it is the same one. CSS of your own: print it with `raw` |
 | url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value. The `link_refused` or `resource_not_found` with it is the same one |
 | locale_substituted | the locale is not one the server has, so numbers, money and dates were written as the nearest one's (`en-DK` as `en`, with US dates); name one `platen capabilities template` lists |
@@ -787,6 +799,7 @@ A warning never stops a document. Each code, and what to change:
 | target_not_found | a link to a place no element drawn is at (no such `id`, or one with `display: none`): it goes nowhere, and a `target-counter()` of it prints 0; fix the `href` or the `id` |
 | content_shrunk | something is wider than the page area (a table of many columns, `white-space: nowrap`, an image or a box of fixed width), so each page is drawn smaller to fit, at the subject's size (`80%`; 67% at least, and past that cut off); narrow it |
 | content_off_page | content reaches past the page's side even drawn at 67%, so that much is not printed: a word or URL too long to break, a box past the edge. The subject is the element (`p#url`, `div.card p`); `overflow-wrap: anywhere`, or narrow it |
+| content_clipped | a box cuts off what it holds (its `overflow` is not `visible`, or it is a form control): a name on a badge of fixed size, a value longer than its input. The subject is the box (`div.badge`); make it larger or what is in it smaller, or show the cut with `text-overflow: ellipsis` or `line-clamp` |
 | break_not_avoided | a page break cuts across an element that asked for none (`break-inside: avoid`, or `break-before`/`break-after: avoid`), as Chrome breaks it: it is taller than a page, or every place to break was avoided; give it room on one page, or ask fewer places |
 | table_stub_page | a page holds only a table's last row or two under its repeated header, under 10% of the page; give it room on the page before, or put its last rows in a `<tbody>` with `break-inside: avoid` |
 | image_text_small | an image's text (an SVG chart or diagram, inline or by `<img>`) prints under 6 pt, too small to read on paper; draw it larger, or lay it out narrower |

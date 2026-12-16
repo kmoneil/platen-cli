@@ -215,7 +215,7 @@ func TestRenderDocumentSendsTheArgumentsAsTheRequest(t *testing.T) {
 		`"data":{"n":1},"locale":"de-CH","time_zone":"Europe/Zurich","strict":false,"document":{"created_at":"2026-12-03T09:00:00Z"},` +
 		`"files":[{"path":"art/logo.png"},{"name":"s.png","path":"seal.png"},{"name":"q.png","data":"UQ=="}],"output":"a.pdf","pdfa":"2b","pdfua":"1","forms":true}`
 	text, isError := c.text("render_document", args)
-	if isError || !strings.HasPrefix(text, "wrote "+filepath.Join(dir, "a.pdf")+": a PDF/A-2b of 1 page, tagged as PDF/UA-1, with fields to fill in, on letter (default), 6410 bytes\nsha256 ") || !strings.HasSuffix(text, "\n"+left) {
+	if isError || !strings.HasPrefix(text, "wrote "+filepath.Join(dir, "a.pdf")+": a PDF/A-2b of 1 page, tagged as PDF/UA-1, with fields to fill in, on letter (default), 6602 bytes\nsha256 ") || !strings.HasSuffix(text, "\n"+left) {
 		t.Errorf("isError %v, text:\n%s", isError, text)
 	}
 	want := `{"html":"<h1>{{ n }}</h1><img src=\"art/logo.png\"><img src=\"s.png\"><img src=\"q.png\">","css":"h1 { color: red }",` +
@@ -227,7 +227,7 @@ func TestRenderDocumentSendsTheArgumentsAsTheRequest(t *testing.T) {
 	}
 
 	text, isError = c.text("render_document", `{"html":"<p>x</p>","output":"page.png","page":2,"scale":0.25}`)
-	if isError || !strings.HasPrefix(text, "wrote "+filepath.Join(dir, "page.png")+": page 1 of 1 as a PNG, 204 by 264 pixels on letter (default), 758 bytes\nsha256 ") {
+	if isError || !strings.HasPrefix(text, "wrote "+filepath.Join(dir, "page.png")+": page 1 of 1 as a PNG, 204 by 264 pixels on letter (default), 738 bytes\nsha256 ") {
 		t.Errorf("isError %v, text:\n%s", isError, text)
 	}
 	if got := srv.sent[len(srv.sent)-1].body; got != `{"html":"<p>x</p>","format":"png","page":2,"scale":0.25}` {
@@ -547,10 +547,10 @@ func TestDocumentReferenceGivesTheReferenceByTopic(t *testing.T) {
 		{"template", []string{guideAgain + part("template"), "What the server says of template now (`platen capabilities template`):\n\n", "\n    money: currency, "}},
 		{"limits", []string{guideAgain + "## Limits\n", "What the server says of plans now", "\n  per_day "}},
 		{"files", []string{guideAgain + part("files"), "\nThe fonts the server has, each family and its weights: topic fonts.\n"}},
-		{"date", []string{"date: [format], [format:], [time:], [time_zone:]\n  A date or a time"}},
+		{"date", []string{"date: [format], [format:], [time:], [time_zone:], [locale:]\n  A date or a time"}},
 		{"capabilities", []string{"each section is a topic of document_reference.\n\n", "\n  fonts "}},
 		{"page", []string{"sizes"}},
-		{"template.charts", []string{"  option  an object in the data: series, xAxis, yAxis, legend, title\n"}},
+		{"template.charts", []string{"  option  an object in the data: series, xAxis, yAxis, legend, title; a\n"}},
 	} {
 		text, isError := c.text("document_reference", `{"topic":"`+tc.topic+`"}`)
 		if tc.topic != "directory" && strings.Contains(text, guideLegend) || tc.topic == "files" && strings.Contains(text, "What the server says of fonts") {

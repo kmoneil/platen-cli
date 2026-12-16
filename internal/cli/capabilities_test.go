@@ -27,7 +27,7 @@ func TestCapabilitiesListsTheSections(t *testing.T) {
 			t.Errorf("a line past 80 columns: %q", line)
 		}
 	}
-	if got := strings.Join(names, " "); got != "renderer formats pdfa pdfua einvoice request template fonts page css never lacks warnings errors plans" {
+	if got := strings.Join(names, " "); got != "renderer formats pdfa pdfua einvoice request template fonts page css never lacks warnings report errors plans" {
 		t.Errorf("sections: %s", got)
 	}
 	for _, want := range []string{
@@ -57,7 +57,7 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 			"    Roboto\n      version 3.015; licence OFL-1.1;\n      upright 100, 200, 300, 400, 500, 600, 700, 800, 900;\n",
 		},
 		"page":     {"  default  letter\n", "    name    width_mm  height_mm\n", "    letter  215.9     279.4\n"},
-		"template": {"  language        liquid\n", "\n  tags (20)\n    assign, break, capture,", "  time_zones      source tzdata 2026f, names 597, example Europe/Berlin\n"},
+		"template": {"  language        liquid\n", "\n  tags (21)\n    assign, break, capture,", "  time_zones      source tzdata 2026f, names 597, example Europe/Berlin\n"},
 		"never":    {"  - JavaScript: a script in the document is not run. What a page computes, a\n    template computes from the data.\n"},
 		"errors":   {"  code                status  title\n", "  strict_failed       422     The document has warnings, and strict is set\n"},
 		// The plans are columns and their limits rows.
@@ -76,7 +76,7 @@ func TestCapabilitiesPrintsASection(t *testing.T) {
 	}
 	// No line of any section is past the width, but for one word too long
 	// to break, such as the renderer's id, which is kept whole to be copied.
-	for _, section := range []string{"renderer", "formats", "pdfa", "pdfua", "einvoice", "request", "template", "fonts", "page", "css", "never", "lacks", "warnings", "errors", "plans"} {
+	for _, section := range []string{"renderer", "formats", "pdfa", "pdfua", "einvoice", "request", "template", "fonts", "page", "css", "never", "lacks", "warnings", "report", "errors", "plans"} {
 		for _, line := range strings.Split(at(s).run(table, "capabilities", section).stdout, "\n") {
 			if n := utf8.RuneCountInString(line); n > width && strings.Contains(strings.TrimSpace(line), " ") {
 				t.Errorf("%s: a line of %d columns: %q", section, n, line)
@@ -120,7 +120,7 @@ func TestCapabilitiesNoSuchSection(t *testing.T) {
 	s := serveRecordings(t, "capabilities")
 	r := at(s).run(table, "capabilities", "font")
 	want := "platen capabilities: the server's capabilities have no section `font`; did you mean `fonts`?\n" +
-		"the sections are renderer, formats, pdfa, pdfua, einvoice, request, template, fonts, page, css, never, lacks, warnings, errors, plans\n"
+		"the sections are renderer, formats, pdfa, pdfua, einvoice, request, template, fonts, page, css, never, lacks, warnings, report, errors, plans\n"
 	if r.code != exitUsage || r.stdout != "" || r.stderr != want {
 		t.Errorf("exit %d, stderr:\n%s", r.code, r.stderr)
 	}
@@ -195,9 +195,9 @@ func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
 		"\n    upcase\n",
 		"\n    append: text\n",
 		"\n    round: [places]\n",
-		"\n    money: currency, [display:], [minor:], [decimals:]\n",
-		"\n    date: [format], [format:], [time:], [time_zone:]\n",
-		"\n    plural: [zero:], [one:], [two:], [few:], [many:], other:, [decimals:]\n",
+		"\n    money: currency, [display:], [minor:], [decimals:], [locale:]\n",
+		"\n    date: [format], [format:], [time:], [time_zone:], [locale:]\n",
+		"\n    plural: [zero:], [one:], [two:], [few:], [many:], other:, [decimals:],\n        [locale:]\n",
 		"\n    add_days: days, [time_zone:]\n",
 	} {
 		if !strings.Contains(r.stdout, want) {
@@ -206,7 +206,7 @@ func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
 	}
 
 	r = at(s).run(table, "capabilities", "template", "money", "upcase")
-	want := "money: currency, [display:], [minor:], [decimals:]\n" +
+	want := "money: currency, [display:], [minor:], [decimals:], [locale:]\n" +
 		"  An amount in a currency, as the request's locale writes one, with the\n" +
 		"  currency's own count of decimals: `1234.5 | money: \"EUR\"` is `€1,234.50` in\n" +
 		"  `en` and `1.234,50 €` in `de`, and `1234.5 | money: \"JPY\"` is `¥1,235`. The\n" +
@@ -256,15 +256,29 @@ func TestCapabilitiesSaysHowAFilterIsCalled(t *testing.T) {
 // taken too, and a path that is not there says where it stopped.
 func TestCapabilitiesPrintsAFieldOfASection(t *testing.T) {
 	s := serveRecordings(t, "capabilities")
+	// template.charts as it prints on its own: its short fields, then
+	// each list under its name.
+	const charts = "  option  an object in the data: series, xAxis, yAxis, legend, title; a\n" +
+		"          series' type is one of kinds, and an area is a line with areaStyle\n" +
+		"  rows    a list of objects in the data, with a kind of row_kinds by place and\n" +
+		"          x: and y: naming their keys: {{ sales | chart: \"bar\", x: \"month\", y:\n" +
+		"          \"revenue\" }}, no option written\n" +
+		"\n  kinds (26)\n" +
+		"    line, bar, pie, scatter, heatmap, radar, funnel, gauge, candlestick,\n" +
+		"    boxplot, violin, ridgeline, effectScatter, pictorialBar, tree, treemap,\n" +
+		"    sunburst, circlePacking, wordCloud, marimekko, sankey, chord, graph,\n" +
+		"    themeRiver, lines, parallel\n" +
+		"\n  row_kinds (5)\n" +
+		"    bar, line, area, pie, scatter\n"
 	for _, c := range []struct {
 		argv []string
 		want string
 	}{
-		{[]string{"template.charts"}, "  option  an object in the data: series, xAxis, yAxis, legend, title\n"},
+		{[]string{"template.charts"}, charts},
 		{[]string{"template.cldr"}, "  49.0.0\n"},
 		{[]string{"template.barcodes"}, "  code128, gs1128, code39, ean13, ean8, upca, itf, datamatrix, pdf417\n"},
-		{[]string{"template", "charts"}, "charts\n  option  an object in the data: series, xAxis, yAxis, legend, title\n"},
-		{[]string{"template", "upcase", "charts"}, "upcase\n  The text in capitals, by Unicode's mappings and the request's locale:\n  `straße` is `STRASSE`.\n\ncharts\n  option  an object in the data: series, xAxis, yAxis, legend, title\n"},
+		{[]string{"template", "charts"}, "charts\n" + charts},
+		{[]string{"template", "upcase", "charts"}, "upcase\n  The text in capitals, by Unicode's mappings and the request's locale:\n  `straße` is `STRASSE`.\n\ncharts\n" + charts},
 		{[]string{"formats", "template.cldr"}, "formats\n  pdf, png\n\ntemplate.cldr\n  49.0.0\n"},
 		// A filter by its section, as `template upcase` gives it.
 		{[]string{"template.upcase"}, "upcase\n  The text in capitals, by Unicode's mappings and the request's locale:\n  `straße` is `STRASSE`.\n"},
@@ -276,7 +290,7 @@ func TestCapabilitiesPrintsAFieldOfASection(t *testing.T) {
 	}
 	// A guide by its path is its calls, and the command for one whole.
 	r := at(s).run(table, "capabilities", "template.filter_guide")
-	if r.code != exitOK || !strings.HasPrefix(r.stdout, "  How each is called: ") || !strings.Contains(r.stdout, "`platen\n  capabilities template NAME`") || !strings.Contains(r.stdout, "\n  money: currency, [display:], [minor:], [decimals:]\n") {
+	if r.code != exitOK || !strings.HasPrefix(r.stdout, "  How each is called: ") || !strings.Contains(r.stdout, "`platen\n  capabilities template NAME`") || !strings.Contains(r.stdout, "\n  money: currency, [display:], [minor:], [decimals:], [locale:]\n") {
 		t.Errorf("a guide by its path: %+v", r)
 	}
 
@@ -284,8 +298,8 @@ func TestCapabilitiesPrintsAFieldOfASection(t *testing.T) {
 		path, said string
 	}{
 		{"template.chrt", "`template` has no field `chrt`; did you mean `charts`?\nits fields are language, revision, when, escapes, tags, filters, filter_guide, locales, default_locale, time_zones, cldr, barcodes, charts\n"},
-		{"templat.charts", "the server's capabilities have no section `templat`; did you mean `template`?\nthe sections are renderer, formats, pdfa, pdfua, einvoice, request, template, fonts, page, css, never, lacks, warnings, errors, plans\n"},
-		{"template.charts.optoin", "`template.charts` has no field `optoin`; did you mean `option`?\nits fields are option\n"},
+		{"templat.charts", "the server's capabilities have no section `templat`; did you mean `template`?\nthe sections are renderer, formats, pdfa, pdfua, einvoice, request, template, fonts, page, css, never, lacks, warnings, report, errors, plans\n"},
+		{"template.charts.optoin", "`template.charts` has no field `optoin`; did you mean `option`?\nits fields are option, kinds, rows, row_kinds\n"},
 		{"template.cldr.major", "`template.cldr` has no fields, so none is called `major`: `platen capabilities template.cldr` says what it is\nrun `platen help capabilities` for how it is called\n"},
 	} {
 		r := at(s).run(table, "capabilities", c.path)
@@ -324,8 +338,13 @@ func TestCapabilitiesFindsAWord(t *testing.T) {
 			t.Errorf("--find MONEY lacks %q:\n%s", want, r.stdout)
 		}
 	}
-	for _, line := range strings.Split(r.stdout, "\n") {
-		if line != strings.TrimRight(line, " ") || utf8.RuneCountInString(line) > 260 {
+	// The text after the column of places is an excerpt, 200 characters
+	// at most and an ellipsis each side; the places are as long as the
+	// server's paths.
+	lines := strings.Split(r.stdout, "\n")
+	col := strings.LastIndex(lines[0], " ") + 1
+	for _, line := range lines {
+		if line != strings.TrimRight(line, " ") || (len(line) > col && utf8.RuneCountInString(line[col:]) > 206) {
 			t.Errorf("a line that trails or runs on: %q", line)
 		}
 	}

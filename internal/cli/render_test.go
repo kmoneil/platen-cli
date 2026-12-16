@@ -126,7 +126,7 @@ func TestRenderJSONIsTheContractsObject(t *testing.T) {
 	r := in(s, dir).run(table, "render", "invoice", "--json")
 	_, sum := recorded(t, "render_clean")
 	want := `{"platen":1,"command":"render","exit":0,` +
-		`"outputs":[{"path":"invoice.pdf","format":"pdf","bytes":6410,"pages":1,"sha256":"` + sum + `","page":null,"width":null,"height":null}],` +
+		`"outputs":[{"path":"invoice.pdf","format":"pdf","bytes":6602,"pages":1,"sha256":"` + sum + `","page":null,"width":null,"height":null}],` +
 		`"warnings":[],"warnings_dropped":0,"render_ms":12,"renderer":"` + apitest.Load(t, "render_clean").Renderer() + `",` +
 		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,` +
 		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
@@ -251,7 +251,7 @@ func TestRenderOnePageAsAPicture(t *testing.T) {
 	s := serveRecordings(t, "render_png")
 	r := in(s, dir).run(table, "render", "invoice", "--png", "--page", "2", "--scale", "0.25", "-o", "page-2.png", "--json")
 	_, sum := recorded(t, "render_png")
-	want := `"outputs":[{"path":"page-2.png","format":"png","bytes":758,"pages":1,"sha256":"` + sum + `","page":1,"width":204,"height":264}]`
+	want := `"outputs":[{"path":"page-2.png","format":"png","bytes":738,"pages":1,"sha256":"` + sum + `","page":1,"width":204,"height":264}]`
 	if r.code != exitOK || !strings.Contains(r.stdout, want) {
 		t.Errorf("exit %d:\n%s\nwant it to hold:\n%s", r.code, r.stdout, want)
 	}
@@ -523,7 +523,7 @@ func TestRenderRefusals(t *testing.T) {
 		{"rate_limited", exitcode.Limit, []string{"try again in 2 s (rate_limited)\nsee "}},
 		{"quota_exhausted.byhand", exitcode.Limit, []string{"try again in 7 h 59 min (quota_exhausted)\n`platen validate` spends none of the day"}},
 		{"body_too_large", exitcode.Refused, []string{
-			"platen render: The request is too large: the body passes the 1048576 bytes this plan takes (body_too_large)\n" +
+			"platen render: The request is too large: the body passes the 4194304 bytes this plan takes (body_too_large)\n" +
 				"the body is 2.0 MB as sent; its largest parts are big.bin 2.0 MB, html 28 bytes, data 2 bytes; a file is sent in base64, a third larger than it is on disk\n"}},
 		{"render_failed.byhand", exitcode.Unavailable, []string{"(render_failed)\n"}},
 		{"unauthorized", exitcode.Auth, []string{"(unauthorized)\nno key was sent; give one in PLATEN_KEY\n"}},
@@ -559,7 +559,7 @@ func TestRenderRefusals(t *testing.T) {
 // nothing is written, and what was there stays.
 func TestRenderWritesNothingWhenTheHashDoesNotMatch(t *testing.T) {
 	bad := apitest.Load(t, "render_clean")
-	bad.Body = bytes.Replace(bad.Body, []byte(`"sha256":"1113`), []byte(`"sha256":"0000`), 1)
+	bad.Body = bytes.Replace(bad.Body, []byte(`"sha256":"27d3`), []byte(`"sha256":"0000`), 1)
 	wrongKind := apitest.Load(t, "render_png")
 	for name, rec := range map[string]apitest.Recording{"a hash that is another's": bad, "a picture where a PDF was asked for": wrongKind} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { rec.Write(w) }))
@@ -771,7 +771,7 @@ func TestNearestFieldAndFilter(t *testing.T) {
 // with the document.
 func TestRenderSaysTheStandIns(t *testing.T) {
 	rec := apitest.Load(t, "render_clean")
-	rec.Body = bytes.Replace(rec.Body, []byte(`"stand_ins":[]`), []byte(`"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]`), 1)
+	rec.Body = bytes.Replace(rec.Body, []byte(`"stand_ins":[],"fallbacks":[]`), []byte(`"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]`), 1)
 	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
 	r := w.run(table, "render", "invoice")
 	if want := left; r.code != exitOK || r.stdout != "invoice.pdf\n" || r.stderr != want {

@@ -105,13 +105,13 @@ func TestExamplesListsTheServersList(t *testing.T) {
 	w := &world{env: map[string]string{api.EnvBaseURL: s.url}, cache: t.TempDir()}
 	r := w.run(table, "examples")
 	lines := strings.Split(strings.TrimRight(r.stdout, "\n"), "\n")
-	if r.code != exitOK || r.stderr != "" || len(lines) != 24 {
+	if r.code != exitOK || r.stderr != "" || len(lines) != 25 {
 		t.Fatalf("exit %d, stderr %q, %d lines", r.code, r.stderr, len(lines))
 	}
 	for i, want := range map[int]string{
 		0:  "invoice starter 2 pages Twenty-two lines over two pages, with the totals worked out by the template and a QR code to pay.",
-		16: "page-numbers print 3 pages A margin box holds the page's number and the document's count.",
-		23: "menu starter 1 page A café's menu on one page.",
+		17: "page-numbers print 3 pages A margin box holds the page's number and the document's count.",
+		24: "menu starter 1 page A café's menu on one page.",
 	} {
 		if got := strings.Join(strings.Fields(lines[i]), " "); got != want {
 			t.Errorf("line %d: %q\nwant %q", i+1, got, want)
@@ -234,7 +234,7 @@ func TestExamplesFallsBackToTheBuiltInCopy(t *testing.T) {
 		t.Errorf("no network: exit %d, stderr %q", r.code, r.stderr)
 	}
 	r = w.run(table, "examples")
-	if r.code != exitOK || strings.Count(r.stdout, "\n") != 23 || !strings.HasSuffix(r.stderr, listNote) {
+	if r.code != exitOK || strings.Count(r.stdout, "\n") != 24 || !strings.HasSuffix(r.stderr, listNote) {
 		t.Errorf("no network, the list: exit %d, %d lines, stderr %q", r.code, strings.Count(r.stdout, "\n"), r.stderr)
 	}
 

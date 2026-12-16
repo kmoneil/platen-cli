@@ -29,9 +29,9 @@ var flawedTree = map[string]string{
 // three pages and validate_too_many_pages' seven: a page of each <p>, the
 // last fuller since nothing breaks after it.
 const (
-	threePages = "page 1 (3% full): begins p\npage 2 (3% full): begins p\npage 3 (94% full): begins p\n"
+	threePages = "page 1 (3% full): begins p\npage 2 (3% full): begins p\npage 3 (5% full): begins p\n"
 	sevenPages = "page 1 (3% full): begins p\npage 2 (3% full): begins p\npage 3 (3% full): begins p\n" +
-		"page 4 (3% full): begins p\npage 5 (3% full): begins p\npage 6 (3% full): begins p\npage 7 (80% full): begins p\n"
+		"page 4 (3% full): begins p\npage 5 (3% full): begins p\npage 6 (3% full): begins p\npage 7 (5% full): begins p\n"
 )
 
 func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
@@ -53,7 +53,7 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 		`"renderer":"` + apitest.Load(t, "validate_clean").Renderer() + `",` +
 		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,"bytes":6602,"sha256":"27d32c772d53816805fbcbb13448918c1fcbe10b449a2764cc137e5b923d26ed",` +
 		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},` +
-		`"page_map":[{"page":1,"starts":"h1","continues":null,"filled_percent":100,"blank":false}]}` + "\n"
+		`"page_map":[{"page":1,"starts":"h1","continues":null,"filled_percent":7,"blank":false}]}` + "\n"
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
 	}
@@ -432,7 +432,7 @@ func TestValidateWritesADraftOfEveryPage(t *testing.T) {
 	// Each page as the server laid it out (platen t211), as it came.
 	if want := `"page_map":[{"page":1,"starts":"p","continues":null,"filled_percent":3,"blank":false},` +
 		`{"page":2,"starts":"p","continues":null,"filled_percent":3,"blank":false},` +
-		`{"page":3,"starts":"p","continues":null,"filled_percent":94,"blank":false}]`; !strings.Contains(r.stdout, want) {
+		`{"page":3,"starts":"p","continues":null,"filled_percent":5,"blank":false}]`; !strings.Contains(r.stdout, want) {
 		t.Errorf("the object lacks %s", want)
 	}
 
@@ -614,7 +614,7 @@ func TestValidateOfSeveralKeepsEachPageMapInItsRow(t *testing.T) {
 		t.Fatalf("%v\n%s", err, r.stdout)
 	}
 	for _, row := range rep.Inputs {
-		if len(row.PageMap) != 3 || row.PageMap[2].Page != 3 || row.PageMap[2].FilledPercent != 94 {
+		if len(row.PageMap) != 3 || row.PageMap[2].Page != 3 || row.PageMap[2].FilledPercent != 5 {
 			t.Errorf("%s: page map %+v", row.Input, row.PageMap)
 		}
 	}

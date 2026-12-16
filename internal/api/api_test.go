@@ -90,10 +90,10 @@ func TestRenderSendsTheBodyAsItStandsAndReadsThePDF(t *testing.T) {
 	if !bytes.HasPrefix(a.Bytes, []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(a.Bytes), []byte("%%EOF")) {
 		t.Errorf("the bytes do not open and close as a PDF: %q", a.Bytes[:min(8, len(a.Bytes))])
 	}
-	if a.Format != "pdf" || a.Pages != 1 || len(a.Bytes) != 6410 || a.Page != 0 || a.Width != 0 || len(a.Warnings) != 0 || a.WarningsDropped != 0 {
+	if a.Format != "pdf" || a.Pages != 1 || len(a.Bytes) != 6602 || a.Page != 0 || a.Width != 0 || len(a.Warnings) != 0 || a.WarningsDropped != 0 {
 		t.Errorf("answer: %s, %d pages, %d bytes, page %d, %d wide, %d warnings", a.Format, a.Pages, len(a.Bytes), a.Page, a.Width, len(a.Warnings))
 	}
-	if a.SHA256 != "1113eaf5880386b45ea38e85c0838eed364e0fe82054d3b7f6d49995e2e7f73c" {
+	if a.SHA256 != "27d32c772d53816805fbcbb13448918c1fcbe10b449a2764cc137e5b923d26ed" {
 		t.Errorf("sha256 %s", a.SHA256)
 	}
 	if want := apitest.Load(t, "render_clean").Renderer(); a.RenderMs != 12 || want == "" || a.Renderer != want {
@@ -160,10 +160,10 @@ func TestRenderOnePageAsAPicture(t *testing.T) {
 	if !bytes.HasPrefix(a.Bytes, []byte("\x89PNG\r\n\x1a\n")) {
 		t.Errorf("the bytes do not open as a PNG: % x", a.Bytes[:min(8, len(a.Bytes))])
 	}
-	if a.Format != "png" || a.Page != 1 || a.Pages != 1 || a.Width != 204 || a.Height != 264 || len(a.Bytes) != 758 {
+	if a.Format != "png" || a.Page != 1 || a.Pages != 1 || a.Width != 204 || a.Height != 264 || len(a.Bytes) != 738 {
 		t.Errorf("answer: %s, page %d of %d, %dx%d, %d bytes", a.Format, a.Page, a.Pages, a.Width, a.Height, len(a.Bytes))
 	}
-	if a.SHA256 != "c997709be4b1f2984438a545fd23b6c4f3c4f0897d77152bfe6268067d860a15" {
+	if a.SHA256 != "69284ad2efd13d639eb9e4fde684ed74c072c4a61db0d1ab5e2297729cf1ba8c" {
 		t.Errorf("sha256 %s", a.SHA256)
 	}
 }
@@ -352,7 +352,7 @@ func TestProblems(t *testing.T) {
 		retryAfter    int
 	}{
 		{"invalid_json", 400, "invalid_json", "The body is not valid JSON", "the body, at line 1, column 20", 0},
-		{"invalid_request", 422, "invalid_request", "A field is wrong", "tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, page, scale and draft", 0},
+		{"invalid_request", 422, "invalid_request", "A field is wrong", "tempalte_id is not a field; the fields are html, css, data, locale, time_zone, files, strict, document, format, pdfa, pdfua, forms, text, einvoice, page, scale and draft", 0},
 		{"template_invalid", 422, "template_invalid", "The template is not valid Liquid", "html, line 2, column 10: if is never closed: endif is missing", 0},
 		{"strict_failed", 422, "strict_failed", "The document has warnings, and strict is set", "strict is set and the document has 1 warning, so it was not made", 0},
 		{"quota_exhausted.byhand", 429, "quota_exhausted", "Out of documents for now", "without an account, an address makes 20 documents a day; try again in 7 h 59 min", 28702},
