@@ -617,8 +617,11 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   as a picture. Write the text in `{% capture text %}` (a quoted string
   has no line breaks) or send it in the data. `width:` and `height:` in
   CSS pixels, or neither for its column's width; `shape: "16:9"` wraps
-  a long flowchart into rows to fit a page. `accTitle:` in it is what a
-  screen reader says of it. `platen examples diagram -d diagram`.
+  a diagram whose ranks run in a long chain into rows to fit a page (one
+  that is no chain is drawn whole, and a `filter_note` says why). A
+  Gantt chart's today is the document's date: set `--created-at` for the
+  same bytes each time. `accTitle:` in it is what a screen reader says
+  of it. `platen examples diagram -d diagram`.
 - A field the data does not have prints nothing: a `field_missing`
   warning.
 - A partial is another file sent with the template, named by its path,
