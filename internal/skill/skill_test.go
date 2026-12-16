@@ -44,7 +44,7 @@ func TestATopicIsItsHeadingThroughTheLineBeforeTheNext(t *testing.T) {
 			t.Errorf("Topic(%q) found one", name)
 		}
 	}
-	if names := Topics(); !slices.Equal(names[:4], []string{"render", "validate", "examples", "pack"}) {
+	if names := Topics(); !slices.Equal(names[:4], []string{"render", "validate", "inspect", "examples"}) {
 		t.Errorf("topics %q", names)
 	}
 }

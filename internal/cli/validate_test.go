@@ -53,7 +53,8 @@ func TestValidateSaysWhatARenderWouldBe(t *testing.T) {
 		`"renderer":"` + apitest.Load(t, "validate_clean").Renderer() + `",` +
 		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,"valid":true,"pages":1,"bytes":6602,"sha256":"27d32c772d53816805fbcbb13448918c1fcbe10b449a2764cc137e5b923d26ed",` +
 		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},` +
-		`"page_map":[{"page":1,"starts":"h1","continues":null,"filled_percent":7,"blank":false}]}` + "\n"
+		`"page_map":[{"page":1,"starts":"h1","continues":null,"filled_percent":7,"blank":false}],` +
+		`"report":` + recordedReport(t, "validate_clean") + `}` + "\n"
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
 	}

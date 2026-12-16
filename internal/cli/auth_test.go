@@ -284,6 +284,7 @@ func TestNoCommandPrintsTheKey(t *testing.T) {
 		"render":       {"render", "invoice"},
 		"validate":     {"validate", "invoice"},
 		"eval":         {"eval", "{{ 1 | plus: 1 }}"},
+		"inspect":      {"inspect", "invoice"},
 		"merge":        {"merge", "invoice", "request.json", "-o", "merged.pdf"},
 		"examples":     {"examples", "invoice"},
 		"pack":         {"pack", "invoice"},

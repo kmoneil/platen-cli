@@ -254,6 +254,7 @@ func render(ctx context.Context, inv *Invocation, c *api.Client, input string, b
 		Sheet:           sheet(a.Sheet),
 		StandIns:        standIns(a.StandIns),
 		Fallbacks:       fallbacks(a.Fallbacks),
+		PDF:             pdfReport(a.Report),
 	}, body.Places)
 	// The stand-ins and fallbacks are in the report; the notes of them
 	// are validate's, which comes first, and are not said again with

@@ -203,6 +203,9 @@ type Answer struct {
 	// Fallbacks is each family that drew characters none of the fonts the
 	// CSS names has.
 	Fallbacks []Fallback
+	// Report is what the PDF holds, nil for a PNG or when the server said
+	// nothing.
+	Report *Report
 	// Limits is what the answer's RateLimit header said.
 	Limits []RateLimit
 }
@@ -279,6 +282,7 @@ type answer struct {
 	Renderer        string     `json:"renderer"`
 	Warnings        []Warning  `json:"warnings"`
 	WarningsDropped int        `json:"warnings_dropped"`
+	Report          *Report    `json:"report"`
 }
 
 // Verdict is what a render of a body would be, nothing made.
@@ -325,14 +329,131 @@ type Verdict struct {
 	RequestID string `json:"-"`
 }
 
-// Report is what a PDF holds as the server wrote it (platen t222): of
-// it, so far, the text of each page.
+// Report is what a PDF holds as the server wrote it (platen t222, t242):
+// its pages' boxes, what its Info and catalog say, its fonts, fields,
+// links, images and the codes drawn, and with `"text": true` each page's
+// text. A PNG has none.
 type Report struct {
+	// Pages is the document in runs of pages on one size of sheet.
+	Pages   []PageRun `json:"pages"`
+	Version string    `json:"version"`
+	// Title, Author, Subject, Keywords and Lang are the file's, nil when
+	// it does not say; Created is when it says it was made (ISO 8601).
+	Title    *string `json:"title"`
+	Author   *string `json:"author"`
+	Subject  *string `json:"subject"`
+	Keywords *string `json:"keywords"`
+	Lang     *string `json:"lang"`
+	Created  *string `json:"created"`
+	// PDFA is the PDF/A part and conformance it claims ("2b"), PDFUA the
+	// PDF/UA part ("1"); nil for none.
+	PDFA              *string      `json:"pdfa"`
+	PDFUA             *string      `json:"pdfua"`
+	Tagged            bool         `json:"tagged"`
+	StructureElements int          `json:"structure_elements"`
+	OutlineEntries    int          `json:"outline_entries"`
+	URILinks          int          `json:"uri_links"`
+	InternalLinks     int          `json:"internal_links"`
+	Fields            []Field      `json:"fields"`
+	Attachments       []Attachment `json:"attachments"`
+	Fonts             []Font       `json:"fonts"`
+	ColorSpaces       []string     `json:"color_spaces"`
+	// OutputIntent is the colour profile a PDF/A is written for, nil for
+	// none.
+	OutputIntent *string `json:"output_intent"`
+	// Images is each image drawn, 64 at most, and ImagesDropped the rest.
+	Images        []Image `json:"images"`
+	ImagesDropped int     `json:"images_dropped"`
 	// Text is each page's text as it is drawn, the first page's first,
 	// when the request asked for it with `"text": true`; 1 MB at most,
 	// and TextDropped the pages at the end past that.
 	Text        []string `json:"text"`
 	TextDropped int      `json:"text_dropped"`
+
+	// Raw is the report as the server wrote it, fields this platen does
+	// not know of yet with the rest, for --json.
+	Raw json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON reads a report and keeps it as it came, in Raw.
+func (r *Report) UnmarshalJSON(data []byte) error {
+	type plain Report
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	*r = Report(p)
+	r.Raw = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+// PageRun is pages First to Last, each on one size of sheet. A box is
+// [left, bottom, right, top] in millimetres; TrimBox and BleedBox are nil
+// but for a page with @page bleed or marks.
+type PageRun struct {
+	First      int       `json:"first"`
+	Last       int       `json:"last"`
+	Name       *string   `json:"name"`
+	Landscape  bool      `json:"landscape"`
+	WidthMM    float64   `json:"width_mm"`
+	HeightMM   float64   `json:"height_mm"`
+	MediaBoxMM []float64 `json:"media_box_mm"`
+	TrimBoxMM  []float64 `json:"trim_box_mm"`
+	BleedBoxMM []float64 `json:"bleed_box_mm"`
+}
+
+// Field is a form field a reader fills in: Kind is text, password,
+// textarea, checkbox, radio, select or listbox.
+type Field struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Page int    `json:"page"`
+}
+
+// Attachment is a file inside the PDF: an e-invoice's XML, whose
+// Relationship is Data or Alternative.
+type Attachment struct {
+	Name         string `json:"name"`
+	MIME         string `json:"mime"`
+	Relationship string `json:"relationship"`
+}
+
+// Font is a font as the PDF writes it. Embedding is truetype, cff or
+// none, a font the reader must supply.
+type Font struct {
+	BaseFont         string `json:"base_font"`
+	Family           string `json:"family"`
+	Weight           int    `json:"weight"`
+	Style            string `json:"style"`
+	SyntheticBold    bool   `json:"synthetic_bold"`
+	SyntheticOblique bool   `json:"synthetic_oblique"`
+	Embedding        string `json:"embedding"`
+	Subset           bool   `json:"subset"`
+}
+
+// Image is one image as drawn, once for each name and size, Drawn the
+// times. Kind is raster or svg; Pixels and DPI are a raster's, nil for an
+// SVG; SmallestTextPt is an SVG's smallest text as printed.
+type Image struct {
+	Kind           string   `json:"kind"`
+	Subject        string   `json:"subject"`
+	Page           int      `json:"page"`
+	Drawn          int      `json:"drawn"`
+	WidthMM        float64  `json:"width_mm"`
+	HeightMM       float64  `json:"height_mm"`
+	Pixels         []int    `json:"pixels"`
+	DPI            *float64 `json:"dpi"`
+	SmallestTextPt *float64 `json:"smallest_text_pt"`
+	// Code is what a code the qr or barcode filter drew holds, as a
+	// reader decodes it; nil for any other image.
+	Code *Code `json:"code"`
+}
+
+// Code is a QR code's or a barcode's kind, qr or one the barcode filter
+// names, and what a reader decodes from it.
+type Code struct {
+	Kind    string `json:"kind"`
+	Encodes string `json:"encodes"`
 }
 
 // Draft is one page of a document as a PNG with DRAFT written over it,
@@ -402,7 +523,7 @@ func (c *Client) draw(ctx context.Context, path string, body []byte) (*Answer, e
 		Sheet: a.Sheet, StandIns: a.StandIns, Fallbacks: a.Fallbacks,
 		RenderMs: a.RenderMs, Renderer: a.Renderer,
 		Warnings: a.Warnings, WarningsDropped: a.WarningsDropped,
-		Limits: RateLimits(header),
+		Report: a.Report, Limits: RateLimits(header),
 	}
 	switch {
 	case len(a.PDF) > 0 && len(a.PNG) > 0:

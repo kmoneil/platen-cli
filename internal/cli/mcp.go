@@ -142,7 +142,9 @@ const (
 	"einvoice": {"type": "object", "description": "To check the e-invoice render_document makes with einvoice: the XML in xml or read from path, and its profile. Its size and sha256 are that file's. Not with draft.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
-	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."}`
+	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."},
+	"report": {"type": "boolean", "description": "true to say, after the verdict, what the PDF holds, as the server wrote it: each page's boxes in mm, title, author, language, date, PDF/A and PDF/UA claims, tags, outline, links, colour spaces, each font and whether it is embedded, form fields, files inside it, and each image with its size, resolution and smallest text, and what a QR code or barcode holds as a reader decodes it. Ask this, rather than take a PDF apart, to check it against rules."},
+	"text": {"type": "boolean", "description": "true to add each page's text as it is drawn, running headers and page numbers with it, to compare with the source; it gives the report too."}`
 
 	referenceArgs = `"name": {"type": "string", "description": "An example's name, such as invoice, receipt or page-numbers. Leave it out for the list."},
 	"topic": {"type": "string", "description": "In place of name, a part of the reference: template (the language, and its filters and locales), print (CSS for print), files (images and fonts), directory (a template directory and platen.json), errors or limits; capabilities, or one of its sections or a field of one (template.charts), for what the server draws now; or a filter's name, as date, for that filter whole."},
@@ -249,6 +251,9 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	a := readArgs(tool, raw, validateSchema)
 	body, input, rep := t.body(tool, a)
 	draft, page, scale, pdfa := a.draft(), a.whole("page"), a.number("scale"), a.text("pdfa")
+	withText := a.flag("text")
+	withReport := a.flag("report")
+	inspect := (withText != nil && *withText) || (withReport != nil && *withReport)
 	switch {
 	case a.bad != "":
 		return mcp.Failed(a.bad)
@@ -272,6 +277,9 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 		body.Set("scale", []byte(strconv.FormatFloat(*scale, 'g', -1, 64)))
 	}
 	a.setStandards(body, pdfa, a.text("pdfua"))
+	if withText != nil && *withText {
+		body.Set("text", []byte("true"))
+	}
 	out, v := verdict(ctx, t.inv, t.c, input, body)
 	if v == nil {
 		return t.failed(tool, out)
@@ -310,7 +318,13 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 		content, line = mcpDraft(&out, v, draft, page, scale)
 		out.Text += line
 	}
-	return mcp.Result{Content: append(content, mcp.Text(out.Text+said(out)))}
+	// The report is last, after the warnings: it is long, and the verdict
+	// and what to fix are what is read first.
+	held := ""
+	if inspect && v.Report != nil {
+		held = "\nWhat the PDF holds:\n" + reportText(v.Report)
+	}
+	return mcp.Result{Content: append(content, mcp.Text(out.Text+said(out)+held))}
 }
 
 // mcpDraft is validate_document's draft: the picture and the line that

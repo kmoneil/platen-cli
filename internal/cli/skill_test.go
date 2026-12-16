@@ -52,7 +52,7 @@ func TestSkillMistakes(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{[]string{"skill", "rendr"}, "platen skill: no topic `rendr`; did you mean `render`?\nthe topics are render, validate, examples,"},
+		{[]string{"skill", "rendr"}, "platen skill: no topic `rendr`; did you mean `render`?\nthe topics are render, validate, inspect, examples,"},
 		{[]string{"skill", "--all", "print"}, "--all prints every topic: give it, or the topics, not both"},
 		{[]string{"skill", "--install", "x", "print"}, "--install writes the skill, and prints no part of the guide"},
 		{[]string{"skill", "--instal", "x"}, "unknown option `--instal`; did you mean `--install`?"},

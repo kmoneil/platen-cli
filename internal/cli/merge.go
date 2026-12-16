@@ -324,6 +324,7 @@ func merge(ctx context.Context, inv *Invocation, c *api.Client, m mergeRun, out 
 		Sheet:           sheet(a.Sheet),
 		StandIns:        standIns(a.StandIns),
 		Fallbacks:       fallbacks(a.Fallbacks),
+		PDF:             pdfReport(a.Report),
 	}
 	if len(rep.Warnings) > 0 || rep.WarningsDropped > 0 {
 		rep.Exit = exitcode.Warnings

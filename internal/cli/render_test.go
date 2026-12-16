@@ -129,7 +129,8 @@ func TestRenderJSONIsTheContractsObject(t *testing.T) {
 		`"outputs":[{"path":"invoice.pdf","format":"pdf","bytes":6602,"pages":1,"sha256":"` + sum + `","page":null,"width":null,"height":null}],` +
 		`"warnings":[],"warnings_dropped":0,"render_ms":12,"renderer":"` + apitest.Load(t, "render_clean").Renderer() + `",` +
 		`"limits":{"day":{"left":12,"resets_in":28702},"minute":{"left":4,"resets_in":6}},"error":null,` +
-		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}` + "\n"
+		`"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},` +
+		`"report":` + recordedReport(t, "render_clean") + `}` + "\n"
 	if r.stdout != want || r.stderr != "" || r.code != exitOK {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
 	}
@@ -309,7 +310,7 @@ func TestRenderShowsEveryWarningAndStillWrites(t *testing.T) {
 		`"exit":4,`,
 		`"warnings":[{"code":"field_missing","message":"the data has no invoice.numbr; nothing was printed for it","subject":"invoice.numbr","file":"docs/invoice.html","line":1,"column":16},` +
 			`{"code":"resource_not_found","message":"logo.png is not one of the request's files, so nothing was drawn for it","subject":"logo.png","file":"","line":null,"column":null}]`,
-		`"error":null,"hints":["invoice.numbr; did you mean ` + "`invoice.number`" + `?","docs/logo.png is beside docs/invoice.html and was not sent; add ` + "`--file docs/logo.png`" + `"],"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true}}`,
+		`"error":null,"hints":["invoice.numbr; did you mean ` + "`invoice.number`" + `?","docs/logo.png is beside docs/invoice.html and was not sent; add ` + "`--file docs/logo.png`" + `"],"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"report":{`,
 	} {
 		if !strings.Contains(r.stdout, part) {
 			t.Errorf("the object lacks %s:\n%s", part, r.stdout)
@@ -778,7 +779,7 @@ func TestRenderSaysTheStandIns(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 	r = w.run(table, "render", "invoice", "--json")
-	if want := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}]}`; !strings.Contains(r.stdout, want) {
+	if want := `"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[{"named":"Georgia","family":"Gelasio"}],"fallbacks":[{"family":"Inter","characters":"⁻"}],"report":{`; !strings.Contains(r.stdout, want) {
 		t.Errorf("the object lacks %s:\n%s", want, r.stdout)
 	}
 }

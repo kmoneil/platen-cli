@@ -96,6 +96,12 @@ type Report struct {
 	// Without --json, a line a page on stderr for more than one page.
 	PageMap []PageStart `json:"page_map,omitempty"`
 
+	// PDF is what the PDF made, or the one a render would make, holds, as
+	// the server reported it (render, merge, validate, inspect): its
+	// pages' boxes, metadata, fonts, fields, images and codes. Left out
+	// for a PNG and a verdict that is not valid.
+	PDF json.RawMessage `json:"report,omitempty"`
+
 	// Evaluated is `eval`'s: the text the expression came to, as it is
 	// drawn. Empty is an answer; nil is none, when it was not valid.
 	Evaluated *string `json:"text,omitempty"`

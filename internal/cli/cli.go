@@ -149,6 +149,7 @@ var table = []Command{
 	renderCommand,
 	validateCommand,
 	evalCommand,
+	inspectCommand,
 	mergeCommand,
 	examplesCommand,
 	packCommand,

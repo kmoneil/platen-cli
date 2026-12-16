@@ -103,7 +103,7 @@ func inExpression(detail string, lead int) string {
 func evaluated(rep report.Report, v *api.Verdict) report.Report {
 	rep.Valid, rep.Pages, rep.Sheet, rep.PageMap = nil, nil, nil, nil
 	rep.StandIns, rep.Fallbacks, rep.Bytes, rep.SHA256 = nil, nil, nil, nil
-	rep.Notes, rep.Text = nil, ""
+	rep.Notes, rep.Text, rep.PDF = nil, "", nil
 	if v == nil || !v.Valid {
 		return rep
 	}

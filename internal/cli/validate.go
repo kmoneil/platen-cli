@@ -305,6 +305,7 @@ func verdict(ctx context.Context, inv *Invocation, c *api.Client, input string, 
 		StandIns:        standIns(v.StandIns),
 		Fallbacks:       fallbacks(v.Fallbacks),
 		PageMap:         pageMap(v.PageMap),
+		PDF:             pdfReport(v.Report),
 	}
 	if v.Valid {
 		rep.Bytes, rep.SHA256 = v.Size, v.SHA256

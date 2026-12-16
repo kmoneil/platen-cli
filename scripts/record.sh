@@ -182,6 +182,10 @@ record validate_css_refused /v1/validate '{"html":"<style>p { color: {{ c }} }</
 # "text": true for each page's text as drawn; money in de-CH has a
 # no-break space, and a field the data lacks a warning at its place.
 record validate_text /v1/validate '{"html":"<pre>\n{{ 1234.5 | money: \"EUR\" }}\n{{ x.y }}</pre>","data":{},"locale":"de-CH","text":true}'
+# What the PDF holds (report), as inspect prints it: a title and a
+# language, PDF/A and PDF/UA, a form field, a QR code and what it holds,
+# and each page's text.
+record validate_report /v1/validate "{\"html\":\"<!doctype html><html lang=\\\"en\\\"><title>Ticket T-1</title><h1>Ticket T-1</h1>{{ \\\"https://example.com/t/T-1\\\" | qr: size: 20 }}<p><label>Seat <input name=\\\"seat\\\" value=\\\"D14\\\"></label></p>\",\"data\":{},\"pdfa\":\"2b\",\"pdfua\":\"1\",\"forms\":true,\"text\":true,$at}"
 # One page, and the ninth asked for.
 record validate_no_page  /v1/validate '{"html":"<p>x</p>","format":"png","page":9}'
 

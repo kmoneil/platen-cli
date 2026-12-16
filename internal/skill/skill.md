@@ -162,6 +162,8 @@ input. `platen help COMMAND` lists a command's options.
   several inputs, `--data DIR` or `--rows FILE`, a verdict each.
 - `platen eval EXPR`: the text a piece of template comes to, with its
   warnings, nothing drawn: a filter's answer in a locale, over `--data`.
+- `platen inspect INPUT`: what the PDF holds (boxes, fonts, tags, fields,
+  images, what each code holds; `--text` each page's text), nothing made.
 - `platen merge INPUT... -o FILE`: several documents as one PDF;
   `--rows FILE` for one template over the rows of a JSON array or a
   sheet, a document a row.
@@ -181,6 +183,7 @@ above:
 - `platen skill render`: outputs, pictures, the PDF's title, language
   and outline and what it lacks, the same bytes twice.
 - `platen skill validate`: the verdict, and what its exit means.
+- `platen skill inspect`: what the PDF holds, to check it against rules.
 - `platen skill examples`: the starters and the print-CSS examples.
 - `platen skill pack`: the template directory's layout, pack and unpack.
 - `platen skill test`: holding a template's document in CI, and --update.
@@ -425,6 +428,24 @@ day on it. stdout is a verdict line each after its input's name
 row 3: ...`), the run keeps to the server's pace, and the exit is the
 worst. `--fail-fast` and `--jobs N` are render's; `--draft` is
 for one document.
+
+## What the PDF holds: platen inspect
+
+To check a PDF against someone's rules (fonts embedded, a title and a
+language, PDF/A, tags, a page's trim box, an image's resolution, what
+a QR code or barcode says), ask platen; do not take the file apart.
+`platen inspect INPUT` takes what validate takes and prints the report
+of the PDF a render with the same options makes, byte for byte, for
+none of the day: each run of pages and its boxes in mm, title, author,
+subject, keywords, `lang`, date, `pdfa` and its output intent, `pdfua`,
+how many structure elements, outline entries and links, colour spaces,
+each font and whether it is embedded, each form field, each file inside
+it, and each image with its size drawn, pixels, dpi, smallest text and
+what a code holds as a reader decodes it. `--text` adds each page's
+text as drawn, headers and page numbers with it. A form's typing font,
+Helvetica, is listed as not embedded; PDF/A allows it. `--json` has it
+as `report`, as render, merge and validate's `--json` do; `platen mcp`'s
+validate_document gives it with `report: true` (and `text: true`).
 
 ## Start from an example: platen examples
 
@@ -863,7 +884,9 @@ the command worked or not. The exit status is the same as without it.
 - validate adds `valid`, `pages`, the `bytes` and `sha256` a render
   would write, and `page_map`, a page each: `page`, `starts` and
   `continues` (an element, or null), `filled_percent` and `blank`.
-  eval adds `text`, what the expression came to.
+  eval adds `text`, what the expression came to. render, merge,
+  validate and inspect add `report`, what the PDF holds, as the server
+  gave it (none for a PNG).
   examples adds `examples` and, for one, `request`. pack adds
   `request`. capabilities adds `capabilities`, the server's whole
   answer. test adds `tests`, a

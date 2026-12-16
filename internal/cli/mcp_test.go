@@ -474,7 +474,7 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 		{"validate_document", `{"html":"<p>","data":[1]}`, "validate_document: data is an object, and was given a list"},
 		{"validate_document", `{"html":"<p>","data":"{not json"}`, "validate_document: data is an object, and was given a string"},
 		{"validate_document", `{"html":"<p>","strict":"yes"}`, "validate_document: strict is true or false, and was given a string"},
-		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, einvoice, files, forms, html, locale, page, path, pdfa, pdfua, scale, strict, time_zone"},
+		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, einvoice, files, forms, html, locale, page, path, pdfa, pdfua, report, scale, strict, text, time_zone"},
 		{"validate_document", `{"html":"<p>","dat":{}}`, "validate_document has no argument called `dat`; did you mean `data`?"},
 		{"validate_document", `{"html":"<p>","output":"a.pdf"}`, "validate_document has no argument called `output`"},
 		{"validate_document", `{"html":"<p>","page":2}`, "validate_document: page and scale are a draft's"},
@@ -699,9 +699,10 @@ func TestA2026ClientCallsWithNoHandshake(t *testing.T) {
 
 // toolArgFlags is the option of render or validate each argument of the
 // tools stands for, "" for one that no option does: html and path are the
-// command's INPUT.
+// command's INPUT, and report and text are what inspect says, as
+// validate_document's answer.
 var toolArgFlags = map[string]string{
-	"html": "", "path": "", "document": "created-at",
+	"html": "", "path": "", "document": "created-at", "report": "", "text": "",
 	"css": "css", "data": "data", "locale": "locale", "time_zone": "time-zone", "files": "file", "strict": "strict",
 	"pdfa": "pdfa", "pdfua": "pdfua", "forms": "forms", "einvoice": "einvoice", "output": "o", "page": "page", "scale": "scale", "draft": "draft",
 }
