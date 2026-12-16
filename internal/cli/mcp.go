@@ -212,7 +212,10 @@ func documentTools(inv *Invocation, c *api.Client) []mcp.Tool {
 			Title: "Check a document",
 			Description: "Says what a render of a document would be, and makes nothing: valid or not, how many pages, " +
 				"on which sheet, and each warning with its line and column in the HTML. With draft it also returns " +
-				"a picture of a page, or of every page, marked DRAFT, to look at. It spends none of the day's " +
+				"a picture of a page, or of every page, marked DRAFT, to look at. With report it says what the PDF holds " +
+				"(fonts, boxes, tags, fields, images, what each code holds), and with text each page's text. " +
+				"To learn what a filter gives, give html \"<pre>\\n{{ 1234.5 | money: \\\"EUR\\\" }}</pre>\", data {} and text: " +
+				"the page's text is the answer, exact to the no-break space, as `platen eval` prints it. It spends none of the day's " +
 				"documents, with a draft or without: validate until it is clean, then render once.",
 			InputSchema: validateSchema,
 			Annotations: map[string]bool{"readOnlyHint": true, "openWorldHint": true},
