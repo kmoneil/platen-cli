@@ -467,7 +467,13 @@ example's, whatever its group.
   section's page, a page to sign), `price-list` (dotted leaders to
   each price, a barcode a line, an index by page at the back) and
   `membership-form` (two pages of A4 to fill in on screen or by pen,
-  the one starter that asks for `"forms": true`).
+  the one starter that asks for `"forms": true`). The invoice, receipt,
+  certificate and letter keep their look in the data's `look`, so it
+  changes with no CSS written: `accent` (a `#rrggbb` colour), `font`
+  (one the server carries, `platen capabilities fonts`), `logo` (the
+  name of a file sent with it), `language` (a locale tag; set `locale`
+  to the same) and `words`, each fixed word it prints, for another
+  language; the invoice's `columns` hide quantity or unit price.
 - A template example is a small document that shows the template
   language at work: `invoice-de`, amounts written for a German reader
   because the request says `de`; `codes`, a QR code, a barcode and a

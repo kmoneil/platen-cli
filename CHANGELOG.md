@@ -27,7 +27,12 @@ notes, and will not publish a version without one (RELEASING.md).
   of examples, `pdf`.
 - The examples built into platen, for use with no network, are the
   server's 23 of today: `form`, `diagram`, and the `proposal`,
-  `plain-letter` and `price-list` starters are new.
+  `plain-letter` and `price-list` starters are new. The `invoice`,
+  `receipt`, `certificate` and `letter` starters keep their look in
+  their data, `look`: a colour, a font, a logo, a language, each fixed
+  word they print, and the invoice's columns, changed with no CSS
+  written (`--set look.words.title=Rechnung`). A request without `look`
+  draws as before.
 - `platen merge INPUT --rows FILE`: one template drawn once for each
   row of a JSON array of objects or of a sheet (`.csv`, `.tsv`, typed
   as `--data` types one), each row the document's data, as one PDF.
