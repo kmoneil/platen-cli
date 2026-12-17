@@ -8,6 +8,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--password-file FILE` and `--password-env NAME` on render, validate,
+  merge, inspect and pack, and `password` on the tools
+  `render_document` and `validate_document`: a PDF that opens only with
+  the password, encrypted with AES-256, read from a file (`-` for stdin)
+  or an environment variable, once for every document of a run. No
+  option takes the password itself, which a shell keeps in its history
+  and `ps` shows; `platen.json` refuses one, and `platen unpack` leaves
+  one out. Not with `--pdfa`, `--einvoice`, a PNG or a draft. `platen
+  inspect` says whether a password opens the PDF (`password  yes,
+  AES-256, revision 6`), from the report's new `encryption`.
 - `--forms` on render, validate and merge, `"forms": true` in
   `platen.json`, and `forms` on the tools `render_document` and
   `validate_document`: a PDF whose form controls are fields a reader

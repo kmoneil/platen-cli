@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -71,6 +72,11 @@ type inputOptions struct {
 	// einvoice and profile are --einvoice and --profile, which only the
 	// commands that make one document bind (bindEInvoice).
 	einvoice, profile string
+	// passwordFile and passwordEnv are --password-file and --password-env,
+	// and password what they gave, read once for the call by
+	// readPassword: every document of a run is locked with the one.
+	passwordFile, passwordEnv string
+	password                  *string
 	// over is parts of the request held in memory, laid over the input
 	// before the options (request.Options.Over): a merge's row as the data.
 	over map[string]json.RawMessage
@@ -88,7 +94,49 @@ func bindInput(fs *flag.FlagSet) *inputOptions {
 	fs.Var(&o.pdfa, "pdfa", "write the PDF as PDF/A of this `level`, 2b or 3b, for a file to be archived: not with a PNG")
 	fs.Var(&o.forms, "forms", "make each form control a field a PDF reader fills in and saves: an input or a textarea a text field, a checkbox a box, a select a list, named by its name and holding its value; not with a PNG or a draft")
 	fs.Var(&o.pdfua, "pdfua", "write the PDF tagged, as PDF/UA of this `part`, 1, for a screen reader: the document needs a <title>, and should have lang on <html> and alt on its images; with --pdfa it is both; not with a PNG")
+	fs.StringVar(&o.passwordFile, "password-file", "", "lock the PDF with the password in `file` (- for stdin), its one line: AES-256, and a reader asks for it before it shows a page; not with --pdfa, --einvoice, a PNG or a draft")
+	fs.StringVar(&o.passwordEnv, "password-env", "", "lock the PDF with the password the environment variable `name` holds, as --password-file does: for a script or CI, where a secret comes as a variable")
 	return o
+}
+
+// readPassword reads the password the PDF is locked with, once for the
+// call however many documents it makes, so that a pipe or <(...) read for
+// the first is not empty for the second. rows is --rows, which reads
+// stdin too. What it says never holds the password.
+func (o *inputOptions) readPassword(inv *Invocation, rows string) *report.Report {
+	if o.passwordFile == "-" {
+		if other := o.stdinUser(inv, rows); other != "" {
+			rep := inv.usagef("stdin can be read once, and both --password-file and %s ask for it: give one of them by its name", other)
+			return &rep
+		}
+	}
+	pw, err := request.Password(request.Source{Dir: inv.Dir, Stdin: inv.Stdin}, o.passwordFile, o.passwordEnv, inv.Getenv)
+	if err != nil {
+		return inputFailure(inv, err)
+	}
+	o.password = pw
+	return nil
+}
+
+// stdinUser is the part of the call besides the password that reads
+// stdin, "" for none.
+func (o *inputOptions) stdinUser(inv *Invocation, rows string) string {
+	named := func(spec string) bool { return strings.HasSuffix(spec, "=-") }
+	switch {
+	case slices.Contains(inv.Args, "-"):
+		return "INPUT"
+	case o.data == "-", slices.ContainsFunc(o.dataNamed, named):
+		return "--data"
+	case o.css == "-":
+		return "--css"
+	case o.cssLast == "-":
+		return "--css-last"
+	case o.einvoice == "-":
+		return "--einvoice"
+	case rows == "-":
+		return "--rows"
+	}
+	return ""
 }
 
 // bindTemplateInput declares what a template is run with: its data and
@@ -178,6 +226,7 @@ func (o *inputOptions) options() request.Options {
 		PDFA:      o.pdfa.v,
 		PDFUA:     o.pdfua.v,
 		Forms:     o.forms.v,
+		Password:  o.password,
 		EInvoice:  o.einvoice,
 		Profile:   o.profile,
 		Over:      o.over,

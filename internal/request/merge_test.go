@@ -45,6 +45,10 @@ func TestAMergeSendsWhatItsDocumentsShareOnce(t *testing.T) {
 			[]string{`{"html":"<p>a</p>","format":"pdf"}`, `{"html":"<p>a</p>","format":"pdf"}`},
 			`{"html":"<p>a</p>","documents":[{"format":"pdf"},{"format":"pdf"}]}`,
 		},
+		"a password opens the whole file, so one every document gives is sent once": {
+			[]string{`{"html":"<p>a</p>","password":"open sesame"}`, `{"html":"<p>b</p>","password":"open sesame"}`},
+			`{"password":"open sesame","documents":[{"html":"<p>a</p>"},{"html":"<p>b</p>"}]}`,
+		},
 		"one document is all beside": {
 			[]string{`{"html":"<p>a</p>","data":{"n":1}}`},
 			`{"html":"<p>a</p>","data":{"n":1},"documents":[{}]}`,

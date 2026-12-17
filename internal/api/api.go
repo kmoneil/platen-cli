@@ -337,6 +337,9 @@ type Report struct {
 	// Pages is the document in runs of pages on one size of sheet.
 	Pages   []PageRun `json:"pages"`
 	Version string    `json:"version"`
+	// Encryption is how the file is encrypted when the request gave a
+	// password (platen t229), nil for a PDF anyone opens.
+	Encryption *Encryption `json:"encryption"`
 	// Title, Author, Subject, Keywords and Lang are the file's, nil when
 	// it does not say; Created is when it says it was made (ISO 8601).
 	Title    *string `json:"title"`
@@ -385,6 +388,13 @@ func (r *Report) UnmarshalJSON(data []byte) error {
 	*r = Report(p)
 	r.Raw = append(json.RawMessage(nil), data...)
 	return nil
+}
+
+// Encryption is how a PDF with a password is encrypted: the cipher
+// ("AES-256") and the standard security handler's revision (6, PDF 2.0's).
+type Encryption struct {
+	Cipher   string `json:"cipher"`
+	Revision int    `json:"revision"`
 }
 
 // PageRun is pages First to Last, each on one size of sheet. A box is

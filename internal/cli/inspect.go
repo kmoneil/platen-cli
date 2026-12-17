@@ -25,13 +25,13 @@ var inspectCommand = Command{
 	Args:    "INPUT",
 	Help: "Says what the PDF INPUT makes holds, as the server wrote it: each run of\n" +
 		"pages and its boxes in millimetres, the PDF's version, title, author,\n" +
-		"subject, keywords, language and date, its PDF/A and PDF/UA claims and\n" +
-		"structure, outline, links, form fields, files inside it, colour spaces\n" +
-		"and output intent, each font and whether it is embedded, and each image\n" +
-		"with its size as drawn, its resolution, its smallest text, and for a QR\n" +
-		"code or a barcode what a reader decodes from it. It is a validation:\n" +
-		"the PDF is the one a render with the same options makes, byte for\n" +
-		"byte, and none of the day's documents is spent.\n" +
+		"subject, keywords, language and date, whether a password opens it, its\n" +
+		"PDF/A and PDF/UA claims and structure, outline, links, form fields,\n" +
+		"files inside it, colour spaces and output intent, each font and whether\n" +
+		"it is embedded, and each image with its size as drawn, its resolution,\n" +
+		"its smallest text, and for a QR code or a barcode what a reader decodes\n" +
+		"from it. It is a validation: the PDF is the one a render with the same\n" +
+		"options makes, byte for byte, and none of the day's documents is spent.\n" +
 		"\n" +
 		inputHelp + "\n" +
 		"\n" +
@@ -62,6 +62,9 @@ func bindInspect(fs *flag.FlagSet) Run {
 		input, bad := oneInput(inv, "the template to inspect")
 		if bad != nil {
 			return *bad
+		}
+		if rep := in.readPassword(inv, ""); rep != nil {
+			return *rep
 		}
 		c, rep := net.client(inv)
 		if rep != nil {
@@ -124,6 +127,7 @@ func reportText(r *api.Report) string {
 		{"keywords", orNone(r.Keywords)},
 		{"lang", orNone(r.Lang)},
 		{"created", orNone(r.Created)},
+		{"password", encryption(r.Encryption)},
 		{"pdfa", claim(r.PDFA, r.OutputIntent)},
 		{"pdfua", orNone(r.PDFUA)},
 		{"tagged", tagged(r)},
@@ -227,6 +231,15 @@ func orNone(s *string) string {
 		return "none"
 	}
 	return *s
+}
+
+// encryption is what opens the PDF: "none" for anyone, or the password
+// and how the file is encrypted with it, as "yes, AES-256, revision 6".
+func encryption(e *api.Encryption) string {
+	if e == nil {
+		return "none"
+	}
+	return fmt.Sprintf("yes, %s, revision %d", e.Cipher, e.Revision)
 }
 
 // claim is the PDF/A claim, with the output intent a PDF/A is written

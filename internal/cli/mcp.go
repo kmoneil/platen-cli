@@ -132,6 +132,7 @@ const (
 	"pdfa": {"type": "string", "enum": ["2b", "3b"], "description": "2b to write the PDF as PDF/A-2b, for a file to be archived: its metadata as XMP, an sRGB colour profile and an identifier from its bytes; 3b for PDF/A-3b, the same, which may carry files. Not with png."},
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to write a tagged PDF that claims PDF/UA-1, for a screen reader: headings, paragraphs, lists, tables and links as a structure in the HTML's order. The document needs a title element, and should have lang on html and alt on images. With pdfa the file is both. Not with png."},
 	"forms": {"type": "boolean", "description": "true to make each form control a field a PDF reader fills in and saves: an input or a textarea a text field, a checkbox a box, the radio buttons of one name one field, a select a list; each named by its name and holding its value. Not with png."},
+	"password": {"type": "string", "description": "What opens the PDF: printable ASCII, a space to ~, up to 127 bytes. The file is encrypted with AES-256 and a reader asks for it; once open, anything may be done with the file. Kept nowhere. Not with pdfa, einvoice or png."},
 	"einvoice": {"type": "object", "description": "To make an e-invoice (Factur-X, ZUGFeRD): the invoice's XML as UN/CEFACT CII, in xml or read from path, a file on this machine, and profile, the Factur-X profile its guideline names (EN 16931, BASIC and the rest; a wrong one is refused with the list). The PDF is PDF/A-3b with the XML inside as factur-x.xml. The XML is checked for being well-formed, not for what it says. Not with png, nor pdfa 2b.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"page": {"type": "integer", "description": "For a .png, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "For a .png, its pixels to a CSS pixel: 1, which is 96 dpi, without it; 0.25 is a thumbnail."}`
@@ -139,11 +140,12 @@ const (
 	validateArgs = `"pdfa": {"type": "string", "enum": ["2b", "3b"], "description": "2b or 3b to check the PDF as render_document writes it with pdfa, a PDF/A-2b or PDF/A-3b: its size and sha256 are that file's. Not with draft."},
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to check the PDF as render_document writes it with pdfua, tagged as PDF/UA-1: a document with no title element is refused, as it would be there. Not with draft."},
 	"forms": {"type": "boolean", "description": "true to check the PDF as render_document writes it with forms, its form controls fields to fill in: its size and sha256 are that file's. Not with draft."},
+	"password": {"type": "string", "description": "What opens the PDF, to check the file render_document writes with password, encrypted with AES-256: its size and sha256 are that file's, and a password render_document would refuse is refused here. Not with draft, pdfa or einvoice."},
 	"einvoice": {"type": "object", "description": "To check the e-invoice render_document makes with einvoice: the XML in xml or read from path, and its profile. Its size and sha256 are that file's. Not with draft.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."},
-	"report": {"type": "boolean", "description": "true to say, after the verdict, what the PDF holds, as the server wrote it: each page's boxes in mm, title, author, language, date, PDF/A and PDF/UA claims, tags, outline, links, colour spaces, each font and whether it is embedded, form fields, files inside it, and each image with its size, resolution and smallest text, and what a QR code or barcode holds as a reader decodes it. Ask this, rather than take a PDF apart, to check it against rules."},
+	"report": {"type": "boolean", "description": "true to say, after the verdict, what the PDF holds, as the server wrote it: each page's boxes in mm, title, author, language, date, whether a password opens it, PDF/A and PDF/UA claims, tags, outline, links, colour spaces, each font and whether it is embedded, form fields, files inside it, and each image with its size, resolution and smallest text, and what a QR code or barcode holds as a reader decodes it. Ask this, rather than take a PDF apart, to check it against rules."},
 	"text": {"type": "boolean", "description": "true to add each page's text as it is drawn, running headers and page numbers with it, to compare with the source; it gives the report too."}`
 
 	referenceArgs = `"name": {"type": "string", "description": "An example's name, such as invoice, receipt or page-numbers. Leave it out for the list."},
@@ -253,7 +255,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	const tool = "validate_document"
 	a := readArgs(tool, raw, validateSchema)
 	body, input, rep := t.body(tool, a)
-	draft, page, scale, pdfa := a.draft(), a.whole("page"), a.number("scale"), a.text("pdfa")
+	draft, page, scale, pdfa, password := a.draft(), a.whole("page"), a.number("scale"), a.text("pdfa"), a.text("password")
 	withText := a.flag("text")
 	withReport := a.flag("report")
 	inspect := (withText != nil && *withText) || (withReport != nil && *withReport)
@@ -279,7 +281,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	if scale != nil {
 		body.Set("scale", []byte(strconv.FormatFloat(*scale, 'g', -1, 64)))
 	}
-	a.setStandards(body, pdfa, a.text("pdfua"))
+	a.setStandards(body, pdfa, a.text("pdfua"), password)
 	if withText != nil && *withText {
 		body.Set("text", []byte("true"))
 	}
@@ -361,7 +363,7 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 	const tool = "render_document"
 	a := readArgs(tool, raw, renderSchema)
 	body, input, rep := t.body(tool, a)
-	output, page, scale, pdfa := a.text("output"), a.whole("page"), a.number("scale"), a.text("pdfa")
+	output, page, scale, pdfa, password := a.text("output"), a.whole("page"), a.number("scale"), a.text("pdfa"), a.text("password")
 	switch {
 	case a.bad != "":
 		return mcp.Failed(a.bad)
@@ -388,7 +390,7 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 		return mcp.Failed(fmt.Sprintf("%s: the document would be written over its own input, %s: name another output", tool, *output))
 	}
 	(&pageOptions{page: optPage{v: page}, scale: optFloat{v: scale}}).apply(body, dest.format)
-	a.setStandards(body, pdfa, a.text("pdfua"))
+	a.setStandards(body, pdfa, a.text("pdfua"), password)
 	out := render(ctx, t.inv, t.c, input, body, dest)
 	if out.Error != nil {
 		return t.failed(tool, out)
@@ -401,10 +403,11 @@ func (t *toolbox) render(ctx context.Context, raw json.RawMessage) mcp.Result {
 	return mcp.Result{Content: []mcp.Content{mcp.Text(t.written(out, kind, besides) + said(out))}}
 }
 
-// setStandards puts the call's pdfa, pdfua and forms in body, as they
-// were written, when it gave them: the server says which levels and
-// parts it writes, and refuses a forms that is not true or false.
-func (a *toolArgs) setStandards(body *request.Body, pdfa, pdfua *string) {
+// setStandards puts the call's pdfa, pdfua, forms and password in body,
+// as they were written, when it gave them: the server says which levels,
+// parts and passwords it takes, and refuses a forms that is not true or
+// false.
+func (a *toolArgs) setStandards(body *request.Body, pdfa, pdfua, password *string) {
 	if pdfa != nil {
 		body.Set("pdfa", a.fields["pdfa"])
 	}
@@ -414,14 +417,18 @@ func (a *toolArgs) setStandards(body *request.Body, pdfa, pdfua *string) {
 	if raw, ok := a.fields["forms"]; ok {
 		body.Set("forms", raw)
 	}
+	if password != nil {
+		body.Set("password", a.fields["password"])
+	}
 }
 
 // pdfKind is what a PDF made from body is called in an answer, as the
 // site's own render_document names it: kind, before its pages, is the
 // PDF/A level the request asks for ("a PDF/A-2b", "a PDF" when none),
 // after an e-invoice's profile, whose file is PDF/A-3b by itself; what
-// it is besides, after them, is ", tagged as PDF/UA-1" and ", with fields
-// to fill in" (platen t199), "" for neither.
+// it is besides, after them, is ", tagged as PDF/UA-1", ", with fields
+// to fill in" (platen t199) and ", locked with the password given"
+// (platen t229), "" for none of them.
 func pdfKind(body *request.Body) (kind, besides string) {
 	field := func(name string) string {
 		var v string
@@ -452,6 +459,9 @@ func pdfKind(body *request.Body) (kind, besides string) {
 	}
 	if raw, ok := body.Field("forms"); ok && string(raw) == "true" {
 		besides += ", with fields to fill in"
+	}
+	if _, ok := body.Field("password"); ok {
+		besides += ", locked with the password given"
 	}
 	return kind, besides
 }

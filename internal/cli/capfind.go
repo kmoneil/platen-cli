@@ -53,6 +53,15 @@ var otherWords = map[string][]string{
 	"acroform":    {"forms"},
 	"form field":  {"forms"},
 	"form fields": {"forms"},
+	// A password is the request's field password, and how the file is
+	// encrypted the report's encryption (t152).
+	"encrypt":            {"password", "encryption"},
+	"encrypted":          {"password", "encryption"},
+	"protect":            {"password"},
+	"protected":          {"password"},
+	"password-protected": {"password"},
+	"lock":               {"password"},
+	"locked":             {"password"},
 }
 
 // findText is what `platen capabilities --find WORD` prints: a line for

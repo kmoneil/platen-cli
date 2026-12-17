@@ -96,6 +96,9 @@ func bindValidate(fs *flag.FlagSet) Run {
 		if why := findRefused(inv, *find, several); why != "" {
 			return inv.usagef("%s", why)
 		}
+		if rep := in.readPassword(inv, *rows); rep != nil {
+			return *rep
+		}
 		if several {
 			return validateSeveral(ctx, inv, in, page, net, *draft, s)
 		}

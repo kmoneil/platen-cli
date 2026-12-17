@@ -21,6 +21,7 @@ const inspected = "PDF 1.5, 1 page\n" +
 	"  keywords  none\n" +
 	"  lang      en\n" +
 	"  created   2026-12-03T09:00:00Z\n" +
+	"  password  none\n" +
 	"  pdfa      2b, output intent sRGB IEC61966-2.1\n" +
 	"  pdfua     1\n" +
 	"  tagged    yes, 5 structure elements\n" +

@@ -425,6 +425,10 @@ func (b *builder) config(data []byte, shown string) (cfg dirConfig, err error) {
 			}
 			b.body.Test = raw
 			continue
+		case "password":
+			// Not kept beside the template, which is shared and committed
+			// (t152): it is the call's, and never said back.
+			return cfg, bad("`password` is not kept in platen.json, which goes wherever the template goes: give it with --password-file FILE, or --password-env NAME")
 		default:
 			return cfg, bad(fmt.Sprintf("`%s` is not a key of platen.json%s; its keys are locale, time_zone, document, strict, pdfa, pdfua, forms, files, shared and test",
 				key, near.DidYouMean(near.Nearest(key, configKeys))))

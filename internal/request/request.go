@@ -101,6 +101,10 @@ type Options struct {
 	// reader fills in (true), sent as given: false is the server's own
 	// way, and is sent too, to go over a platen.json that says true.
 	Forms *bool
+	// Password is what opens the PDF (platen t229), as Password reads it
+	// from --password-file or --password-env, over any the input gives.
+	// It is sent as it is: the server says which it takes.
+	Password *string
 	// EInvoice is --einvoice FILE: an invoice's XML as software reads it
 	// (UN/CEFACT CII), sent whole as the request's einvoice, a hybrid
 	// e-invoice (Factur-X, ZUGFeRD), with Profile as its Factur-X profile.
@@ -189,7 +193,7 @@ type Body struct {
 // order is the body's fields as they are written: the order the server
 // lists them in. A field of a whole request that is not one of these is
 // written after them, in name order, for the server to refuse by name.
-var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "pdfua", "forms", "text", "einvoice", "page", "scale"}
+var order = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "format", "pdfa", "pdfua", "forms", "password", "text", "einvoice", "page", "scale"}
 
 // JSON is the body as it is sent: one line, its fields in a fixed order.
 func (b *Body) JSON() []byte {
@@ -595,6 +599,9 @@ func (b *builder) flags(opt Options) error {
 	}
 	if opt.Forms != nil {
 		b.body.fields["forms"] = json.RawMessage(fmt.Sprint(*opt.Forms))
+	}
+	if opt.Password != nil {
+		b.body.SetString("password", *opt.Password)
 	}
 	if opt.EInvoice != "" {
 		if err := b.einvoice(opt.EInvoice, opt.Profile); err != nil {

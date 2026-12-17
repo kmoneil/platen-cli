@@ -120,6 +120,17 @@ registration, is `--forms`, or `"forms": true` in `platen.json`: each
 field of the PDF, named by its `name` and holding its `value`.
 `platen examples form` is one.
 
+A payslip or a statement that only its reader should open has a
+password: `platen render payslip --password-file pw.txt` locks the PDF
+with the line in `pw.txt` (`-` reads it from stdin), and
+`--password-env NAME` with the one the environment variable `NAME`
+holds, which is how a CI job's secret comes. The file is encrypted with
+AES-256, and a reader asks for the password before it shows a page. No
+option takes the password itself, which a shell would keep in its
+history, and `platen.json` does not hold one, since it goes wherever the
+template goes. Not with `--pdfa` or `--einvoice` (PDF/A forbids
+encryption), nor a PNG or a draft. In a merge it opens the whole file.
+
 A page made for the screen prints with print rules laid over it, and no
 edit to it: `platen render page.html --css-last print.css`. That sheet
 goes after the page's own styles, so it wins where they tie; `--css` goes

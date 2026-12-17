@@ -92,7 +92,7 @@ func TestUnpackWritesEachPartAsAFile(t *testing.T) {
   "data": {"a": 1.50, "id": 9007199254740993123, "s": "\u00e9"},
   "locale": "de-CH", "time_zone": "Europe/Zurich", "strict": true,
   "document": {"created_at": "2026-12-03T09:00:00Z"},
-  "pdfa": "2b", "pdfua": "1", "forms": true,
+  "pdfa": "2b", "pdfua": "1", "forms": true, "password": "open sesame",
   "files": [
     {"name": "logo.png", "data": "TA==", "content_type": "image/png"},
     {"name": "fonts/brand.woff2", "data": "d09GMg=="}
@@ -101,7 +101,7 @@ func TestUnpackWritesEachPartAsAFile(t *testing.T) {
 	dir := files(t, map[string]string{"quote.json": req})
 	w := offline(dir)
 	r := w.run(table, "unpack", "quote.json")
-	wantErr := "platen unpack: left out format, page, scale, tempalte_id, the content_type of logo.png: a template directory has no place for them\n"
+	wantErr := "platen unpack: left out format, password, page, scale, tempalte_id, the content_type of logo.png: a template directory has no place for them\n"
 	if r.code != exitOK || r.stdout != "quote\n" || r.stderr != wantErr {
 		t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
@@ -120,6 +120,12 @@ func TestUnpackWritesEachPartAsAFile(t *testing.T) {
 	}
 	if got := listing(t, filepath.Join(dir, "quote")); got != "data.json fonts/brand.woff2 logo.png platen.json style.css template.html" {
 		t.Errorf("written: %s", got)
+	}
+	// The password is the call's, and is in no file written (t152).
+	for _, name := range strings.Fields(listing(t, filepath.Join(dir, "quote"))) {
+		if got, _ := os.ReadFile(filepath.Join(dir, "quote", filepath.FromSlash(name))); strings.Contains(string(got), "sesame") {
+			t.Errorf("%s holds the password: %s", name, got)
+		}
 	}
 	// What pack makes of it is the request without what was left out.
 	r = w.run(table, "pack", "quote", "--compact")

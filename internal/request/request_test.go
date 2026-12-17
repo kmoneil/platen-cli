@@ -308,6 +308,8 @@ func TestPlatenJSONTakesOnlyWhatItKnows(t *testing.T) {
 		{`{"strict": "yes"}`, report.CodeMalformedInput, "t/platen.json: `strict` is true or false"},
 		{`{"forms": 1}`, report.CodeMalformedInput, "t/platen.json: `forms` is true or false"},
 		{`{"pdfa": 2}`, report.CodeMalformedInput, "t/platen.json: `pdfa` is a string"},
+		// Not kept beside the template, which is shared and committed (t152).
+		{`{"password": "open sesame"}`, report.CodeMalformedInput, "t/platen.json: `password` is not kept in platen.json, which goes wherever the template goes: give it with --password-file FILE, or --password-env NAME"},
 		{`{"files": "logo.png"}`, report.CodeMalformedInput, "t/platen.json: `files` is a list of names, each a file, a directory or a pattern such as fonts/*.woff2"},
 		{`{"files": null}`, report.CodeMalformedInput, "t/platen.json: `files` is a list of names, each a file, a directory or a pattern such as fonts/*.woff2"},
 		{`{"files": ["nope.png"]}`, report.CodeMalformedInput, "t/platen.json: `files` lists \"nope.png\", which is no file in t"},

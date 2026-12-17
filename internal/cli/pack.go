@@ -45,6 +45,9 @@ var packCommand = Command{
 			if bad != nil {
 				return *bad
 			}
+			if rep := in.readPassword(inv, ""); rep != nil {
+				return *rep
+			}
 			body, rep := in.body(inv, input)
 			if rep != nil {
 				return *rep
@@ -77,10 +80,10 @@ var unpackCommand = Command{
 		"refused unless --force, which says each file it replaced. stdout is the\n" +
 		"directory written, one line.\n" +
 		"\n" +
-		"format, page and scale are how a document is asked for and not part of\n" +
-		"a template: they are left out, and stderr says so. A file's name that\n" +
-		"would leave the directory, or that the disk refuses, writes nothing at\n" +
-		"all. `platen pack` of the directory is the request again.",
+		"format, password, page and scale are how a document is asked for and\n" +
+		"not part of a template: they are left out, and stderr says so. A file's\n" +
+		"name that would leave the directory, or that the disk refuses, writes\n" +
+		"nothing at all. `platen pack` of the directory is the request again.",
 	Bind: func(fs *flag.FlagSet) Run {
 		dir := fs.String("d", "", "write the files into `dir`")
 		force := fs.Bool("force", false, "write into a directory that is not empty, replacing files of the same names")

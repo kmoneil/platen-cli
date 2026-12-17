@@ -474,7 +474,7 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 		{"validate_document", `{"html":"<p>","data":[1]}`, "validate_document: data is an object, and was given a list"},
 		{"validate_document", `{"html":"<p>","data":"{not json"}`, "validate_document: data is an object, and was given a string"},
 		{"validate_document", `{"html":"<p>","strict":"yes"}`, "validate_document: strict is true or false, and was given a string"},
-		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, einvoice, files, forms, html, locale, page, path, pdfa, pdfua, report, scale, strict, text, time_zone"},
+		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, einvoice, files, forms, html, locale, page, password, path, pdfa, pdfua, report, scale, strict, text, time_zone"},
 		{"validate_document", `{"html":"<p>","dat":{}}`, "validate_document has no argument called `dat`; did you mean `data`?"},
 		{"validate_document", `{"html":"<p>","output":"a.pdf"}`, "validate_document has no argument called `output`"},
 		{"validate_document", `{"html":"<p>","page":2}`, "validate_document: page and scale are a draft's"},
@@ -704,7 +704,7 @@ func TestA2026ClientCallsWithNoHandshake(t *testing.T) {
 var toolArgFlags = map[string]string{
 	"html": "", "path": "", "document": "created-at", "report": "", "text": "",
 	"css": "css", "data": "data", "locale": "locale", "time_zone": "time-zone", "files": "file", "strict": "strict",
-	"pdfa": "pdfa", "pdfua": "pdfua", "forms": "forms", "einvoice": "einvoice", "output": "o", "page": "page", "scale": "scale", "draft": "draft",
+	"pdfa": "pdfa", "pdfua": "pdfua", "forms": "forms", "password": "password-file", "einvoice": "einvoice", "output": "o", "page": "page", "scale": "scale", "draft": "draft",
 }
 
 // notToolArgs is the options of render and validate no tool has an
@@ -729,6 +729,9 @@ var notToolArgs = map[string]string{
 	"repeat":  "an agent gives the data as it wants it, in `data`",
 	"theme":   "a Markdown file given as path names its theme in its front matter",
 	"profile": "einvoice holds it, as its profile",
+	// The password comes in the call; a variable of the server's
+	// environment would lock every document of the session.
+	"password-env": "password holds it, in the call",
 }
 
 // The tools' arguments and the options of render and validate are held

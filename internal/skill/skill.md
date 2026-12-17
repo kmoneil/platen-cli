@@ -277,6 +277,9 @@ The options that go over any input and replace that part of it:
   more, so what it says is yours to make right; `--profile` is the one
   its guideline names (`platen capabilities einvoice` lists them). One
   invoice: not with several inputs, `--data DIR`, merge or a PNG.
+- `--password-file FILE` (`-` for stdin) or `--password-env NAME`: a
+  PDF only that password opens, AES-256; `platen.json` holds none. Not
+  with `--pdfa`, `--einvoice`, a PNG or a draft.
 
 The PDF's properties come from the document: its title from `<title>`,
 its author from `<meta name="author">`, its subject and keywords from
@@ -284,16 +287,13 @@ its author from `<meta name="author">`, its subject and keywords from
 language, which a screen reader goes by, from `<html lang>`
 (`--locale` does not set it).
 
-Its outline, the bookmarks beside the pages, is its headings, each
-under the nearest higher one: write headings for one. CSS changes it:
-`bookmark-level: none` leaves an element out, `bookmark-level: 2` puts
-any in, `bookmark-label: "Notes"` gives an entry its words, and
-`bookmark-state: closed` folds the entries under one.
+Its outline, the bookmarks beside the pages, is its headings: write
+headings for one (`platen skill print` has the CSS that changes it).
 
 What a PDF lacks yet, `platen capabilities lacks` lists, a line each;
 a line goes when the server makes it. Read it before promising a file
-someone else's rules are for (a printer's CMYK, a signed or locked
-PDF): no option or CSS adds what it lists.
+someone else's rules are for (a printer's CMYK, a signed PDF): no
+option or CSS adds what it lists.
 
 Several inputs make a document each, named after its input, in the
 working directory or in `-d DIR`: `platen render invoices/*/ -d out`.
@@ -441,7 +441,8 @@ a QR code or barcode says), ask platen; do not take the file apart.
 `platen inspect INPUT` takes what validate takes and prints the report
 of the PDF a render with the same options makes, byte for byte, for
 none of the day: each run of pages and its boxes in mm, title, author,
-subject, keywords, `lang`, date, `pdfa` and its output intent, `pdfua`,
+subject, keywords, `lang`, date, whether a password opens it, `pdfa`
+and its output intent, `pdfua`,
 how many structure elements, outline entries and links, colour spaces,
 each font and whether it is embedded, each form field, each file inside
 it, and each image with its size drawn, pixels, dpi, smallest text and
@@ -787,6 +788,11 @@ not cover it. Each item has an example:
 - One page turned (`named-page`): `@page wide { size: A4 landscape }`
   and `.wide { page: wide }` give some content a sheet of its own, on
   its side, between upright ones.
+- The outline, the bookmarks beside the pages: the headings, each under
+  the nearest higher one. `bookmark-level: none` leaves an element out,
+  `bookmark-level: 2` puts any in, `bookmark-label: "Notes"` gives an
+  entry its words, and `bookmark-state: closed` folds the entries under
+  one.
 - A form made with `--forms`: a checkbox or radio that is itself a flex or grid
   item may not be drawn, so wrap it in a `<span>`. Its fields are in the
   order they are painted.

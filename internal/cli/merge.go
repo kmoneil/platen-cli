@@ -70,6 +70,9 @@ func bindMerge(fs *flag.FlagSet) Run {
 		if why := mergeOutput(inv, *out); why != "" {
 			return inv.usagef("%s", why)
 		}
+		if rep := in.readPassword(inv, *rows); rep != nil {
+			return *rep
+		}
 		if *rows != "" {
 			return mergeRows(ctx, inv, in, net, *rows, *out)
 		}

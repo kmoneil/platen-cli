@@ -186,6 +186,9 @@ record validate_text /v1/validate '{"html":"<pre>\n{{ 1234.5 | money: \"EUR\" }}
 # language, PDF/A and PDF/UA, a form field, a QR code and what it holds,
 # and each page's text.
 record validate_report /v1/validate "{\"html\":\"<!doctype html><html lang=\\\"en\\\"><title>Ticket T-1</title><h1>Ticket T-1</h1>{{ \\\"https://example.com/t/T-1\\\" | qr: size: 20 }}<p><label>Seat <input name=\\\"seat\\\" value=\\\"D14\\\"></label></p>\",\"data\":{},\"pdfa\":\"2b\",\"pdfua\":\"1\",\"forms\":true,\"text\":true,$at}"
+# A PDF a password opens (platen t229): the report's encryption, and its
+# size and sha256 the encrypted file's.
+record validate_password /v1/validate "{\"html\":\"<!doctype html><html lang=\\\"en\\\"><title>Payslip</title><p>Net pay 4,210.00</p>\",\"password\":\"open sesame\",$at}"
 # One page, and the ninth asked for.
 record validate_no_page  /v1/validate '{"html":"<p>x</p>","format":"png","page":9}'
 

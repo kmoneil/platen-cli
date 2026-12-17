@@ -334,19 +334,24 @@ func (u *unpacker) config(listed bool, files []Part) error {
 	return nil
 }
 
+// asks is the fields of a request that say how its document is asked
+// for and are no part of the template, in the body's order: a password
+// too, which is the call's and is never written to a file (t152).
+var asks = []string{"format", "password", "page", "scale"}
+
 // leftOut names the fields a template directory has no place for, in the
 // body's order, before what the files left out.
 func (u *unpacker) leftOut() {
 	kept := map[string]bool{"html": true, "css": true, "data": true, "locale": true, "time_zone": true, "files": true, "strict": true, "document": true,
 		"pdfa": true, "pdfua": true, "forms": true}
 	var asked, unknown []string
-	for _, key := range []string{"format", "page", "scale"} {
+	for _, key := range asks {
 		if _, ok := u.fields[key]; ok {
 			asked = append(asked, key)
 		}
 	}
 	for key := range u.fields {
-		if !kept[key] && key != "format" && key != "page" && key != "scale" {
+		if !kept[key] && !slices.Contains(asks, key) {
 			unknown = append(unknown, key)
 		}
 	}

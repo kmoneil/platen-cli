@@ -93,6 +93,9 @@ func bindRender(fs *flag.FlagSet) Run {
 		if why := findRefused(inv, *find, several); why != "" {
 			return inv.usagef("%s", why)
 		}
+		if rep := in.readPassword(inv, ""); rep != nil {
+			return *rep
+		}
 		if several {
 			return renderSeveral(ctx, inv, in, page, net, *out, s)
 		}
