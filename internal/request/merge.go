@@ -11,7 +11,7 @@ import (
 
 // shared is the fields a merge takes beside `documents`, each every
 // document's unless the document gives its own (platen t202), in the
-// order they are written. Not format, page, scale, draft or einvoice: the
+// order they are written. Not format, page, scale, draft, clip or einvoice: the
 // server refuses those in a merge.
 var shared = []string{"html", "css", "data", "locale", "time_zone", "files", "strict", "document", "pdfa", "pdfua", "forms", "password"}
 

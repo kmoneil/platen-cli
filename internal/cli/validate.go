@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -41,6 +44,16 @@ var validateCommand = Command{
 		"scale is --scale or the most at which the sheet fits the plan's pixels.\n" +
 		"\n" +
 		"    platen validate report --draft sheet.png --page all\n" +
+		"\n" +
+		"--clip X,Y,W,H draws part of the page larger: W by H millimetres, X\n" +
+		"across and Y down from the paper's top left corner (its edge, not its\n" +
+		"margin), at --scale or the most up to 4 (384 dpi) at which it has no\n" +
+		"more pixels than the whole page at 1. It is for 7 pt type, a hairline\n" +
+		"or a rule a pixel off, which a draft of the page blurs. Find the part on\n" +
+		"a draft of the page at scale 1 first, where 3.78 pixels are a\n" +
+		"millimetre. DRAFT is written across the clip too.\n" +
+		"\n" +
+		"    platen validate invoice --draft close.png --page 2 --clip 20,40,80,60\n" +
 		"\n" +
 		"It takes what `platen render` takes, --png, --page and --scale too, so a\n" +
 		"page that is not there or a picture too large is known before a document\n" +
@@ -82,6 +95,8 @@ func bindValidate(fs *flag.FlagSet) Run {
 	find := bindFind(fs)
 	page := bindPage(fs, true)
 	draft := fs.String("draft", "", "write a page as a picture marked DRAFT to this .png `file`: a look at the layout that spends none of the day. --page and --scale choose the page and its size, and --page all is every page on one sheet")
+	var clip clipOption
+	fs.Var(&clip, "clip", "with --draft, part of the page drawn larger, up to scale 4: `x,y,w,h` in millimetres from the paper's top left corner")
 	rows := fs.String("rows", "", "check the one INPUT once for each row of `file`, as `platen merge --rows` draws it: a JSON array of objects, or a sheet (.csv, .tsv) whose header names the keys; - for stdin")
 	var s several
 	fs.IntVar(&s.jobs, "jobs", 1, "with several inputs, how many to ask for at once, up to 4 (`n`)")
@@ -99,37 +114,128 @@ func bindValidate(fs *flag.FlagSet) Run {
 		if rep := in.readPassword(inv, *rows); rep != nil {
 			return *rep
 		}
+		if why := clip.refused(*draft, page); why != "" {
+			return inv.usagef("%s", why)
+		}
 		if several {
 			return validateSeveral(ctx, inv, in, page, net, *draft, s)
 		}
-		input, bad := oneInput(inv, "the template to check")
-		if bad != nil {
-			return *bad
-		}
-		c, rep := net.client(inv)
-		if rep != nil {
-			return *rep
-		}
-		body, rep := in.body(inv, input)
-		if rep != nil {
-			return *rep
-		}
-		if body, rep = in.found(ctx, inv, c, input, body, *find); rep != nil {
-			return *rep
-		}
-		format, bad := checkedFormat(inv, page, body, *draft)
-		if bad != nil {
-			return *bad
-		}
-		page.apply(body, format)
-		if *draft == "" {
-			return validate(ctx, inv, c, input, body)
-		}
-		if why := draftPath(inv, input, *draft); why != "" {
-			return inv.usagef("%s", why)
-		}
-		return validateDraft(ctx, inv, c, input, body, *draft, page)
+		return validateOne(ctx, inv, oneCheck{in: in, net: net, page: page, find: *find, draft: *draft, clip: clip.v})
 	}
+}
+
+// oneCheck is what validate of one document was asked for with.
+type oneCheck struct {
+	in    *inputOptions
+	net   *netOptions
+	page  *pageOptions
+	find  bool
+	draft string
+	// clip is --clip's, nil without it.
+	clip *api.Clip
+}
+
+// validateOne is validate of one document: its verdict, and its draft
+// when one was asked for.
+func validateOne(ctx context.Context, inv *Invocation, o oneCheck) report.Report {
+	input, bad := oneInput(inv, "the template to check")
+	if bad != nil {
+		return *bad
+	}
+	c, rep := o.net.client(inv)
+	if rep != nil {
+		return *rep
+	}
+	body, rep := o.in.body(inv, input)
+	if rep != nil {
+		return *rep
+	}
+	if body, rep = o.in.found(ctx, inv, c, input, body, o.find); rep != nil {
+		return *rep
+	}
+	format, bad := checkedFormat(inv, o.page, body, o.draft)
+	if bad != nil {
+		return *bad
+	}
+	o.page.apply(body, format)
+	if o.draft == "" {
+		return validate(ctx, inv, c, input, body)
+	}
+	if why := draftPath(inv, input, o.draft); why != "" {
+		return inv.usagef("%s", why)
+	}
+	if o.clip != nil {
+		raw, _ := json.Marshal(o.clip)
+		body.Set("clip", raw)
+	}
+	return validateDraft(ctx, inv, c, input, body, o.draft, o.page)
+}
+
+// clipOption is --clip, part of a page for a draft to draw larger, nil
+// until it is given: x,y,w,h in millimetres from the page's top left
+// corner, as the server's `clip` (platen t264).
+type clipOption struct{ v *api.Clip }
+
+func (o *clipOption) String() string {
+	if o == nil || o.v == nil {
+		return ""
+	}
+	return strings.Join([]string{mm(o.v.X), mm(o.v.Y), mm(o.v.Width), mm(o.v.Height)}, ",")
+}
+
+// Set reads x,y,w,h: four numbers, the corner from 0 and the sides more
+// than 0. How far is too far is the server's to say (each at most 10000,
+// past any page), and a clip off the page is no refusal but no draft.
+func (o *clipOption) Set(s string) error {
+	const shape = "want x,y,w,h: four numbers of millimetres from the page's top left corner, as 20,40,80,60"
+	parts := strings.Split(s, ",")
+	if len(parts) != 4 {
+		return errors.New(shape)
+	}
+	var n [4]float64
+	for i, p := range parts {
+		f, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return errors.New(shape)
+		}
+		n[i] = f
+	}
+	switch {
+	case n[0] < 0 || n[1] < 0:
+		return errors.New("x and y are from 0, the page's top left corner")
+	case n[2] <= 0 || n[3] <= 0:
+		return errors.New("w and h are more than 0")
+	}
+	o.v = &api.Clip{X: n[0], Y: n[1], Width: n[2], Height: n[3]}
+	return nil
+}
+
+// refused is what is wrong with --clip beside the other options, "" for
+// nothing: it is a draft's, and of one page.
+func (o *clipOption) refused(draft string, page *pageOptions) string {
+	switch {
+	case o.v == nil:
+		return ""
+	case draft == "":
+		return "--clip is part of a page for a draft to draw larger: add --draft FILE.png"
+	case page.page.all:
+		return "--clip is part of one page, and --page all draws every page on one sheet: give --page N, or no --page for the first"
+	}
+	return ""
+}
+
+// askedClip is the clip a request asks a draft of, nil for none: the
+// one --clip or a tool's clip put in it, or the request's own.
+func askedClip(body *request.Body) *api.Clip {
+	raw, ok := body.Field("clip")
+	if !ok {
+		return nil
+	}
+	var c api.Clip
+	if json.Unmarshal(raw, &c) != nil {
+		return nil
+	}
+	return &c
 }
 
 // validateDraft asks for the verdict and a draft of the page asked for,
@@ -161,7 +267,7 @@ func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input st
 	}
 	d := v.Draft
 	if d == nil || len(d.PNG) == 0 {
-		out.Notes = append(out.Notes, noDraft(v, page, all))
+		out.Notes = append(out.Notes, noDraft(v, page, all, askedClip(body)))
 		return out
 	}
 	if err := file.commit(d.PNG); err != nil {
@@ -172,9 +278,14 @@ func validateDraft(ctx context.Context, inv *Invocation, c *api.Client, input st
 		Path: path, Format: "png", Bytes: int64(len(d.PNG)), Pages: v.Pages, SHA256: hex.EncodeToString(sum[:]),
 		Page: &d.Page, Width: &d.Width, Height: &d.Height, Draft: true, Shown: d.Pages, Columns: d.Columns,
 	}}
-	if d.Pages > 1 {
+	switch {
+	case d.Clip != nil:
+		c := report.Clip(*d.Clip)
+		out.Outputs[0].Clip = &c
+		out.Text += fmt.Sprintf("%s, at scale %s: %s\n", clipDrafted(d, v.Pages), scaleText(d.Scale), path)
+	case d.Pages > 1:
 		out.Text += fmt.Sprintf("draft of pages %d to %d of %d, %d to a row: %s\n", d.Page, d.Page+d.Pages-1, v.Pages, d.Columns, path)
-	} else {
+	default:
 		out.Text += fmt.Sprintf("draft of page %d of %d: %s\n", d.Page, v.Pages, path)
 	}
 	if note := lowerScale(d, page.scale.v, all, "`platen render --png"+pageFlag(page)+" --scale %s`"); note != "" {
@@ -197,6 +308,12 @@ func lowerScale(d *api.Draft, asked *float64, all bool, render string) string {
 	if asked == nil || d.Scale <= 0 || d.Scale >= *asked {
 		return ""
 	}
+	if d.Clip != nil {
+		// A scale over a clip's most (4) is the server's most for any
+		// picture, and refused before anything is drawn.
+		return fmt.Sprintf("the draft is at scale %s, not %s: the most at which the clip has no more pixels than the whole page at 1, nor than the plan's; a smaller clip is drawn larger",
+			scaleText(d.Scale), strconv.FormatFloat(*asked, 'g', -1, 64))
+	}
 	what := "the draft"
 	if all {
 		what = "the sheet"
@@ -210,6 +327,20 @@ func lowerScale(d *api.Draft, asked *float64, all bool, render string) string {
 	}
 	return fmt.Sprintf("%s is at scale %s, not %s: a draft's most; %s draws more, as one of the day's documents",
 		what, got, want, fmt.Sprintf(render, want))
+}
+
+// clipDrafted says what part of which page a draft of a clip shows, as
+// the server's own /mcp says it.
+func clipDrafted(d *api.Draft, pages int) string {
+	c := d.Clip
+	return fmt.Sprintf("draft of %s by %s mm of page %d of %d, from %s mm across and %s mm down",
+		mm(c.Width), mm(c.Height), d.Page, pages, mm(c.X), mm(c.Y))
+}
+
+// scaleText is a scale the server chose to the hundredth: one it works
+// out for a clip has every digit of a float (3.473397760119045).
+func scaleText(s float64) string {
+	return strconv.FormatFloat(math.Round(s*100)/100, 'f', -1, 64)
 }
 
 // pageFlag is the --page of a draft of one page, as render takes it.
@@ -230,7 +361,9 @@ func pastPages(v *api.Verdict) bool {
 // valid one, or one past the plan's pages, whose draft goes no further
 // than the first page past them. Which page that is the verdict does not
 // say: when pages count in sheets it is not always the plan's and one.
-func noDraft(v *api.Verdict, page *pageOptions, all bool) string {
+// clip is the clip asked for, nil for none: one that misses the page is
+// drawn as nothing, and the document is valid all the same.
+func noDraft(v *api.Verdict, page *pageOptions, all bool, clip *api.Clip) string {
 	if all {
 		pages := "the document's " + count(v.Pages, "page")
 		if pastPages(v) {
@@ -245,7 +378,27 @@ func noDraft(v *api.Verdict, page *pageOptions, all bool) string {
 	if pastPages(v) && asked <= v.Pages {
 		return fmt.Sprintf("no draft was written: page %d was asked for, and a document past the plan's pages is drafted no further than the first page past them", asked)
 	}
+	if clip != nil && asked <= v.Pages {
+		return fmt.Sprintf("no draft was written: the clip, from %s mm across and %s mm down, misses page %d%s",
+			mm(clip.X), mm(clip.Y), asked, pageSize(v, asked))
+	}
 	return fmt.Sprintf("no draft was written: the document has %s, and page %d was asked for", count(v.Pages, "page"), asked)
+}
+
+// pageSize is ", which is W by H mm" of page n, from the verdict's
+// report, or its sheet for the first page; "" when neither says.
+func pageSize(v *api.Verdict, n int) string {
+	if v.Report != nil {
+		for _, run := range v.Report.Pages {
+			if run.First <= n && n <= run.Last {
+				return fmt.Sprintf(", which is %s by %s mm", mm(run.WidthMM), mm(run.HeightMM))
+			}
+		}
+	}
+	if v.Sheet != nil && n == 1 {
+		return fmt.Sprintf(", which is %s by %s mm", mm(v.Sheet.WidthMM), mm(v.Sheet.HeightMM))
+	}
+	return ""
 }
 
 // draftPath is what is wrong with where a draft is to be written, "" for

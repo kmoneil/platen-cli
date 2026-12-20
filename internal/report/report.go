@@ -171,9 +171,21 @@ type Output struct {
 	// sheet `--page all` asks for. Left out of what is not a draft.
 	Shown   int `json:"shown,omitempty"`
 	Columns int `json:"columns,omitempty"`
+	// Clip is the part of the page a draft of a clip shows, in
+	// millimetres from the page's top left corner. Left out of any
+	// other output.
+	Clip *Clip `json:"clip,omitempty"`
 	// Input is the input the file was made from, in a render of several;
 	// left out of a render of one.
 	Input string `json:"input,omitempty"`
+}
+
+// Clip is part of a page, in millimetres from its top left corner.
+type Clip struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
 }
 
 // Input is one input of a render of several, as it went.

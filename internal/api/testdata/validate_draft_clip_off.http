@@ -1,0 +1,8 @@
+HTTP 200
+cache-control: no-store
+content-type: application/json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
+x-request-id: recorded0request
+
+{"valid":true,"error":null,"warnings":[],"warnings_dropped":0,"pages":1,"sheet":{"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"default":true},"stand_ins":[],"fallbacks":[],"page_map":[{"page":1,"starts":"p","continues":null,"filled_percent":4,"blank":false}],"report":{"pages":[{"first":1,"last":1,"name":"letter","landscape":false,"width_mm":215.9,"height_mm":279.4,"media_box_mm":[0,0,215.9,279.4],"trim_box_mm":null,"bleed_box_mm":null}],"version":"1.4","encryption":null,"title":null,"author":null,"subject":null,"keywords":null,"lang":null,"created":"2026-12-03T09:00:00Z","pdfa":null,"pdfua":null,"tagged":false,"structure_elements":0,"outline_entries":0,"uri_links":0,"internal_links":0,"fields":[],"attachments":[],"fonts":[{"base_font":"XUTJSE+LiberationSerif","family":"Liberation Serif","weight":400,"style":"normal","synthetic_bold":false,"synthetic_oblique":false,"embedding":"truetype","subset":true,"used_for":"text"}],"color_spaces":["DeviceRGB"],"output_intent":null,"images":[],"images_dropped":0,"text":null,"text_dropped":0},"size":5061,"sha256":"9e9526b496ad71d49d597d63538e20e6cc8b69f4c99f46b31cc5d715cd14d0d0","render_ms":12,"renderer":"122334b+f7+l26+cldr49.0.0+tz2026f+zc2af6a87+ek99a28c7+lqf31b525+bk99b5ea4+mmb391cb9","draft":null}

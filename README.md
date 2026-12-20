@@ -139,7 +139,7 @@ before them, as a template's own style sheet does.
 | Command | What it does |
 |---|---|
 | `platen render` | a template directory, an HTML file or a request in; a PDF out, or one page as a PNG with `--png`; several inputs into `-d DIR` |
-| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, or with `--page all` at every page on one sheet; several inputs, `--data DIR` or `--rows FILE`, a verdict each |
+| `platen validate` | what a render would be, warnings and all, with nothing made and nothing counted; `--draft FILE.png` for a look at a page, with `--page all` at every page on one sheet, or with `--clip X,Y,W,H` at part of a page drawn larger; several inputs, `--data DIR` or `--rows FILE`, a verdict each |
 | `platen eval` | what a piece of template comes to, as text, with nothing drawn and nothing counted: `platen eval '{{ 1234.5 \| money: "EUR" }}' --locale de-CH` |
 | `platen inspect` | what the PDF an input makes holds, nothing counted: each page's boxes, title, author and language, the PDF/A and PDF/UA claims and tags, fonts and whether each is embedded, form fields, links, images at their resolution, and what each QR code or barcode holds; `--text` adds each page's text |
 | `platen merge` | several inputs as one PDF, in order, each keeping its own sheet and page count; `--data DIR` for one template over many data files, `--rows FILE` over the rows of a JSON array or a sheet |
@@ -326,8 +326,8 @@ or, for a client configured in JSON:
 
 - `validate_document` says what a render would be, each warning with its
   line and column, and makes nothing. With `draft` it returns a picture
-  of a page, or of every page, for the agent to look at. It spends none
-  of the day's documents.
+  of a page, or of every page, for the agent to look at, and with `clip`
+  part of a page drawn larger. It spends none of the day's documents.
 - `render_document` writes the PDF, or one page as a PNG, to the file
   `output` names, and answers with where it is, its pages, size and hash,
   and the warnings.
@@ -404,7 +404,7 @@ spent, and `page_map`, each page as it was laid out: what begins on it
 `filled_percent`; of more than one page, stderr has a line each. The
 output `--draft` wrote has `draft`, true, and `shown` and
 `columns`: how many pages the picture shows, and how many of them to a
-row. `render` and `validate` add `sheet`, the paper the document is on
+row; with `--clip`, `clip` is the part of the page drawn, in mm. `render` and `validate` add `sheet`, the paper the document is on
 (`name`, `landscape`, `width_mm`, `height_mm`, and `default` when the
 document set no size), `stand_ins` when a font it names is drawn by
 another (`named`, `family`), and `fallbacks` when some of its characters

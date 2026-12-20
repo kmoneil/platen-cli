@@ -377,6 +377,17 @@ is not valid (`too_many_pages`) and has its draft all the same, of the
 pages up to the first past the plan's, so under a plan of 5 `--page 6`
 of a Letter or A4 document shows what did not fit: fit a long document
 to its pages by looking, not by trying type sizes blind.
+`--clip X,Y,W,H` draws part of one page larger: W by H millimetres, X
+across and Y down from the paper's top left corner, at `--scale` or the
+most up to 4 (384 dpi) at which it has no more pixels than the whole
+page at 1. Read 7 pt type, a hairline or a rule a pixel off with it,
+rather than cropping a draft or spending a render. The corner is the
+paper's edge, not the margin, so the text starts some way in: find the
+part on a draft of the page at scale 1 first, where 3.78 pixels are a
+millimetre. A clip that misses the page draws nothing, and a note says
+how large the page is.
+
+    platen validate invoice --draft close.png --page 2 --clip 20,40,80,60
 
 stdout is one line:
 
@@ -950,7 +961,8 @@ the command worked or not. The exit status is the same as without it.
 - `platen` is the object's version, 1. `exit` is the exit status.
 - `outputs`: each file written. `page`, `width` and `height` are set
   for a PNG. `sha256` is the hash of the bytes. A draft adds `draft`,
-  `shown` (the pages it shows) and `columns`.
+  `shown` (the pages it shows) and `columns`, and a draft of a clip
+  `clip`, the part drawn (`x`, `y`, `width`, `height` in mm).
 - `warnings`: `file`, `line` and `column` say where; `line` is null
   for one with no place, and `subject` says what it is about. One in a
   partial has `included_at` too (`file`, `line`, `column`), where the

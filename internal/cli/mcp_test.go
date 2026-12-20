@@ -359,6 +359,44 @@ func TestValidateDocumentReturnsADraftToLookAt(t *testing.T) {
 	}
 }
 
+// With clip, the picture is that part of the page drawn larger (platen
+// t264), and its line says which part, as the server's own /mcp says
+// it. The clip goes to the server as it was given, and one that misses
+// the page is a note.
+func TestValidateDocumentDraftsAClip(t *testing.T) {
+	dir := files(t, invoiceTree)
+	srv := serveRecordings(t, "validate_draft_clip")
+	client := startMCP(t, srv.url, dir)
+	content, isError := client.call("validate_document", `{"path":"invoice","draft":"page","clip":{"x":10,"y":10,"width":40,"height":10}}`)
+	if isError || len(content) != 2 || content[0]["type"] != "image" || content[0]["mimeType"] != "image/png" {
+		t.Fatalf("%v %.300v", isError, content)
+	}
+	said, _ := content[1]["text"].(string)
+	if want := "valid, 1 page, letter (default)\ndraft of 40 by 10 mm of page 1 of 1, from 10 mm across and 10 mm down, at 4 pixels a CSS pixel, in the picture: 605 by 152 pixels\n" + left; said != want {
+		t.Errorf("said:\n%s\nwant:\n%s", said, want)
+	}
+	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":true,"clip":{"x":10,"y":10,"width":40,"height":10}}`; len(srv.sent) != 1 || !sameJSON(t, srv.sent[0].body, want) {
+		t.Errorf("sent %+v, want %s", srv.sent, want)
+	}
+
+	// Lowered from the scale asked, it says so in the same words as
+	// validate --clip.
+	rec := apitest.Load(t, "validate_draft_clip")
+	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":4,"width"`), []byte(`"scale":2.5,"width"`), 1)
+	client = startMCP(t, serveBody(t, rec), dir)
+	content, _ = client.call("validate_document", `{"path":"invoice","draft":"page","scale":4,"clip":{"x":10,"y":10,"width":40,"height":10}}`)
+	said, _ = content[len(content)-1]["text"].(string)
+	if !strings.Contains(said, ", at 2.5 pixels a CSS pixel, in the picture: 605 by 152 pixels\nnote: the draft is at scale 2.5, not 4: the most at which the clip has no more pixels than the whole page at 1, nor than the plan's; a smaller clip is drawn larger\n") {
+		t.Errorf("lowered:\n%s", said)
+	}
+
+	client = startMCP(t, serveRecordings(t, "validate_draft_clip_off").url, dir)
+	text, isError := client.text("validate_document", `{"path":"invoice","draft":"page","clip":{"x":300,"y":10,"width":20,"height":20}}`)
+	if isError || !strings.HasPrefix(text, "valid, 1 page, letter (default)\nnote: no draft was written: the clip, from 300 mm across and 10 mm down, misses page 1, which is 215.9 by 279.4 mm\n") {
+		t.Errorf("%v\n%s", isError, text)
+	}
+}
+
 // Past the plan's pages the verdict is not valid and has its draft all
 // the same (platen t177): the picture first, then the refusal's lines and
 // the draft's, as the server's own /mcp has them. A page further on has
@@ -474,10 +512,13 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 		{"validate_document", `{"html":"<p>","data":[1]}`, "validate_document: data is an object, and was given a list"},
 		{"validate_document", `{"html":"<p>","data":"{not json"}`, "validate_document: data is an object, and was given a string"},
 		{"validate_document", `{"html":"<p>","strict":"yes"}`, "validate_document: strict is true or false, and was given a string"},
-		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are css, data, document, draft, einvoice, files, forms, html, locale, page, password, path, pdfa, pdfua, report, scale, strict, text, time_zone"},
+		{"validate_document", `{"html":"<p>","colour":"red"}`, "validate_document has no argument called `colour`; its arguments are clip, css, data, document, draft, einvoice, files, forms, html, locale, page, password, path, pdfa, pdfua, report, scale, strict, text, time_zone"},
 		{"validate_document", `{"html":"<p>","dat":{}}`, "validate_document has no argument called `dat`; did you mean `data`?"},
 		{"validate_document", `{"html":"<p>","output":"a.pdf"}`, "validate_document has no argument called `output`"},
-		{"validate_document", `{"html":"<p>","page":2}`, "validate_document: page and scale are a draft's"},
+		{"validate_document", `{"html":"<p>","page":2}`, "validate_document: page, scale and clip are a draft's"},
+		{"validate_document", `{"html":"<p>","clip":{"x":0,"y":0,"width":10,"height":10}}`, "validate_document: page, scale and clip are a draft's: give draft, as page or all"},
+		{"validate_document", `{"html":"<p>","draft":"all","clip":{"x":0,"y":0,"width":10,"height":10}}`, "validate_document: a draft of all is every page on one sheet, and clip is part of one page: give draft page"},
+		{"validate_document", `{"html":"<p>","draft":"page","clip":[20,40,80,60]}`, "validate_document: clip is an object, and was given a list"},
 		{"validate_document", `{"html":"<p>","draft":"all","page":2}`, "validate_document: a draft of all is every page on one sheet, and page chooses one"},
 		{"validate_document", `{"html":"<p>","draft":"every"}`, "validate_document: draft is page, for one page, or all, for every page on one sheet"},
 		{"validate_document", `{"html":"<p>","draft":"page","page":1.5}`, "validate_document: page is a whole number, and was given a number"},
@@ -704,7 +745,7 @@ func TestA2026ClientCallsWithNoHandshake(t *testing.T) {
 var toolArgFlags = map[string]string{
 	"html": "", "path": "", "document": "created-at", "report": "", "text": "",
 	"css": "css", "data": "data", "locale": "locale", "time_zone": "time-zone", "files": "file", "strict": "strict",
-	"pdfa": "pdfa", "pdfua": "pdfua", "forms": "forms", "password": "password-file", "einvoice": "einvoice", "output": "o", "page": "page", "scale": "scale", "draft": "draft",
+	"pdfa": "pdfa", "pdfua": "pdfua", "forms": "forms", "password": "password-file", "einvoice": "einvoice", "output": "o", "page": "page", "scale": "scale", "draft": "draft", "clip": "clip",
 }
 
 // notToolArgs is the options of render and validate no tool has an

@@ -8,6 +8,17 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--clip X,Y,W,H` on `platen validate --draft`, and `clip` on the tool
+  `validate_document`: part of one page drawn larger, W by H millimetres
+  from X across and Y down from the paper's top left corner, at
+  `--scale` or the most up to 4 (384 dpi) at which it has no more
+  pixels than the whole page at 1, with DRAFT across it. It is for 7 pt
+  type, a hairline or a rule a pixel off, which a draft of the page at
+  96 dpi blurs; it spends none of the day. The line under the verdict
+  says the part drawn (`draft of 40 by 10 mm of page 1 of 1, from 10 mm
+  across and 10 mm down, at scale 4: close.png`), `--json` has it as
+  the output's `clip`, and a clip that misses the page is a note with
+  the page's size.
 - `--password-file FILE` and `--password-env NAME` on render, validate,
   merge, inspect and pack, and `password` on the tools
   `render_document` and `validate_document`: a PDF that opens only with

@@ -144,7 +144,8 @@ const (
 	"einvoice": {"type": "object", "description": "To check the e-invoice render_document makes with einvoice: the XML in xml or read from path, and its profile. Its size and sha256 are that file's. Not with draft.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
 	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
-	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read."},
+	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read. With clip, up to 4."},
+	"clip": {"type": "object", "description": "With draft page, part of the page drawn larger, to see small type, a hairline or a rule a pixel off: x, y, width and height in millimetres from its top left corner, as {\"x\": 20, \"y\": 40, \"width\": 80, \"height\": 60}. It is drawn at scale, or the most up to 4 at which it has no more pixels than the whole page at 1, with DRAFT across it. The corner is the paper's, not the margin's: on a draft of the page at scale 1, 3.78 pixels are a millimetre.", "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}}, "required": ["x", "y", "width", "height"], "additionalProperties": false},
 	"report": {"type": "boolean", "description": "true to say, after the verdict, what the PDF holds, as the server wrote it: each page's boxes in mm, title, author, language, date, whether a password opens it, PDF/A and PDF/UA claims, tags, outline, links, colour spaces, each font and whether it is embedded, form fields, files inside it, and each image with its size, resolution and smallest text, and what a QR code or barcode holds as a reader decodes it. Ask this, rather than take a PDF apart, to check it against rules."},
 	"text": {"type": "boolean", "description": "true to add each page's text as it is drawn, running headers and page numbers with it, to compare with the source; it gives the report too."}`
 
@@ -256,6 +257,9 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	a := readArgs(tool, raw, validateSchema)
 	body, input, rep := t.body(tool, a)
 	draft, page, scale, pdfa, password := a.draft(), a.whole("page"), a.number("scale"), a.text("pdfa"), a.text("password")
+	// The server reads the clip's fields, and says what is wrong with
+	// one in its own words.
+	clip := a.object("clip")
 	withText := a.flag("text")
 	withReport := a.flag("report")
 	inspect := (withText != nil && *withText) || (withReport != nil && *withReport)
@@ -264,10 +268,12 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 		return mcp.Failed(a.bad)
 	case rep != nil:
 		return t.failed(tool, *rep)
-	case draft == "" && (page != nil || scale != nil):
-		return mcp.Failed(tool + ": page and scale are a draft's: give draft, as page or all, for a picture to look at")
+	case draft == "" && (page != nil || scale != nil || clip != nil):
+		return mcp.Failed(tool + ": page, scale and clip are a draft's: give draft, as page or all, for a picture to look at")
 	case draft == "all" && page != nil:
 		return mcp.Failed(tool + ": a draft of all is every page on one sheet, and page chooses one: give one of them")
+	case draft == "all" && clip != nil:
+		return mcp.Failed(tool + ": a draft of all is every page on one sheet, and clip is part of one page: give draft page")
 	}
 	switch draft {
 	case "page":
@@ -280,6 +286,9 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	}
 	if scale != nil {
 		body.Set("scale", []byte(strconv.FormatFloat(*scale, 'g', -1, 64)))
+	}
+	if clip != nil {
+		body.Set("clip", clip)
 	}
 	a.setStandards(body, pdfa, a.text("pdfua"), password)
 	if withText != nil && *withText {
@@ -299,7 +308,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 		var content []mcp.Content
 		line := ""
 		if draft != "" && pastPages(v) {
-			content, line = mcpDraft(&out, v, draft, page, scale)
+			content, line = mcpDraft(&out, v, draft, page, scale, askedClip(body))
 		}
 		// Each page's line comes after the refusal's, as the server's own
 		// /mcp has them (platen t211): stderr's go before the error, which
@@ -320,7 +329,7 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 	content := []mcp.Content{}
 	if draft != "" {
 		var line string
-		content, line = mcpDraft(&out, v, draft, page, scale)
+		content, line = mcpDraft(&out, v, draft, page, scale, askedClip(body))
 		out.Text += line
 	}
 	// The report is last, after the warnings: it is long, and the verdict
@@ -335,16 +344,19 @@ func (t *toolbox) validate(ctx context.Context, raw json.RawMessage) mcp.Result 
 // mcpDraft is validate_document's draft: the picture and the line that
 // says what it shows, none and a note of why when the server drew none,
 // and a note when it was drawn at a lower scale than asked.
-func mcpDraft(out *report.Report, v *api.Verdict, draft string, page *int, scale *float64) ([]mcp.Content, string) {
+func mcpDraft(out *report.Report, v *api.Verdict, draft string, page *int, scale *float64, clip *api.Clip) ([]mcp.Content, string) {
 	d := v.Draft
 	if d == nil || len(d.PNG) == 0 {
 		asked := &pageOptions{}
 		asked.page.v = page
-		out.Notes = append(out.Notes, strings.Replace(noDraft(v, asked, draft == "all"), "; `--page N` draws one page", "; a draft of page draws one page", 1))
+		out.Notes = append(out.Notes, strings.Replace(noDraft(v, asked, draft == "all", clip), "; `--page N` draws one page", "; a draft of page draws one page", 1))
 		return nil, ""
 	}
 	line := fmt.Sprintf("draft of page %d of %d, in the picture: %d by %d pixels\n", d.Page, v.Pages, d.Width, d.Height)
-	if d.Pages > 1 {
+	switch {
+	case d.Clip != nil:
+		line = fmt.Sprintf("%s, at %s pixels a CSS pixel, in the picture: %d by %d pixels\n", clipDrafted(d, v.Pages), scaleText(d.Scale), d.Width, d.Height)
+	case d.Pages > 1:
 		line = fmt.Sprintf("draft of pages %d to %d of %d, %d to a row, in the picture: %d by %d pixels\n",
 			d.Page, d.Page+d.Pages-1, v.Pages, d.Columns, d.Width, d.Height)
 	}

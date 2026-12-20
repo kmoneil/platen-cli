@@ -408,6 +408,115 @@ func TestValidateSaysADraftWasDrawnLower(t *testing.T) {
 	}
 }
 
+// --clip asks for part of the page drawn larger (platen t264): `clip` in
+// millimetres beside `draft`. The second line says which part of which
+// page and at what scale, and the output has the part drawn. The
+// recording is 40 by 10 mm of 7 pt type and a hairline, at the server's
+// scale, 4.
+func TestValidateWritesADraftOfAClip(t *testing.T) {
+	s := serveRecordings(t, "validate_draft_clip")
+	dir := files(t, invoiceTree)
+	r := in(s, dir).run(table, "validate", "invoice", "--draft", "close.png", "--clip", "10,10,40,10")
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\ndraft of 40 by 10 mm of page 1 of 1, from 10 mm across and 10 mm down, at scale 4: close.png\n" || r.stderr != left {
+		t.Fatalf("%+v", r)
+	}
+	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":true,"clip":{"x":10,"y":10,"width":40,"height":10}}`; len(s.sent) != 1 || s.sent[0].path != "/v1/validate" || !sameJSON(t, s.sent[0].body, want) {
+		t.Errorf("sent %+v, want %s", s.sent, want)
+	}
+	png, err := os.ReadFile(filepath.Join(dir, "close.png"))
+	if err != nil || !bytes.HasPrefix(png, []byte("\x89PNG\r\n")) {
+		t.Fatalf("the draft: %v, %.8q", err, png)
+	}
+	r = in(s, dir).run(table, "validate", "invoice", "--draft", "close.png", "--page", "1", "--clip", "10, 10, 40, 10", "--json")
+	want := `"page":1,"width":605,"height":152,"draft":true,"shown":1,"columns":1,"clip":{"x":10,"y":10,"width":40,"height":10}}]`
+	if r.code != exitOK || !strings.Contains(r.stdout, want) || r.stderr != "" {
+		t.Errorf("the object lacks %s:\n%.400s", want, r.stdout)
+	}
+	if want := strings.TrimSuffix(invoiceRequest, "}") + `,"draft":true,"page":1,"clip":{"x":10,"y":10,"width":40,"height":10}}`; len(s.sent) != 2 || !sameJSON(t, s.sent[1].body, want) {
+		t.Errorf("sent %+v, want %s", s.sent, want)
+	}
+
+	// The part drawn is the answer's: a clip past the page's edge is cut
+	// to it, and the scale the server chose is said to the hundredth.
+	rec := apitest.Load(t, "validate_draft_clip")
+	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":4,"width":605,"height":152,"clip":{"x":10,"y":10,"width":40,"height":10}`),
+		[]byte(`"scale":3.473397760119045,"width":605,"height":152,"clip":{"x":180.5,"y":10,"width":35.4,"height":10}`), 1)
+	w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+	r = w.run(table, "validate", "invoice", "--draft", "close.png", "--clip", "180.5,10,80,10")
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\ndraft of 35.4 by 10 mm of page 1 of 1, from 180.5 mm across and 10 mm down, at scale 3.47: close.png\n" {
+		t.Errorf("cut to the page: %+v", r)
+	}
+}
+
+// A clip that misses the page draws no draft, and the document is valid
+// all the same: nothing is written, and a note says where the clip was
+// and how large the page is, since the corner is the paper's.
+func TestValidateSaysAClipMissedThePage(t *testing.T) {
+	s := serveRecordings(t, "validate_draft_clip_off")
+	dir := files(t, invoiceTree)
+	r := in(s, dir).run(table, "validate", "invoice", "--draft", "close.png", "--clip", "300,10,20,20")
+	if r.code != exitOK || r.stdout != "valid, 1 page, letter (default)\n" ||
+		r.stderr != "note: no draft was written: the clip, from 300 mm across and 10 mm down, misses page 1, which is 215.9 by 279.4 mm\n"+left {
+		t.Errorf("%+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "close.png")); !os.IsNotExist(err) {
+		t.Errorf("a file was written: %v", err)
+	}
+	// A page the document does not have is said as before.
+	r = in(serveRecordings(t, "validate_draft_clip_off"), dir).run(table, "validate", "invoice", "--draft", "close.png", "--page", "3", "--clip", "300,10,20,20")
+	if !strings.Contains(r.stderr, "note: no draft was written: the document has 1 page, and page 3 was asked for\n") {
+		t.Errorf("page 3: %+v", r)
+	}
+}
+
+// A clip drawn at a lower scale than asked says so, and that a smaller
+// clip is drawn larger: the server lowers it until the clip has no more
+// pixels than the whole page at 1.
+func TestValidateSaysAClipWasDrawnLower(t *testing.T) {
+	rec := apitest.Load(t, "validate_draft_clip")
+	rec.Body = bytes.Replace(rec.Body, []byte(`"scale":4,"width"`), []byte(`"scale":2.5,"width"`), 1)
+	for argv, note := range map[string]string{
+		"--scale 4":   "note: the draft is at scale 2.5, not 4: the most at which the clip has no more pixels than the whole page at 1, nor than the plan's; a smaller clip is drawn larger\n",
+		"--scale 2.5": "",
+		"":            "",
+	} {
+		w := &world{env: map[string]string{api.EnvBaseURL: serveBody(t, rec)}, dir: files(t, invoiceTree)}
+		r := w.run(table, append([]string{"validate", "invoice", "--draft", "close.png", "--clip", "10,10,40,10"}, strings.Fields(argv)...)...)
+		if r.code != exitOK || !strings.HasSuffix(r.stdout, "at scale 2.5: close.png\n") || r.stderr != note+left {
+			t.Errorf("%q: %+v", argv, r)
+		}
+	}
+}
+
+// --clip is a draft's, of one page and one document, and four numbers:
+// each mistake is refused before the server is asked.
+func TestValidateRefusesAClipItCannotSend(t *testing.T) {
+	for _, c := range []struct {
+		argv []string
+		said string
+	}{
+		{[]string{"invoice", "--clip", "10,10,40,10"}, "--clip is part of a page for a draft to draw larger: add --draft FILE.png"},
+		{[]string{"invoice", "--png", "--clip", "10,10,40,10"}, "--clip is part of a page for a draft to draw larger: add --draft FILE.png"},
+		{[]string{"invoice", "--draft", "a.png", "--page", "all", "--clip", "10,10,40,10"}, "--clip is part of one page, and --page all draws every page on one sheet: give --page N, or no --page for the first"},
+		{[]string{"invoice", "invoice", "--draft", "a.png", "--clip", "10,10,40,10"}, "--draft writes one picture, of one document"},
+		{[]string{"invoice", "invoice", "--clip", "10,10,40,10"}, "--clip is part of a page for a draft to draw larger"},
+		{[]string{"invoice", "--draft", "a.png", "--clip", "10,10,40"}, "option `--clip` does not take \"10,10,40\": want x,y,w,h: four numbers of millimetres from the page's top left corner, as 20,40,80,60"},
+		{[]string{"invoice", "--draft", "a.png", "--clip", "10mm,10,40,10"}, "want x,y,w,h: four numbers"},
+		{[]string{"invoice", "--draft", "a.png", "--clip", "10,NaN,40,10"}, "want x,y,w,h: four numbers"},
+		{[]string{"invoice", "--draft", "a.png", "--clip", "-1,10,40,10"}, "option `--clip` does not take \"-1,10,40,10\": x and y are from 0, the page's top left corner"},
+		{[]string{"invoice", "--draft", "a.png", "--clip", "10,10,0,10"}, "option `--clip` does not take \"10,10,0,10\": w and h are more than 0"},
+	} {
+		s := serveRecordings(t, "validate_draft_clip")
+		r := in(s, files(t, invoiceTree)).run(table, append([]string{"validate"}, c.argv...)...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, c.said) {
+			t.Errorf("%v: %+v\nwant: %s", c.argv, r, c.said)
+		}
+		if len(s.sent) != 0 {
+			t.Errorf("%v: the server was asked", c.argv)
+		}
+	}
+}
+
 // --page all with --draft asks for every page on one sheet: `draft` is
 // "all" and no page is sent, since the server refuses one beside it. The
 // second line says which pages and how many to a row, and the output how

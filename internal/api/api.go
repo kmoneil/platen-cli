@@ -479,10 +479,25 @@ type Draft struct {
 	Pages   int `json:"pages"`
 	Columns int `json:"columns"`
 	// Scale is the one it was drawn at: for a sheet, lowered from the
-	// one asked for until the whole of it fits the plan's pixels.
+	// one asked for until the whole of it fits the plan's pixels; for a
+	// clip, the one asked or the most up to 4 at which it has no more
+	// pixels than the whole page at 1, nor than the plan's.
 	Scale  float64 `json:"scale"`
 	Width  int     `json:"width"`
 	Height int     `json:"height"`
+	// Clip is the part of the page drawn when the request asked for one
+	// with `clip` (platen t264): the one asked, cut to the page, to the
+	// hundredth of a millimetre. Nil without it.
+	Clip *Clip `json:"clip"`
+}
+
+// Clip is part of a page in millimetres from its top left corner: the
+// paper's, not the margin's.
+type Clip struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
 }
 
 // Refused is a verdict's reason: what the problem document of a render

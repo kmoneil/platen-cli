@@ -167,6 +167,12 @@ record validate_strict   /v1/validate "{$flawed_html,\"strict\":true,$at}"
 # A draft: the page as a picture with DRAFT over it, small, for none of
 # the day.
 record validate_draft    /v1/validate "{\"html\":\"<h1>Invoice 0042</h1>\",\"draft\":true,\"scale\":0.25,$at}"
+# A draft of part of the page, drawn larger (platen t264): 40 by 10 mm
+# from the page margin's corner (some 12 mm in), over 7 pt type and a
+# 0.25 pt rule, at the scale the server chooses, up to 4.
+record validate_draft_clip /v1/validate "{\"html\":\"<p style=\\\"font-size:7pt;border-bottom:0.25pt solid\\\">Net 30 days. IBAN DE89 3704 0044 0532 0130 00</p>\",\"draft\":true,\"clip\":{\"x\":10,\"y\":10,\"width\":40,\"height\":10},$at}"
+# A clip that misses the page: no draft, and the document valid.
+record validate_draft_clip_off /v1/validate "{\"html\":\"<p>x</p>\",\"draft\":true,\"clip\":{\"x\":300,\"y\":10,\"width\":20,\"height\":20},$at}"
 # A draft of every page on one sheet: three pages, two to a row.
 record validate_draft_all /v1/validate "{\"html\":\"<style>p{break-after:page}</style><p>1</p><p>2</p><p>3</p>\",\"draft\":\"all\",\"scale\":0.25,$at}"
 # Seven pages, two more than an address without an account is drawn.
