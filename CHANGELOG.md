@@ -255,6 +255,11 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed on the server
 
+- A filter, `invoice_sums`: `{% assign sums = invoice | invoice_sums %}`
+  gives a template an invoice's amounts as the server works them out for
+  an e-invoice's XML: each line's, the net, the VAT of each rate, the
+  total and what is due. `platen skill einvoice` says it, and the
+  `invoice` example draws every amount from it.
 - The `invoice` example's data is an e-invoice's: `invoice` holds
   `seller`, `buyer` (it was `customer`, at the top), `payment.iban`,
   `vat.rate` and `order`, with addresses in parts, and `pay_url` is at

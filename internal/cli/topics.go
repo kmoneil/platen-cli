@@ -31,7 +31,7 @@ type toolTopic struct {
 // TOPIC`, and `platen capabilities` (cold runs of the MCP kit, t92).
 var toolTopics = []toolTopic{
 	{"template", "template", "template", "the template language: fields, loops, money and dates, codes, charts and diagrams; and the server's tags, filters and locales", ""},
-	{"einvoice", "einvoice", "", "an e-invoice (Factur-X, ZUGFeRD): its XML written from the data's invoice, and that object's fields, or XML of one's own", ""},
+	{"einvoice", "einvoice", "", "an e-invoice (Factur-X, ZUGFeRD): its XML written from the data's invoice, and that object's fields, or XML of one's own; and an invoice's sums (invoice_sums)", ""},
 	{"print", "print", "css", "CSS for print: page numbers, running headers, breaks, footnotes; and the CSS the server draws", ""},
 	// Not the server's fonts after it: their families and weights are
 	// some 150 lines, which an agent asking how an image travels read

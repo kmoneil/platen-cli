@@ -194,7 +194,7 @@ above:
 - `platen skill charts`: a chart from rows in one call, and an option for
   each other shape: stacked, across, two scales, donut, radar, sankey.
 - `platen skill einvoice`: an invoice with its XML inside (ZUGFeRD,
-  Factur-X), written from the data or your own.
+  Factur-X), written from the data or your own; and an invoice's sums.
 - `platen skill print`: page numbers, running headers, breaks, footnotes.
 - `platen skill files`: images and fonts, and why nothing is fetched.
 - `platen skill errors`: each error and warning code, and what to change.
@@ -654,6 +654,9 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
 - A percentage divides by `100.0`: `{{ net | times: 19 | divided_by:
   100.0 }}`. Two whole numbers divide to a whole one, so by `100` a net
   of 1140 gives 216, not 216.6 (a `filter_note` says what was dropped).
+- An invoice's amounts, VAT and total need no arithmetic of yours:
+  `{% assign sums = invoice | invoice_sums %}` has them, to the cent
+  (`platen skill einvoice`).
 - `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
   `{{ sales | chart: "bar", x: "month", y: "revenue" }}` draws a chart
@@ -828,6 +831,27 @@ invoice`), and this is about the least there is:
   words.
 - Every field, and when each is needed:
   <https://pdf.littleguy.dev/docs#einvoices>.
+
+Draw the amounts with `invoice_sums`, which works them out as the XML
+does, so the page and the XML agree. Sums of your own, with `times` and
+`plus`, round differently and do not group several VAT rates. It is for
+any invoice in this shape, an e-invoice or not:
+
+```liquid
+{% assign sums = invoice | invoice_sums %}
+<table>{% for line in invoice.lines %}<tr><td>{{ line.name }}</td>
+  <td>{{ sums.lines[forloop.index0].amount | money: invoice.currency }}</td></tr>{% endfor %}</table>
+<p>Net {{ sums.net | money: invoice.currency }}</p>
+{% for v in sums.vat %}<p>VAT {{ v.rate }}% of {{ v.basis | money: invoice.currency }}:
+  {{ v.amount | money: invoice.currency }}</p>{% endfor %}
+<p>To pay {{ sums.due | money: invoice.currency }}</p>
+```
+
+`sums` has `lines`, `net`, `discounts`, `charges`, `before_vat`, `vat`
+(one for each category and rate: `category`, `rate`, `basis`, `amount`,
+`exemption`, `exemption_code`), `vat_total`, `total`, `paid` and `due`,
+each amount a number for `money`. A field it cannot read is a
+`filter_failed` that names it, and the amounts print nothing.
 
 A field it needs and the data lacks, or a value wrong for its field, is
 `einvoice_invalid` (exit 6), nothing drawn or counted, and the detail
