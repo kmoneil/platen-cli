@@ -1,0 +1,8 @@
+HTTP 200
+cache-control: no-store
+content-type: application/json
+ratelimit-policy: "minute";q=10;w=60, "day";q=20;w=86400
+ratelimit: "minute";a=4;w=6, "day";a=12;w=28702
+x-request-id: recorded0request
+
+{"valid":false,"error":{"code":"template_invalid","title":"The template is not valid Liquid","detail":"html, line 1, column 8: round takes at most 1 argument, and has 2; line 1, column 29: upcase takes no arguments, and has 1; line 1, column 48: replace takes 1 or 2 arguments, and has 0; line 1, column 65: plus takes 1 argument, and has 0; line 1, column 79: date has no argument called fmt: the ones it takes by name are format, time, time_zone and locale; line 1, column 101: there is no filter called mony: money is near it","line":1,"column":8},"warnings":[],"warnings_dropped":0,"pages":0,"sheet":null,"stand_ins":[],"fallbacks":[],"page_map":[],"report":null,"size":null,"sha256":null,"render_ms":12,"renderer":"122334b+f7+l26+cldr49.0.0+tz2026f+zc2af6a87+ek99a28c7+lqf31b525+bk99b5ea4+mmb391cb9","draft":null}

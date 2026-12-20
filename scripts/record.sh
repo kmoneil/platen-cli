@@ -162,6 +162,10 @@ record validate_clean    /v1/validate "$hello"
 record validate_warnings /v1/validate "$flawed"
 # A tag never closed, on the template's second line.
 record validate_invalid  /v1/validate '{"html":"<h1>Invoice</h1>\n<p>{% if invoice.paid %}Paid</p>","data":{}}'
+# Filters called with the wrong count of arguments, and one there is not:
+# the hint under the error reads these words (filterHint), so make live
+# holds the detail whole, where it compares only the shape of the rest.
+record validate_filter_refused /v1/validate '{"html":"{{ 1 | round: 1, 2 }}{{ 1 | upcase: 1 }}{{ 1 | replace }}{{ 1 | plus }}{{ 1 | date: fmt: 1 }}{{ 1 | mony }}","data":{}}'
 # Under strict a warning is a verdict of not valid, and still a 200.
 record validate_strict   /v1/validate "{$flawed_html,\"strict\":true,$at}"
 # A draft: the page as a picture with DRAFT over it, small, for none of

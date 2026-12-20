@@ -6,8 +6,30 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-20
+
 ### Added
 
+- `platen inspect INPUT`: what the PDF an input makes holds, as the
+  server wrote it. Each run of pages and its boxes in millimetres, the
+  title, author, language and date, the PDF/A and PDF/UA claims, tags,
+  outline, links, form fields, files inside it, colour spaces, each font
+  and whether it is embedded, and each image with its resolution, its
+  smallest text and what a QR code or a barcode says to a reader;
+  `--text` adds each page's text. It spends none of the day. `--json` of
+  render, merge and validate has it as `report`, and
+  `validate_document` takes `report` and `text`. In trials, six of eight
+  agents took the PDF apart with a script to learn this, 10 to 20
+  minutes each.
+- `platen eval EXPR`: the text a piece of template comes to, with its
+  warnings, nothing drawn and none of the day spent: `platen eval
+  '{{ 1234.5 | money: "EUR" }}' --locale de-CH`. It takes `--data`,
+  `--set` and `--file` as validate does.
+- `platen chart FILE`: a sheet's rows, or a JSON list's, as one chart on
+  a page its own size, a PDF or with `-o NAME.png` a picture: `--type`
+  bar, line, area, pie or scatter, `-x` and `-y` the columns. `-d DIR`
+  keeps it as a template. `platen skill charts` has an option for each
+  other shape (stacked, two scales, donut, radar, sankey).
 - `--profile "EN 16931"` with no `--einvoice`, on render, validate,
   inspect and pack, and `einvoice` with a `profile` alone on the tools
   `render_document` and `validate_document`: an e-invoice whose XML the
@@ -47,8 +69,9 @@ notes, and will not publish a version without one (RELEASING.md).
   with a PNG or a draft. `platen examples form` is one, in a new group
   of examples, `pdf`.
 - The examples built into platen, for use with no network, are the
-  server's 23 of today: `form`, `diagram`, and the `proposal`,
-  `plain-letter` and `price-list` starters are new. The `invoice`,
+  server's 24 of today: `form`, `diagram`, and the `proposal`,
+  `plain-letter`, `price-list` and `membership-form` starters are new.
+  The `invoice`,
   `receipt`, `certificate` and `letter` starters keep their look in
   their data, `look`: a colour, a font, a logo, a language, each fixed
   word they print, and the invoice's columns, changed with no CSS
@@ -149,10 +172,6 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
-- `platen inspect` says which font not embedded is the one a form's
-  fields are typed in (`not embedded: the fields' typing font, which
-  PDF/A allows`), from `used_for` on each font of the server's report:
-  `fields`, or `text` for every other.
 - `render_document` names the file it wrote as the site's own tool
   does: `a PDF/A-2b of 3 pages, tagged as PDF/UA-1, with fields to fill
   in, on A4`, where it said `a PDF/A-2b and PDF/UA-1 of 3 pages`.
@@ -255,6 +274,15 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed on the server
 
+- `date`, `number`, `money`, `plural` and `country_name` take `locale:`,
+  for one value in another language than the document's: `{{ rent |
+  money: "EUR", locale: "de" }}`. One the server does not have is
+  written in the nearest it has (`en-DK` in `en`), or the document's when
+  none is near, with a `filter_note` naming the one used.
+- Three warnings: `markup_escaped` (a `capture` printed through a filter
+  that gives text, so its tags show as letters), `template_warning` (the
+  template's own `{% warn "..." %}`) and `content_clipped` (a box that
+  cuts off what it holds). `platen skill errors` has a row for each.
 - A filter, `invoice_sums`: `{% assign sums = invoice | invoice_sums %}`
   gives a template an invoice's amounts as the server works them out for
   an e-invoice's XML: each line's, the net, the VAT of each rate, the
@@ -266,10 +294,6 @@ notes, and will not publish a version without one (RELEASING.md).
   the top. Its PDF is the same.
 - `platen capabilities lacks` no longer lists a password, and
   `einvoice_written` lists the profiles the server writes itself.
-- A filter's `locale:` the server does not have is written in the
-  nearest one it has (`en-DK` in `en`), not the document's, with a
-  `filter_note` naming the one used; a tag near none is written in the
-  document's, as before.
 - `divided_by` right after `times`, of whole numbers whose division
   drops a fraction, is a `filter_note`: `1140 | times: 19 | divided_by:
   100` is 216, and `divided_by: 100.0` keeps the `.6`. `--strict` stops

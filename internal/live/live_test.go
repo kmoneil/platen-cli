@@ -82,6 +82,9 @@ func TestTheRecordingsStillHold(t *testing.T) {
 				}
 			}
 			sameShape(t, was.Body, now.Body)
+			if name == "validate_filter_refused" {
+				sameDetail(t, was.Body, now.Body)
+			}
 			documents(t, now.Body)
 			if !sameFile(t, file, filepath.Join(fresh, name+".http")) {
 				changed = append(changed, name)
@@ -128,6 +131,27 @@ func sameFile(t *testing.T, a, b string) bool {
 		t.Fatal(err)
 	}
 	return bytes.Equal(x, y)
+}
+
+// sameDetail compares the words of a verdict's error, where the client
+// reads them: the hint for a filter called wrongly stopped with no test
+// red when the server worded its refusal another way (t158).
+func sameDetail(t *testing.T, was, now []byte) {
+	t.Helper()
+	detail := func(body []byte) string {
+		var v struct {
+			Error struct {
+				Detail string `json:"detail"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(body, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v.Error.Detail
+	}
+	if a, b := detail(was), detail(now); a != b {
+		t.Errorf("the detail is worded another way, and filterHint (internal/cli/nearest.go) reads it:\n now %s\n was %s", b, a)
+	}
 }
 
 // sameShape compares two JSON bodies by their shape, and a problem's code.

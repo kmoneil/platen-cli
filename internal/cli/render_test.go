@@ -772,6 +772,19 @@ func TestNearestFieldAndFilter(t *testing.T) {
 	}
 }
 
+// The hint is made from the server's words as it writes them today, which
+// make live compares.
+func TestTheRecordedFilterRefusalHasItsHint(t *testing.T) {
+	var v struct{ Error report.Error }
+	if err := json.Unmarshal(apitest.Load(t, "validate_filter_refused").Body, &v); err != nil {
+		t.Fatal(err)
+	}
+	want := "`platen capabilities template round upcase replace plus date` says what each takes; `platen capabilities template` lists the filters the server has"
+	if got := filterHint(&v.Error); got != want {
+		t.Errorf("of %q:\n got %s\nwant %s", v.Error.Detail, got, want)
+	}
+}
+
 // A render's report has the sheet, the stand-ins and the fallbacks; the
 // notes of a font drawn by another are validate's, and are not said again
 // with the document.
