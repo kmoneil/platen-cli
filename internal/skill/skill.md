@@ -665,7 +665,10 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   that is no chain is drawn whole, and a `filter_note` says why). A
   Gantt chart's today is the document's date: set `--created-at` for the
   same bytes each time. `accTitle:` in it is what a screen reader says
-  of it. `platen examples diagram -d diagram`.
+  of it, and without one a sentence of what it shows is (`Flowchart: 3
+  nodes (Checkout, Paid? and Ship), 2 edges.`): enough for `--pdfua`,
+  though a title of your own says what it is for.
+  `platen examples diagram -d diagram`.
 - A field the data does not have prints nothing: a `field_missing`
   warning.
 - A partial is another file sent with the template, named by its path,
