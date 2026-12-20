@@ -429,7 +429,9 @@ type Attachment struct {
 }
 
 // Font is a font as the PDF writes it. Embedding is truetype, cff or
-// none, a font the reader must supply.
+// none, a font the reader must supply. UsedFor is fields for the font a
+// reader types a form's fields in and text for every other (platen t256),
+// "" from a server older than it.
 type Font struct {
 	BaseFont         string `json:"base_font"`
 	Family           string `json:"family"`
@@ -439,6 +441,7 @@ type Font struct {
 	SyntheticOblique bool   `json:"synthetic_oblique"`
 	Embedding        string `json:"embedding"`
 	Subset           bool   `json:"subset"`
+	UsedFor          string `json:"used_for"`
 }
 
 // Image is one image as drawn, once for each name and size, Drawn the

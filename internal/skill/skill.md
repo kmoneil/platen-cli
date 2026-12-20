@@ -458,8 +458,10 @@ how many structure elements, outline entries and links, colour spaces,
 each font and whether it is embedded, each form field, each file inside
 it, and each image with its size drawn, pixels, dpi, smallest text and
 what a code holds as a reader decodes it. `--text` adds each page's
-text as drawn, headers and page numbers with it. A form's typing font,
-Helvetica, is listed as not embedded; PDF/A allows it. `--json` has it
+text as drawn, headers and page numbers with it. The Helvetica a form's
+fields are typed in is `not embedded: the fields' typing font, which
+PDF/A allows`; in `--json` its `used_for` is `fields`, and every other
+font's `text`, so hold "every font embedded" to those. `--json` has it
 as `report`, as render, merge and validate's `--json` do; `platen mcp`'s
 validate_document gives it with `report: true` (and `text: true`).
 

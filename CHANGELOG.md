@@ -139,6 +139,10 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed
 
+- `platen inspect` says which font not embedded is the one a form's
+  fields are typed in (`not embedded: the fields' typing font, which
+  PDF/A allows`), from `used_for` on each font of the server's report:
+  `fields`, or `text` for every other.
 - `render_document` names the file it wrote as the site's own tool
   does: `a PDF/A-2b of 3 pages, tagged as PDF/UA-1, with fields to fill
   in, on A4`, where it said `a PDF/A-2b and PDF/UA-1 of 3 pages`.

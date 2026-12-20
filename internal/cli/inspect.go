@@ -273,9 +273,14 @@ func fontFace(f api.Font) string {
 }
 
 // fontEmbedding says whether the font is in the file: one that is not is
-// the reader's to supply, which PDF/A does not allow.
+// the reader's to supply, which PDF/A does not allow but for the font a
+// form's fields are typed in. That line is the server's own at /mcp, word
+// for word (platen t258): change both or neither.
 func fontEmbedding(f api.Font) string {
 	if f.Embedding == "none" {
+		if f.UsedFor == "fields" {
+			return "not embedded: the fields' typing font, which PDF/A allows"
+		}
 		return "not embedded"
 	}
 	s := "embedded, " + f.Embedding

@@ -33,7 +33,7 @@ const inspected = "PDF 1.5, 1 page\n" +
 	"    Liberation Serif 700 normal  HGPYOF+LiberationSerif-Bold  embedded, truetype, subset\n" +
 	"    Liberation Serif 400 normal  QXESXG+LiberationSerif       embedded, truetype, subset\n" +
 	"    Liberation Sans 400 normal   XQIHHI+LiberationSans        embedded, truetype, subset\n" +
-	"    Helvetica 400 normal         Helvetica                    not embedded\n" +
+	"    Helvetica 400 normal         Helvetica                    not embedded: the fields' typing font, which PDF/A allows\n" +
 	"\n" +
 	"  fields (1)\n" +
 	"    seat  text  page 1\n" +
