@@ -753,8 +753,14 @@ func TestNearestFieldAndFilter(t *testing.T) {
 		"html, line 2, column 9: there is no filter called mony: money is near it":                                           where,
 		"html, line 2, column 9: there is no filter called zzzz":                                                             where,
 		"html, line 2, column 11: date has no argument called fmt: the ones it takes by name are format, time and time_zone": "`platen capabilities template date` says what date takes",
+		"html, line 1, column 8: round takes 0 to 1 arguments, and has 2":                                                    "`platen capabilities template round` says what round takes",
+		"html, line 1, column 8: truncate takes at most 2 arguments, and has 3":                                              "`platen capabilities template truncate` says what truncate takes",
+		"html, line 1, column 8: replace takes 1 or 2 arguments, and has 3":                                                  "`platen capabilities template replace` says what replace takes",
+		"html, line 1, column 8: span takes 1 to 3 arguments, and has 0":                                                     "`platen capabilities template span` says what span takes",
+		"html, line 1, column 8: upcase takes no arguments, and has 1":                                                       "`platen capabilities template upcase` says what upcase takes",
+		"html, line 1, column 8: date takes 1 argument, or format: or time: in its place, and has 2":                         "`platen capabilities template date` says what date takes",
 		"html, line 2, column 61: money takes 1 argument, and has 0":                                                         "`platen capabilities template money` says what money takes",
-		"html, line 1, column 3: round takes 0 to 1 arguments, and has 2; line 2, column 1: date has no argument called fmt; line 3, column 1: round takes 0 to 1 arguments, and has 3; line 4, column 4: there is no filter called x": "`platen capabilities template round date` says what each takes; " + where,
+		"html, line 1, column 3: round takes at most 1 argument, and has 2; line 2, column 1: date has no argument called fmt; line 3, column 1: round takes at most 1 argument, and has 3; line 4, column 4: there is no filter called x": "`platen capabilities template round date` says what each takes; " + where,
 	} {
 		if got := filterHint(&report.Error{Code: "template_invalid", Detail: detail}); got != want {
 			t.Errorf("filterHint(%q) = %q, want %q", detail, got, want)

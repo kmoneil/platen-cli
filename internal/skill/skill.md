@@ -647,9 +647,13 @@ often as wanted: `--data sales=q4.csv --data company=acme.json`.
   not a name for each language. `date`, `number`, `money`, `plural` and
   `country_name` take `locale:` for one value in another language:
   `{{ rent | money: "EUR", locale: "de" }}` is `1.250,50 €` in a
-  document in `en`. A tag the server lacks is a `filter_note`, and the
-  document's locale writes it. `date: "long"` prints the word long (a
+  document in `en`. A tag the server lacks is a `filter_note` naming
+  the locale used: the nearest (`en-DK` is `en`, with US dates), or the
+  document's when none is near. `date: "long"` prints the word long (a
   `filter_note` says so): the long date is `date: format: "long"`.
+- A percentage divides by `100.0`: `{{ net | times: 19 | divided_by:
+  100.0 }}`. Two whole numbers divide to a whole one, so by `100` a net
+  of 1140 gives 216, not 216.6 (a `filter_note` says what was dropped).
 - `{{ invoice.pay_url | qr: size: 30 }}` draws a QR code, its side in
   millimetres. `{{ item.ean | barcode: "ean13" }}` draws a barcode.
   `{{ sales | chart: "bar", x: "month", y: "revenue" }}` draws a chart
@@ -893,7 +897,7 @@ An error has a `code`, which is what to branch on. The server's:
 | rate_limited | 7 | too many requests too fast; wait the seconds the error says |
 | quota_exhausted | 7 | no documents left for now; the error says when. `validate` still works |
 | unauthorized | 8 | the server refused the key sent; send the right one, or none |
-| overloaded | 9 | the server is busy, or has no room for the body among those it is reading; try again soon (a short wait is sat through for you, twice at most) |
+| overloaded | 9 | the server is busy, or has no room for the body; try again soon (platen sits through a short wait itself, twice at most) |
 | render_failed | 9 | the server failed to draw; try again later |
 
 platen's own, for what it finds before or without the server:
@@ -918,12 +922,12 @@ A warning never stops a document. Each code, and what to change:
 | field_missing | the template prints a field the data does not have; fix the name, or the data |
 | field_shadowed | the data has a field named as one of Liquid's words (`blank`, `empty`, `nil`, `null`, `true`, `false`) and the template used the word, which is Liquid's whatever the data holds; read the field as `["blank"]`, or rename it |
 | filter_failed | a filter could not work on its value (`money` of a word); nothing was printed |
-| filter_note | a filter did not do all of its work as written; the message says what. Arithmetic (`plus`, `times`, `sum` and the rest) of a value that is not a number counts the digits it starts with, or 0, so a total with it is wrong: fix the data |
+| filter_note | a filter did not do all of its work as written; the message says what. Arithmetic (`plus`, `times`, `sum` and the rest) of a value that is not a number counts the digits it starts with, or 0, so a total with it is wrong: fix the data. Whole numbers divided after `times` drop the fraction: divide by `100.0` |
 | markup_escaped | a `{% capture %}` printed through a filter that gives text (`strip`, `append`, `upcase`...), so its tags are drawn as letters; the subject is the filter. End the chain with the filter `raw` |
-| template_warning | the template's own `{% warn "..." %}`, its text the message (256 bytes at most): a check the template makes of its data. Under `--strict` it stops the document, as every warning does |
+| template_warning | the template's own `{% warn "..." %}`, its text the message (256 bytes at most): a check the template makes of its data |
 | css_refused | a value printed in CSS, outside a string, that is more than a CSS value; `liquid-refused` was printed, and a `font_not_found` of it is the same one. CSS of your own: print it with `raw` |
 | url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value. The `link_refused` or `resource_not_found` with it is the same one |
-| locale_substituted | the locale is not one the server has, so numbers, money and dates were written as the nearest one's (`en-DK` as `en`, with US dates); name one `platen capabilities template` lists |
+| locale_substituted | the locale is not one the server has, so all is written as the nearest one's (`en-DK` as `en`, with US dates); name one `platen capabilities template` lists |
 | resource_not_found | the document asks for a file that was not sent; add it. A subject of `#` names no file: a `src` that is `#`, or a refused value (url_refused) |
 | resource_refused | a URL outside the request, never fetched; send the file |
 | font_not_found | a `font-family` the server does not have and no file gives; send the font, or name one it has |
@@ -937,11 +941,11 @@ A warning never stops a document. Each code, and what to change:
 | page_size_unknown | an `@page` `size` the server has no sheet for; the message lists those it has |
 | css_not_written | CSS that asks for what the PDF is not written with: `device-cmyk()` is drawn as its RGB colour. `platen capabilities lacks` lists what a PDF does not have |
 | target_not_found | a place no drawn element is at (no such `id`, or `display: none`), named by a link or by `target-counter()` or `target-text()`: the link goes nowhere, the counter prints 0. An `<a name>` is found by a link only: give the place an `id` |
-| content_shrunk | something is wider than the page area (a table of many columns, `white-space: nowrap`, an image or a box of fixed width), so each page is drawn smaller to fit, at the subject's size (`80%`; 67% at least, and past that cut off); narrow it |
+| content_shrunk | something is wider than the page area (a table of many columns, `nowrap`, a fixed width), so each page is drawn smaller to fit, at the subject's size (`80%`; 67% at least, then cut off); narrow it |
 | content_off_page | content reaches past the page's side even drawn at 67%, so that much is not printed: a word or URL too long to break, a box past the edge. The subject is the element (`p#url`, `div.card p`); `overflow-wrap: anywhere`, or narrow it |
-| content_clipped | a box cuts off what it holds (its `overflow` is not `visible`, or it is a form control): a name on a badge of fixed size, a value longer than its input. The subject is the box (`div.badge`); make it larger or what is in it smaller, or show the cut with `text-overflow: ellipsis` or `line-clamp` |
-| break_not_avoided | a page break cuts across an element that asked for none (`break-inside: avoid`, or `break-before`/`break-after: avoid`), as Chrome breaks it: it is taller than a page, or every place to break was avoided; give it room on one page, or ask fewer places |
-| table_stub_page | a page holds only a table's last row or two under its repeated header, under 10% of the page; give it room on the page before, or put its last rows in a `<tbody>` with `break-inside: avoid` |
+| content_clipped | a box cuts off what it holds (its `overflow` is not `visible`, or it is a form control): a name on a badge, a value longer than its input. The subject is the box; make it larger or what is in it smaller, or show the cut with `text-overflow: ellipsis` or `line-clamp` |
+| break_not_avoided | a page break cuts across an element that asked for none (`break-inside: avoid`, or `break-before`/`break-after: avoid`): it is taller than a page, or every place to break was avoided; give it room on one page, or ask fewer places |
+| table_stub_page | a page holds only a table's last row or two under its repeated header; give it room on the page before, or put its last rows in a `<tbody>` with `break-inside: avoid` |
 | image_text_small | an image's text (an SVG chart or diagram, inline or by `<img>`) prints under 6 pt, too small to read on paper; draw it larger, or lay it out narrower |
 | image_low_resolution | a raster image prints under 96 dpi, larger than its own pixels; send it with more pixels, or draw it smaller |
 

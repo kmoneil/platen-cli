@@ -205,6 +205,10 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Fixed
 
+- A filter called with the wrong count of arguments has its hint again
+  (`platen capabilities template round` says what round takes) when the
+  server says `at most 1 argument`, `1 or 2 arguments` or `no
+  arguments`.
 - A warning in a partial (`{% render %}`, `{% include %}`) is placed in
   the partial's own file, with where the template includes it:
   `warning field_missing invoice/row.liquid:2:7 (included at
@@ -241,6 +245,18 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed on the server
 
+- A filter's `locale:` the server does not have is written in the
+  nearest one it has (`en-DK` in `en`), not the document's, with a
+  `filter_note` naming the one used; a tag near none is written in the
+  document's, as before.
+- `divided_by` right after `times`, of whole numbers whose division
+  drops a fraction, is a `filter_note`: `1140 | times: 19 | divided_by:
+  100` is 216, and `divided_by: 100.0` keeps the `.6`. `--strict` stops
+  on it.
+- A Mermaid diagram with no `accTitle:` has a sentence of what it shows
+  as its alternative text, so a tagged PDF with one passes PDF/UA.
+- `template_failed` says how many charts, codes and diagrams were made
+  before the plan's steps ran out.
 - Six warnings. Five are of the layout: `content_off_page` (content
   past the page's side even drawn at 67%, so not printed, named by its
   element, `p#url`), `break_not_avoided` (a break across an element that

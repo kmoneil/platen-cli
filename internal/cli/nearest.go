@@ -185,8 +185,10 @@ var noFilter = regexp.MustCompile(`there is no filter called [A-Za-z_][A-Za-z0-9
 
 // wrongCall is the server's sentences for a filter it has, called with
 // what it does not take: "date has no argument called fmt", "money takes
-// 1 argument, and has 0", "round takes 0 to 1 arguments, and has 2".
-var wrongCall = regexp.MustCompile(`\b([a-z_][a-z0-9_]*) (?:has no argument called|takes \d+(?: to \d+)? arguments?\b)`)
+// 1 argument, and has 0", "round takes at most 1 argument, and has 2" ("0
+// to 1 arguments" before platen t271), "replace takes 1 or 2 arguments",
+// "upcase takes no arguments".
+var wrongCall = regexp.MustCompile(`\b([a-z_][a-z0-9_]*) (?:has no argument called|takes (?:no|(?:at most )?\d+(?: (?:to|or) \d+)?) arguments?\b)`)
 
 // filterHint is the hint for a template whose filters the server would
 // not take: the command that says what each one called wrongly takes,
