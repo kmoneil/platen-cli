@@ -764,9 +764,11 @@ A key of the option the filter does not know is a `filter_note`
 line's markers take no `itemStyle.borderColor`): look at a draft
 (`platen validate --draft look.png`) before trusting a style.
 
-Each chart spends the plan's template steps by the work it is: without
-an account a template holds some 14 simple charts, and past that it
-stops with `template_failed`. Make a report of many charts in parts.
+Each chart spends the plan's template steps by the memory it takes to
+make: without an account a template holds some 14 small charts (a bar of
+three rows), and past that it stops with `template_failed`, whose line
+says how many were made by then. That is the charts' cost, not a loop
+gone wrong: make a report of many charts in parts.
 
 ## CSS for print: platen print
 
