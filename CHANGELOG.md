@@ -8,6 +8,16 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Added
 
+- `--profile "EN 16931"` with no `--einvoice`, on render, validate,
+  inspect and pack, and `einvoice` with a `profile` alone on the tools
+  `render_document` and `validate_document`: an e-invoice whose XML the
+  server writes from the data's `invoice`, the object the template draws
+  from, with every amount worked out. It takes several inputs and
+  `--data DIR`, an e-invoice each. A field EN 16931 needs and the data
+  lacks is `einvoice_invalid` (exit 6), named by its path, and a field it
+  does not know the warning `einvoice_field_unknown`. Over a request that
+  has XML, `--profile` alone changes its profile. `platen skill
+  einvoice`, and the tools' topic `einvoice`, say the data's fields.
 - `--clip X,Y,W,H` on `platen validate --draft`, and `clip` on the tool
   `validate_document`: part of one page drawn larger, W by H millimetres
   from X across and Y down from the paper's top left corner, at
@@ -245,6 +255,12 @@ notes, and will not publish a version without one (RELEASING.md).
 
 ### Changed on the server
 
+- The `invoice` example's data is an e-invoice's: `invoice` holds
+  `seller`, `buyer` (it was `customer`, at the top), `payment.iban`,
+  `vat.rate` and `order`, with addresses in parts, and `pay_url` is at
+  the top. Its PDF is the same.
+- `platen capabilities lacks` no longer lists a password, and
+  `einvoice_written` lists the profiles the server writes itself.
 - A filter's `locale:` the server does not have is written in the
   nearest one it has (`en-DK` in `en`), not the document's, with a
   `filter_note` naming the one used; a tag near none is written in the

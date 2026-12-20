@@ -535,7 +535,6 @@ func TestArgumentsNotTheSchemasAreRefusedAndSendNothing(t *testing.T) {
 		{"render_document", `{"html":"<p>","output":"a.pdf","draft":"page"}`, "render_document has no argument called `draft`"},
 		{"render_document", `{"html":"<p>","output":"a.pdf","einvoice":{"xml":"<a/>","path":"i.xml","profile":"EN 16931"}}`, "render_document: einvoice has xml and path: the XML comes from one of them"},
 		{"render_document", `{"html":"<p>","output":"a.pdf","einvoice":{"path":"i.xml"}}`, "render_document: einvoice has no profile: the Factur-X profile its XML's guideline names, as EN 16931"},
-		{"render_document", `{"html":"<p>","output":"a.pdf","einvoice":{"profile":"EN 16931"}}`, "render_document: einvoice is the invoice's XML, as xml or as path, a file on this machine, and its profile"},
 		{"validate_document", `{"html":"<p>","einvoice":{"path":"i.xml","profile":"EN 16931","lang":"de"}}`, "validate_document: einvoice has lang, and one read from this machine has a path and a profile"},
 		{"validate_document", `{"html":"<p>","einvoice":[1]}`, "validate_document: einvoice is an object, and was given a list"},
 		{"render_document", `{"path":"out.html","output":"out.html"}`, "render_document: output is out.html, and the file's extension is the format"},
@@ -617,7 +616,7 @@ func TestDocumentReferenceGivesTheReferenceByTopic(t *testing.T) {
 	}
 
 	for args, want := range map[string]string{
-		`{"topic":"filters"}`:                  "document_reference: no topic is called `filters`; did you mean `files`?\nthe topics are template (the language, its filters and locales), print",
+		`{"topic":"filters"}`:                  "document_reference: no topic is called `filters`; did you mean `files`?\nthe topics are template (the language, its filters and locales), einvoice, print",
 		`{"topic":"print","name":"invoice"}`:   "document_reference: topic gives a part of the reference, and name an example: give one of them",
 		`{"topic":"print","directory":"here"}`: "document_reference: topic gives a part of the reference",
 	} {
@@ -865,6 +864,16 @@ func TestRenderDocumentMakesAnEInvoice(t *testing.T) {
 		t.Errorf("isError %v, text:\n%s", isError, text)
 	}
 	if want := `{"html":"<title>Invoice</title>","pdfua":"1","einvoice":{"xml":"<a/>","profile":"BASIC"}}`; len(srv.sent) != 2 || !sameJSON(t, srv.sent[1].body, want) {
+		t.Errorf("sent %+v\nwant %s", srv.sent, want)
+	}
+	// A profile alone: the server writes the XML from the data (t157).
+	srv = serveRecordings(t, "render_clean")
+	c = startMCP(t, srv.url, dir)
+	text, isError = c.text("render_document", `{"html":"<title>Invoice</title>","output":"k.pdf","data":{"invoice":{"number":"1"}},"einvoice":{"profile":"EN 16931"}}`)
+	if isError || !strings.Contains(text, ": an e-invoice, Factur-X EN 16931 with its XML inside: a PDF/A-3b of 1 page") {
+		t.Errorf("isError %v, text:\n%s", isError, text)
+	}
+	if want := `{"html":"<title>Invoice</title>","data":{"invoice":{"number":"1"}},"einvoice":{"profile":"EN 16931"}}`; len(srv.sent) != 1 || !sameJSON(t, srv.sent[0].body, want) {
 		t.Errorf("sent %+v\nwant %s", srv.sent, want)
 	}
 }

@@ -1204,6 +1204,19 @@ func TestAnEInvoiceIsItsXMLWholeAndItsProfile(t *testing.T) {
 	// Over a request that has one, the option's is sent in its place.
 	root = tree(t, map[string]string{"r.json": `{"html": "<p>", "einvoice": {"xml": "<old/>", "profile": "BASIC"}}`, "i.xml": "<new/>"})
 	body = mustBuild(t, root, "", "r.json", Options{EInvoice: "i.xml", Profile: "EXTENDED"})
+	// A profile alone keeps the input's XML, and with none in it has the
+	// server write one.
+	for in, want := range map[string]string{
+		`{"html": "<p>", "einvoice": {"xml": "<old/>", "profile": "BASIC"}}`: `{"html":"<p>","einvoice":{"xml":"<old/>","profile":"EN 16931"}}`,
+		`{"html": "<p>", "einvoice": {"profile": "BASIC"}}`:                  `{"html":"<p>","einvoice":{"profile":"EN 16931"}}`,
+		`{"html": "<p>", "einvoice": 7}`:                                     `{"html":"<p>","einvoice":{"profile":"EN 16931"}}`,
+		`{"html": "<p>"}`:                                                    `{"html":"<p>","einvoice":{"profile":"EN 16931"}}`,
+	} {
+		alone := tree(t, map[string]string{"r.json": in})
+		if got := string(mustBuild(t, alone, "", "r.json", Options{Profile: "EN 16931"}).JSON()); got != want {
+			t.Errorf("--profile alone over %s:\n got %s\nwant %s", in, got, want)
+		}
+	}
 	if got := string(body.JSON()); got != `{"html":"<p>","einvoice":{"xml":"<new/>","profile":"EXTENDED"}}` {
 		t.Errorf("over a request: %s", got)
 	}

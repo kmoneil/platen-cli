@@ -92,6 +92,7 @@ var served = []struct {
 	{"render_too_large", 422, Refused},
 	{"render_timeout", 422, Refused},
 	{"document_refused", 422, Refused},
+	{"einvoice_invalid", 422, Refused},
 	{"page_not_found", 422, Refused},
 	{"png_too_large", 422, Refused},
 	{"template_invalid", 422, MalformedInput},

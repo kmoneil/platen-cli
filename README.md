@@ -103,10 +103,15 @@ An invoice or a statement that is to be archived can be a PDF/A-2b:
 PDF only, never a PNG.
 
 An invoice for a buyer whose accounts read it as data (ZUGFeRD in
-Germany, Factur-X in France) is an e-invoice: `platen render invoice
---einvoice invoice.xml --profile "EN 16931"` puts the invoice's XML
-(UN/CEFACT CII) inside the PDF, a PDF/A-3b. The XML is checked for being
-well-formed and nothing more: what it says is yours to make right.
+Germany, Factur-X in France) is an e-invoice, a PDF/A-3b with the
+invoice's XML (UN/CEFACT CII) inside: `platen render invoice --profile
+"EN 16931"` has the server write the XML from the data's `invoice`, the
+object the template draws from, with every amount worked out and a field
+the standard needs refused by name when it is missing. The `invoice`
+starter's data has that shape, and `platen skill einvoice` says its
+fields. With `--einvoice invoice.xml` too, the XML is one of your own,
+checked for being well-formed and nothing more: what it says is yours to
+make right.
 
 A PDF a screen reader can follow is tagged: `--pdfua 1`, or `"pdfua":
 "1"` in `platen.json`, claims PDF/UA-1, with the headings, paragraphs,

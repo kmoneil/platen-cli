@@ -133,7 +133,7 @@ const (
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to write a tagged PDF that claims PDF/UA-1, for a screen reader: headings, paragraphs, lists, tables and links as a structure in the HTML's order. The document needs a title element, and should have lang on html and alt on images. With pdfa the file is both. Not with png."},
 	"forms": {"type": "boolean", "description": "true to make each form control a field a PDF reader fills in and saves: an input or a textarea a text field, a checkbox a box, the radio buttons of one name one field, a select a list; each named by its name and holding its value. Not with png."},
 	"password": {"type": "string", "description": "What opens the PDF: printable ASCII, a space to ~, up to 127 bytes. The file is encrypted with AES-256 and a reader asks for it; once open, anything may be done with the file. Kept nowhere. Not with pdfa, einvoice or png."},
-	"einvoice": {"type": "object", "description": "To make an e-invoice (Factur-X, ZUGFeRD): the invoice's XML as UN/CEFACT CII, in xml or read from path, a file on this machine, and profile, the Factur-X profile its guideline names (EN 16931, BASIC and the rest; a wrong one is refused with the list). The PDF is PDF/A-3b with the XML inside as factur-x.xml. The XML is checked for being well-formed, not for what it says. Not with png, nor pdfa 2b.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
+	"einvoice": {"type": "object", "description": "To make an e-invoice (Factur-X, ZUGFeRD): a PDF/A-3b with the invoice's XML inside as factur-x.xml. With profile EN 16931 alone, platen writes the XML from data.invoice (number, issued, due, currency, seller, buyer, payment, vat, lines with name, qty, price), works out every amount, and refuses a field it lacks by name; document_reference's topic einvoice lists the fields. Or the invoice's own XML as UN/CEFACT CII, in xml or read from path, a file on this machine, with the Factur-X profile its guideline names (EN 16931, BASIC and the rest; a wrong one is refused with the list), checked for being well-formed, not for what it says. Not with png, nor pdfa 2b.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "required": ["profile"], "additionalProperties": false},
 	"page": {"type": "integer", "description": "For a .png, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "For a .png, its pixels to a CSS pixel: 1, which is 96 dpi, without it; 0.25 is a thumbnail."}`
 
@@ -141,7 +141,7 @@ const (
 	"pdfua": {"type": "string", "enum": ["1"], "description": "1 to check the PDF as render_document writes it with pdfua, tagged as PDF/UA-1: a document with no title element is refused, as it would be there. Not with draft."},
 	"forms": {"type": "boolean", "description": "true to check the PDF as render_document writes it with forms, its form controls fields to fill in: its size and sha256 are that file's. Not with draft."},
 	"password": {"type": "string", "description": "What opens the PDF, to check the file render_document writes with password, encrypted with AES-256: its size and sha256 are that file's, and a password render_document would refuse is refused here. Not with draft, pdfa or einvoice."},
-	"einvoice": {"type": "object", "description": "To check the e-invoice render_document makes with einvoice: the XML in xml or read from path, and its profile. Its size and sha256 are that file's. Not with draft.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "additionalProperties": false},
+	"einvoice": {"type": "object", "description": "To check the e-invoice render_document makes with einvoice: profile EN 16931 alone, for XML written from data.invoice, whose missing or wrong field is named; or the XML in xml or read from path, and its profile. Its size and sha256 are that file's. Not with draft.", "properties": {"xml": {"type": "string"}, "path": {"type": "string"}, "profile": {"type": "string"}}, "required": ["profile"], "additionalProperties": false},
 	"draft": {"type": "string", "enum": ["page", "all"], "description": "Also return a picture to look at, with DRAFT across it: page for one page, all for every page, up to 20, side by side on one sheet. It spends none of the day's documents."},
 	"page": {"type": "integer", "description": "With draft, the page to draw, from 1: the first without it."},
 	"scale": {"type": "number", "description": "With draft, the picture's pixels to a CSS pixel: 1, the most, without it; 0.5 is quicker to draw and to read. With clip, up to 4."},
@@ -910,9 +910,10 @@ func (a *toolArgs) files() (listed json.RawMessage, local, nameless []string) {
 	return listed, local, nameless
 }
 
-// einvoice reads the einvoice argument: the XML given in it, as the API
-// takes it, or read from this machine by its path, as --einvoice reads
-// one. inline is the argument as it was written when it has xml, nil
+// einvoice reads the einvoice argument: as the API takes it, with the XML
+// in it or a profile alone, whose XML the server writes from the data; or
+// with XML read from this machine by its path, as --einvoice reads one.
+// inline is the argument as it was written when it has no path, nil
 // otherwise; path and profile are a path's, "" when it has none.
 func (a *toolArgs) einvoice() (inline json.RawMessage, path, profile string) {
 	raw := a.object("einvoice")
@@ -929,11 +930,9 @@ func (a *toolArgs) einvoice() (inline json.RawMessage, path, profile string) {
 	switch {
 	case hasXML && hasPath:
 		a.refuse("einvoice has xml and path: the XML comes from one of them")
-	case hasXML:
+	case !hasPath:
 		// The server reads it, and says what is wrong in its own words.
 		return raw, "", ""
-	case !hasPath:
-		a.refuse("einvoice is the invoice's XML, as xml or as path, a file on this machine, and its profile")
 	}
 	for key, value := range e {
 		var s string

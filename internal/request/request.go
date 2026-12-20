@@ -109,7 +109,9 @@ type Options struct {
 	// (UN/CEFACT CII), sent whole as the request's einvoice, a hybrid
 	// e-invoice (Factur-X, ZUGFeRD), with Profile as its Factur-X profile.
 	// Both are sent as they were typed: the server says which profiles it
-	// takes, and that the XML is well-formed.
+	// takes, and that the XML is well-formed. Profile alone is the profile
+	// of the XML the input has, and with none the server writes the XML
+	// itself from the data's `invoice` (platen t166).
 	EInvoice, Profile string
 	// Edits are changes to the data for this request alone (--set,
 	// --unset, --repeat), made in the order given, after the data is read
@@ -607,6 +609,8 @@ func (b *builder) flags(opt Options) error {
 		if err := b.einvoice(opt.EInvoice, opt.Profile); err != nil {
 			return err
 		}
+	} else if opt.Profile != "" {
+		b.profile(opt.Profile)
 	}
 	if err := b.edits(opt.Edits); err != nil {
 		return err
@@ -627,14 +631,37 @@ func (b *builder) einvoice(name, profile string) error {
 	if err := notUTF8(data, shown, "The e-invoice's XML is not UTF-8"); err != nil {
 		return err
 	}
+	b.setEInvoice(quote(string(data)), profile)
+	return nil
+}
+
+// profile sets the profile of the body's einvoice and keeps the XML the
+// input gives it. With none, the server writes it from the data.
+func (b *builder) profile(name string) {
+	var has struct {
+		XML json.RawMessage `json:"xml"`
+	}
+	if raw, ok := b.body.Field("einvoice"); ok {
+		// One that is not an object has no XML to keep.
+		_ = json.Unmarshal(raw, &has)
+	}
+	b.setEInvoice(has.XML, name)
+}
+
+// setEInvoice sets the body's einvoice: xml, a JSON string, when there is
+// one, and the profile.
+func (b *builder) setEInvoice(xml json.RawMessage, profile string) {
 	var v bytes.Buffer
-	v.WriteString(`{"xml":`)
-	v.Write(quote(string(data)))
-	v.WriteString(`,"profile":`)
+	v.WriteByte('{')
+	if xml != nil {
+		v.WriteString(`"xml":`)
+		v.Write(xml)
+		v.WriteByte(',')
+	}
+	v.WriteString(`"profile":`)
 	v.Write(quote(profile))
 	v.WriteByte('}')
 	b.body.Set("einvoice", v.Bytes())
-	return nil
 }
 
 // data lays --data over the body: one file as the data whole, a JSON

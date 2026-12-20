@@ -193,6 +193,8 @@ above:
   diagrams, partials.
 - `platen skill charts`: a chart from rows in one call, and an option for
   each other shape: stacked, across, two scales, donut, radar, sankey.
+- `platen skill einvoice`: an invoice with its XML inside (ZUGFeRD,
+  Factur-X), written from the data or your own.
 - `platen skill print`: page numbers, running headers, breaks, footnotes.
 - `platen skill files`: images and fonts, and why nothing is fetched.
 - `platen skill errors`: each error and warning code, and what to change.
@@ -270,13 +272,11 @@ The options that go over any input and replace that part of it:
   `<select>` is a field a reader fills in and saves, named by its
   `name`, holding its value; give each a `<label>`. Not with a PNG or a
   draft; or `"forms": true` in `platen.json` (`platen examples form`).
-- `--einvoice invoice.xml --profile "EN 16931"`: an e-invoice, for a
-  buyer whose accounts read an invoice as data (ZUGFeRD in Germany,
-  Factur-X in France): the invoice's XML (UN/CEFACT CII) goes inside the
-  PDF, a PDF/A-3b. The server checks the XML is well-formed and nothing
-  more, so what it says is yours to make right; `--profile` is the one
-  its guideline names (`platen capabilities einvoice` lists them). One
-  invoice: not with several inputs, `--data DIR`, merge or a PNG.
+- `--profile "EN 16931"`: an e-invoice, for a buyer whose accounts read
+  an invoice as data (ZUGFeRD in Germany, Factur-X in France): a
+  PDF/A-3b with the invoice's XML inside, which the server writes from
+  the data's `invoice`; `--einvoice invoice.xml` with it sends XML of
+  your own (`platen skill einvoice`).
 - `--password-file FILE` (`-` for stdin) or `--password-env NAME`: a
   PDF only that password opens, AES-256; `platen.json` holds none. Not
   with `--pdfa`, `--einvoice`, a PNG or a draft.
@@ -774,6 +774,69 @@ three rows), and past that it stops with `template_failed`, whose line
 says how many were made by then. That is the charts' cost, not a loop
 gone wrong: make a report of many charts in parts.
 
+## An invoice software reads too: platen einvoice
+
+An e-invoice is an invoice's PDF with the same invoice inside as XML
+(Factur-X in France, ZUGFeRD in Germany; UN/CEFACT CII), for a buyer
+whose accounts read it as data. The PDF is a PDF/A-3b, the XML its
+`factur-x.xml`. `--profile` is the Factur-X profile. On render,
+validate, inspect and pack; not with a merge, a PNG, a draft, `--pdfa
+2b` or a password.
+
+Two ways to make one:
+
+- `--profile "EN 16931"` alone: the server writes the XML from the
+  data's `invoice`, the object the template draws from too, so the
+  invoice is given once. It takes `--data DIR` and several inputs, an
+  e-invoice each. EN 16931 is the one profile it writes
+  (`platen capabilities einvoice_written`).
+- `--einvoice invoice.xml --profile P`: the XML is yours, sent as it is
+  and checked only for being well-formed: what it says is yours to make
+  right. P is the profile its guideline names (`platen capabilities
+  einvoice` lists them). One invoice, so one input.
+
+    platen validate invoice --profile "EN 16931"
+    platen render invoices/ --data march/ -d out --profile "EN 16931"
+
+The `invoice` starter's data has the shape (`platen examples invoice -d
+invoice`), and this is about the least there is:
+
+```json
+{"invoice": {
+  "number": "2026-118", "issued": "2026-12-03", "due": "2027-01-02",
+  "currency": "EUR",
+  "seller": {"name": "Hartmann GmbH", "vat": "DE123456789",
+    "address": {"lines": ["Lindenstr. 4"], "postcode": "10969", "city": "Berlin", "country": "DE"}},
+  "buyer": {"name": "Brandt GmbH",
+    "address": {"lines": ["Am Sandtorkai 12"], "postcode": "20457", "city": "Hamburg", "country": "DE"}},
+  "payment": {"iban": "DE89370400440532013000"},
+  "vat": {"rate": 19},
+  "lines": [{"name": "Consulting", "qty": 12, "unit": "HUR", "price": 95}]}}
+```
+
+- Quantities and prices only, never totals: the server works out every
+  amount. A number may be text, `"89.50"`.
+- `invoice` also takes `type` (`credit_note`, with `corrects`), `terms`
+  (words, in place of `due`), `delivered` or `period`, `deliver_to`,
+  `order`, `buyer_reference`, `notes`, `discounts` and `charges` (lists
+  of `reason` and `amount`) and `paid`. A line also takes `detail` and a
+  `vat` of its own. A country is two letters, a unit a UN/ECE code
+  (`C62`, one, without it; `HUR` an hour, `KGM` a kilogram).
+- `vat` is a `rate` in percent. With none or 0 it needs a `category`
+  (`Z` zero rated, `E` exempt, `AE` reverse charge, `K` within the EU,
+  `G` an export, `O` outside VAT), and all but `Z` an `exemption`, why in
+  words.
+- Every field, and when each is needed:
+  <https://pdf.littleguy.dev/docs#einvoices>.
+
+A field it needs and the data lacks, or a value wrong for its field, is
+`einvoice_invalid` (exit 6), nothing drawn or counted, and the detail
+names it: `invoice.buyer.address.country is missing: ...`. They come one
+at a time, so validate until there are none. A field it does not know is
+an `einvoice_field_unknown` warning: the XML leaves it out, though the
+template may draw it. `platen inspect` lists `factur-x.xml` among the
+attachments.
+
 ## CSS for print: platen print
 
 Read this first: browsers never had it, and memory of web CSS does
@@ -891,6 +954,7 @@ An error has a `code`, which is what to branch on. The server's:
 | render_too_large | 6 | the document needs too much memory to draw; fewer or smaller images |
 | render_timeout | 6 | the document took too long to draw; make it shorter or simpler |
 | document_refused | 6 | the server could not draw this document |
+| einvoice_invalid | 6 | the data's `invoice` lacks a field an e-invoice needs, or has a wrong one; the detail names it (`platen skill einvoice`) |
 | page_not_found | 6 | `--page` is past the last page; it counts from 1 |
 | png_too_large | 6 | the picture has too many pixels; a lower `--scale` |
 | strict_failed | 5 | `--strict` and the document has warnings; they are listed |
@@ -925,15 +989,16 @@ A warning never stops a document. Each code, and what to change:
 | filter_note | a filter did not do all of its work as written; the message says what. Arithmetic (`plus`, `times`, `sum` and the rest) of a value that is not a number counts the digits it starts with, or 0, so a total with it is wrong: fix the data. Whole numbers divided after `times` drop the fraction: divide by `100.0` |
 | markup_escaped | a `{% capture %}` printed through a filter that gives text (`strip`, `append`, `upcase`...), so its tags are drawn as letters; the subject is the filter. End the chain with the filter `raw` |
 | template_warning | the template's own `{% warn "..." %}`, its text the message (256 bytes at most): a check the template makes of its data |
-| css_refused | a value printed in CSS, outside a string, that is more than a CSS value; `liquid-refused` was printed, and a `font_not_found` of it is the same one. CSS of your own: print it with `raw` |
-| url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value. The `link_refused` or `resource_not_found` with it is the same one |
+| css_refused | a value printed in CSS, outside a string, that is more than a CSS value; `liquid-refused` was printed (a `font_not_found` of it is the same one). Print CSS of your own with `raw` |
+| url_refused | a value printed at the start of an `href` or `src` has a scheme other than http, https, mailto or tel (or an image's `data:`), so `#` was printed; fix the value |
 | locale_substituted | the locale is not one the server has, so all is written as the nearest one's (`en-DK` as `en`, with US dates); name one `platen capabilities template` lists |
+| einvoice_field_unknown | a field of the data's `invoice` an e-invoice does not have, so the XML leaves it out; fix the name, or keep it for the template |
 | resource_not_found | the document asks for a file that was not sent; add it. A subject of `#` names no file: a `src` that is `#`, or a refused value (url_refused) |
 | resource_refused | a URL outside the request, never fetched; send the file |
 | font_not_found | a `font-family` the server does not have and no file gives; send the font, or name one it has |
 | font_unusable | a font file that could not be read as a font |
 | glyph_not_found | a letter no font in use has; send a font that covers the script |
-| image_not_decoded | an image file that is not an image the server reads |
+| image_not_decoded | a file that is not an image the server reads |
 | image_too_large | an image past the plan's size; send it smaller |
 | stylesheet_not_utf8 | a style sheet that is not UTF-8 |
 | import_too_deep | style sheets that import each other too many levels down; put them in one |
@@ -942,12 +1007,12 @@ A warning never stops a document. Each code, and what to change:
 | css_not_written | CSS that asks for what the PDF is not written with: `device-cmyk()` is drawn as its RGB colour. `platen capabilities lacks` lists what a PDF does not have |
 | target_not_found | a place no drawn element is at (no such `id`, or `display: none`), named by a link or by `target-counter()` or `target-text()`: the link goes nowhere, the counter prints 0. An `<a name>` is found by a link only: give the place an `id` |
 | content_shrunk | something is wider than the page area (a table of many columns, `nowrap`, a fixed width), so each page is drawn smaller to fit, at the subject's size (`80%`; 67% at least, then cut off); narrow it |
-| content_off_page | content reaches past the page's side even drawn at 67%, so that much is not printed: a word or URL too long to break, a box past the edge. The subject is the element (`p#url`, `div.card p`); `overflow-wrap: anywhere`, or narrow it |
+| content_off_page | content reaches past the page's side even drawn at 67%, so that much is not printed: a word or URL too long to break, a box past the edge. `overflow-wrap: anywhere`, or narrow the subject |
 | content_clipped | a box cuts off what it holds (its `overflow` is not `visible`, or it is a form control): a name on a badge, a value longer than its input. The subject is the box; make it larger or what is in it smaller, or show the cut with `text-overflow: ellipsis` or `line-clamp` |
 | break_not_avoided | a page break cuts across an element that asked for none (`break-inside: avoid`, or `break-before`/`break-after: avoid`): it is taller than a page, or every place to break was avoided; give it room on one page, or ask fewer places |
-| table_stub_page | a page holds only a table's last row or two under its repeated header; give it room on the page before, or put its last rows in a `<tbody>` with `break-inside: avoid` |
-| image_text_small | an image's text (an SVG chart or diagram, inline or by `<img>`) prints under 6 pt, too small to read on paper; draw it larger, or lay it out narrower |
-| image_low_resolution | a raster image prints under 96 dpi, larger than its own pixels; send it with more pixels, or draw it smaller |
+| table_stub_page | a page holds only a table's last row or two under its repeated header; give it room before, or put its last rows in a `<tbody>` with `break-inside: avoid` |
+| image_text_small | an SVG's text (a chart, a diagram) prints under 6 pt, too small to read on paper; draw it larger, or lay it out narrower |
+| image_low_resolution | a raster image prints under 96 dpi; send it with more pixels, or draw it smaller |
 
 ## The JSON report: platen json
 

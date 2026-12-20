@@ -31,6 +31,7 @@ type toolTopic struct {
 // TOPIC`, and `platen capabilities` (cold runs of the MCP kit, t92).
 var toolTopics = []toolTopic{
 	{"template", "template", "template", "the template language: fields, loops, money and dates, codes, charts and diagrams; and the server's tags, filters and locales", ""},
+	{"einvoice", "einvoice", "", "an e-invoice (Factur-X, ZUGFeRD): its XML written from the data's invoice, and that object's fields, or XML of one's own", ""},
 	{"print", "print", "css", "CSS for print: page numbers, running headers, breaks, footnotes; and the CSS the server draws", ""},
 	// Not the server's fonts after it: their families and weights are
 	// some 150 lines, which an agent asking how an image travels read
@@ -189,7 +190,7 @@ func (t *toolbox) guideTopic(ctx context.Context, tt toolTopic) string {
 
 // topicsInBrief is the topics as a refusal names them: with what an
 // agent asks by another name (filters, platen.json) said beside its topic.
-const topicsInBrief = "template (the language, its filters and locales), print (CSS for print), files (images and fonts), " +
+const topicsInBrief = "template (the language, its filters and locales), einvoice, print (CSS for print), files (images and fonts), " +
 	"directory (a template directory and platen.json), errors, limits"
 
 // unknownTopic is the refusal of a topic that is none: the topics, and

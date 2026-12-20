@@ -109,6 +109,7 @@ var problems = map[string]Code{
 	"render_too_large":   Refused,
 	"render_timeout":     Refused,
 	"document_refused":   Refused,
+	"einvoice_invalid":   Refused,
 	"page_not_found":     Refused,
 	"png_too_large":      Refused,
 	"template_failed":    Refused,

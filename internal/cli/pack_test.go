@@ -508,6 +508,11 @@ func TestAnEInvoiceGoesInTheRequestAndNotInAMerge(t *testing.T) {
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Errorf("%+v\nwant %s", r, want)
 	}
+	// --profile alone: the server writes the XML from the data (t157).
+	r = offline(dir).run(table, "pack", "a.html", "--compact", "--profile", "EN 16931")
+	if want := `{"html":"<title>Invoice</title>","einvoice":{"profile":"EN 16931"}}` + "\n"; r.code != exitOK || r.stdout != want || r.stderr != "" {
+		t.Errorf("--profile alone: %+v\nwant %s", r, want)
+	}
 	r = offline(dir).run(table, "pack", "a.html", "--einvoice", "gone.xml", "--profile", "EN 16931")
 	if r.code != exitcode.File.Int() || !strings.Contains(r.stderr, "gone.xml") {
 		t.Errorf("a missing XML: %+v", r)

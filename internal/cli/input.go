@@ -160,11 +160,11 @@ func bindLocale(fs *flag.FlagSet, o *inputOptions) {
 }
 
 // bindEInvoice declares --einvoice and --profile, on the commands that
-// make one document's request: an e-invoice is one invoice, and the server
-// refuses one in a merge.
+// make a document of each request: an e-invoice is one invoice, and the
+// server refuses one in a merge.
 func bindEInvoice(fs *flag.FlagSet, o *inputOptions) {
-	fs.StringVar(&o.einvoice, "einvoice", "", "make an e-invoice (Factur-X, ZUGFeRD): the invoice's XML as software reads it (UN/CEFACT CII) in `file`, put inside the PDF, a PDF/A-3b; with --profile")
-	fs.StringVar(&o.profile, "profile", "", "the Factur-X profile --einvoice's XML is, as its guideline names it: EN 16931, BASIC and the rest (`platen capabilities einvoice`)")
+	fs.StringVar(&o.einvoice, "einvoice", "", "make an e-invoice (Factur-X, ZUGFeRD): the invoice's XML as software reads it (UN/CEFACT CII) in `file`, put inside the PDF, a PDF/A-3b; with --profile, which alone has the server write the XML")
+	fs.StringVar(&o.profile, "profile", "", "the Factur-X profile --einvoice's XML is, as its guideline names it: EN 16931, BASIC and the rest (`platen capabilities einvoice`). Without --einvoice, EN 16931 makes an e-invoice whose XML the server writes from the data's `invoice` (`platen skill einvoice`)")
 }
 
 // einvoiceRefused is why --einvoice and --profile cannot be as given, ""
@@ -172,14 +172,14 @@ func bindEInvoice(fs *flag.FlagSet, o *inputOptions) {
 // each of which would carry the one invoice's XML.
 func (o *inputOptions) einvoiceRefused(several bool) string {
 	switch {
-	case o.profile != "" && o.einvoice == "":
-		return "--profile is the Factur-X profile of --einvoice's XML: give --einvoice FILE with it"
 	case o.einvoice == "":
+		// --profile alone is XML the server writes, from each document's
+		// own data.
 		return ""
 	case o.profile == "":
 		return "--einvoice needs --profile, the Factur-X profile its XML's guideline names; `platen capabilities einvoice` lists them"
 	case several:
-		return "--einvoice is one invoice's XML, and this would put it in several documents: give one INPUT, without --data DIR"
+		return "--einvoice is one invoice's XML, and this would put it in several documents: give one INPUT, without --data DIR; or leave --einvoice out, and the server writes each document's XML from its data's `invoice`"
 	}
 	return ""
 }
